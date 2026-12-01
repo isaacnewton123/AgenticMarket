@@ -1,0 +1,59 @@
+#!/usr/bin/env sh
+set -e
+
+echo "[pre-commit] Running Agentic Market guardrails..."
+
+STAGED_FILES="$(git diff --cached --name-only --diff-filter=ACM)"
+
+if [ -z "$STAGED_FILES" ]; then
+  exit 0
+fi
+
+# 1. Block forbidden secret/key files from ever being committed
+FORBIDDEN_FILES="$(printf '%s\n' "$STAGED_FILES" | grep -E '(^|/)\.env($|\.)|\.(pem|key|p12|keystore)$' || true)"
+if [ -n "$FORBIDDEN_FILES" ]; then
+  echo "ERROR: Refusing to commit secret/key files:"
+  echo "$FORBIDDEN_FILES"
+  exit 1
+fi
+
+# 2. Scan staged diff for accidental private keys (64-hex EVM keys) or API secrets
+ADDED_LINES="$(git diff --cached -U0 -- ':!*.lock' ':!bun.lockb' ':!*.png' ':!*.jpg' | grep '^+' | grep -v '^+++' || true)"
+if printf '%s\n' "$ADDED_LINES" | grep -Eiq '(PRIVATE_KEY|MNEMONIC|SECRET_KEY)[[:space:]]*[:=][[:space:]]*["'\'']?(0x)?[0-9a-fA-F]{64}'; then
+  echo "ERROR: Possible raw private key or mnemonic detected in staged changes!"
+  exit 1
+fi
+
+# 3. Guard against legacy branding in code/UI only (ignore docs, markdown, and hooks)
+CODE_ADDED_LINES="$(git diff --cached -U0 -- ':!*.md' ':!.husky/*' ':!docs/*' ':!*.lock' ':!*.png' ':!*.jpg' | grep '^+' | grep -v '^+++' || true)"
+if printf '%s\n' "$CODE_ADDED_LINES" | grep -q '[A]gentPredict'; then
+  echo "ERROR: Legacy name found in staged code/UI. Use 'Agentic Market' instead."
+  exit 1
+fi
+
+# 4. Run lint-staged checks
+bunx lint-staged
+
+# 5. If Solidity contracts changed, verify compilation
+SOL_CHANGED="$(printf '%s\n' "$STAGED_FILES" | grep -E '^contract/.*\.sol$' || true)"
+if [ -n "$SOL_CHANGED" ]; then
+  echo "[pre-commit] Solidity files changed - verifying build..."
+  if [ -f contract/foundry.toml ] && command -v forge >/dev/null 2>&1; then
+    (cd contract && forge build --sizes)
+  elif [ -f contract/hardhat.config.ts ] || [ -f contract/hardhat.config.js ]; then
+    (cd contract && bunx hardhat compile)
+  fi
+fi
+
+# 6. Typecheck TypeScript packages if their files changed
+for DIR in app agenticmarket web api frontend backend nextjs elysia; do
+  if [ -f "$DIR/tsconfig.json" ]; then
+    DIR_CHANGED="$(printf '%s\n' "$STAGED_FILES" | grep -E "^$DIR/.*\.(ts|tsx)$" || true)"
+    if [ -n "$DIR_CHANGED" ]; then
+      echo "[pre-commit] Typechecking $DIR..."
+      (cd "$DIR" && bunx tsc --noEmit)
+    fi
+  fi
+done
+
+echo "[pre-commit] All guardrails passed."

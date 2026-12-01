@@ -1,0 +1,50 @@
+Dependencies
+
+node_modules/
+.pnp
+.pnp.js
+
+Secrets & Environment Variables (NEVER commit)
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+
+Bun & Logs
+
+.log
+npm-debug.log
+yarn-debug.log*
+pnpm-debug.log*
+
+Next.js / Frontend
+
+.next/
+out/
+dist/
+build/
+.vercel/
+*.tsbuildinfo
+
+Solidity / Hardhat / Foundry
+
+contract/artifacts/
+contract/cache/
+contract/cache_forge/
+contract/out/
+contract/typechain-types/
+contract/broadcast/
+contract/coverage/
+contract/lcov.info
+
+OS & Editors
+
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

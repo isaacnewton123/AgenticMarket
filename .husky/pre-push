@@ -1,0 +1,23 @@
+#!/usr/bin/env sh
+set -e
+
+CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+
+# 1. Block direct push to main or master
+if [ "$CURRENT_BRANCH" = "main" ] || [ "$CURRENT_BRANCH" = "master" ]; then
+  echo "BLOCKED BY GIT GUARDRAIL: Direct push to '$CURRENT_BRANCH' is forbidden."
+  echo "Create a feature branch (e.g. feat/binary-engine) and open a Pull Request."
+  exit 1
+fi
+
+# 2. Block pushing directly to protected remote branches
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "BLOCKED BY GIT GUARDRAIL: Pushing directly to $remote_ref is forbidden."
+      exit 1
+      ;;
+  esac
+done
+
+echo "[pre-push] Branch guardrail passed ($CURRENT_BRANCH)."
