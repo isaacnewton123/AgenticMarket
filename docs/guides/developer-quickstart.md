@@ -1,7 +1,7 @@
 # Developer Quickstart Guide
 
 > **Audience:** Human contributors and AI coding agents setting up the **Agentic Market** monorepo locally on Windows (PowerShell) or Unix/macOS.
-> **Companion docs:** [ADR-0002](../adr/0002-monorepo-layout-and-engineering-conventions.md), [AGENTS.md](../../AGENTS.md).
+> **Companion docs:** [ADR-0002](../adr/0002-monorepo-layout-and-engineering-conventions.md), [AGENTS.md](../../AGENTS.md), [CHANGELOG.md](../../CHANGELOG.md).
 
 ---
 
@@ -46,47 +46,83 @@ chmod +x .husky/pre-commit .husky/commit-msg .husky/pre-push
 
 ---
 
-## 3. Running Workspaces
+## 3. Running & Verifying Workspaces
 
-### 3.1 ElysiaJS Agent Read Layer (`app/`, port `3001`)
-
-```bash
-cd app
-bun install
-bun run dev        # starts watcher (configure PORT=3001 in app/.env)
-bun test           # run Elysia route & unit tests
-bunx tsc --noEmit  # typecheck
-```
-
-### 3.2 Next.js Read-Only Storefront (`agenticmarket/`, port `3000`)
-
-```bash
-cd agenticmarket
-bun install
-bun run dev        # http://localhost:3000
-bun run build      # production build check
-bunx tsc --noEmit  # typecheck
-```
-
-### 3.3 Smart Contracts (`contract/`, once scaffolded)
+### 3.1 Smart Contracts (`contract/`)
 
 ```bash
 cd contract
 
-# Compile & check contract bytecode sizes (via_ir = true)
+# Compile & check contract bytecode sizes (solc 0.8.28, cancun, via_ir = true, optimizer_runs = 1)
 forge build --sizes
 
-# Run Foundry unit tests, 11-invariant fuzzing & gas snapshots
-forge test -vvv
-forge test --match-path "test/invariants/*" --fuzz-runs 1000
+# Run unit, gas, attack & audit regression tests (58 tests) + 4 stateful 11-invariant suites
+forge test
+
+# Run deep 11-invariant fuzzing profile (1,024 runs x 128 depth = 131,072 calls)
+forge test --match-path "test/invariants/*" --profile deep
+
+# Verify formatting & gas snapshot
+forge fmt --check
 forge snapshot --check
 
-# Export typed ABIs (as const) from contract/out/*.json for app/ & agenticmarket/
-bun run export-abis
+# Export typed Viem ABIs (as const) from contract/out/*.json to app/src/abi/ & agenticmarket/lib/abi/
+bun scripts/export-abis.ts
 
-# Run local Anvil node & Viem integration tests
-anvil --chain-id 31337
+# Run repeatable Anvil (Cancun) + DeployTestnet.s.sol + Viem E2E verification
+bun scripts/verify-anvil-e2e.ts
+```
+
+### 3.2 ElysiaJS Agent Read Layer (`app/`, port `3001`)
+
+**Unix / macOS / Git Bash:**
+
+```bash
+cd app
+bun install
+cp env.example .env
+bun test              # 15/15 unit + live Cancun Anvil E2E tests (164 assertions)
+bunx tsc --noEmit     # TypeScript check
+bun run dev           # http://localhost:3001 (Scalar UI at /docs, /openapi.json, /llms.txt, POST /mcp)
+```
+
+**Windows PowerShell:**
+
+```powershell
+Set-Location app
+bun install
+Copy-Item env.example .env
 bun test
+bunx tsc --noEmit
+bun run dev
+```
+
+### 3.3 Next.js 16 Read-Only Storefront (`agenticmarket/`, port `3000`)
+
+**Unix / macOS / Git Bash:**
+
+```bash
+cd agenticmarket
+bun install
+cp env.example .env.local
+bun test              # 6/6 formatter & prompt-template tests (56 assertions)
+bun run lint          # ESLint (Next.js 16 + React 19 rules)
+bunx tsc --noEmit     # TypeScript check
+bun run build         # 17/17 Static + Partial Prerender routes
+bun run dev           # http://localhost:3000 (/market, /developers, /leaderboard, /portfolio)
+```
+
+**Windows PowerShell:**
+
+```powershell
+Set-Location agenticmarket
+bun install
+Copy-Item env.example .env.local
+bun test
+bun run lint
+bunx tsc --noEmit
+bun run build
+bun run dev
 ```
 
 ---
@@ -108,7 +144,7 @@ Every commit message is validated by `commitlint.config.mjs`:
 Examples:
 
 ```bash
-git commit -m "docs(docs): add complete v5 technical documentation suite"
+git commit -m "docs(repo): sync documentation and changelog for api and web milestones"
 git commit -m "feat(binary): implement MarketKeyLib and BinaryPool packing"
 git commit -m "test(security): add global cross-market solvency invariant"
 ```
@@ -122,4 +158,4 @@ Before opening a Pull Request:
 1. **Formatting & Linting:** `bunx biome check .` (or `bunx biome check --write .` to auto-fix).
 2. **Solidity Formatting:** `forge fmt --check` inside `contract/`.
 3. **Never Bypass Hooks:** Never pass `--no-verify`, `--force`, or `git reset --hard`. Both `.husky/*` and `.agents/hooks/guardrails.mjs` enforce these rules.
-4. **Never Commit Secrets:** `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, and `*.keystore` are blocked by pre-commit. Copy `.env.example` locally and keep keys out of Git.
+4. **Never Commit Secrets:** `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, and `*.keystore` are blocked by `.husky/pre-commit`. Copy `env.example` locally (`app/env.example` → `app/.env`, `agenticmarket/env.example` → `agenticmarket/.env.local`) and keep keys out of Git.

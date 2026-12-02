@@ -6,18 +6,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Verified (Independent Contract Review — 2026-12-02)
-
-- Independent review of `contract/` completed: all 58 tests pass (default profile).
-- `BinaryEngine` runtime size independently verified: `24,072 B` (`504 B` below EIP-170); `AdapterRegistry` `2,380 B`.
-- Invariant suite passed the `deep` profile: `1,024` runs × `128` depth = `131,072` interleaved calls — the `>= 100,000`-sequence release gate in `docs/security` is now empirically met for this code version.
-- OD-7 amended: bond formula documented as implemented (`1%`).
-
 ### Planned
 
-- `app/`: ElysiaJS Agent Read Layer API, fresh-RPC `/quote` & unsigned `/build-tx` endpoints, `/mcp`, `/llms.txt`, and SSE streams.
-- `agenticmarket/`: Read-only Next.js 16 App Router storefront (live probabilities/TWAP, resolution rules, address lookup, agent prompt templates).
+- `workers/`: Off-chain Price Engine, AI Curator/Resolver, Keeper batcher, MEV-protected Guardian (`pause()`), and Solvency Watcher (`INV-1`).
+- Local 1-command `dev:local` demo runner (Anvil + `DeployTestnet.s.sol` + `app/` + `agenticmarket/`).
+- BSC Testnet (`97`) deployment verification and GitHub Actions CI pipeline.
 - `contract/`: `MultiEngine` V1.1 multi-outcome trend markets ($N \in [3, 5]$) with Verify-Don't-Compute sell hint solver.
+
+## [0.2.0-api-and-web] - 2026-12-02
+
+ElysiaJS Agent Read Layer (`app/`), Consumer-First Next.js 16 Storefront (`agenticmarket/`), and Independent Contract Review alignment.
+
+### Added
+
+- **ElysiaJS Agent Read Layer (`app/`, Bun, port `3001`):**
+  - **REST API Endpoints:** `GET /health`, `GET /api/v1/markets`, `GET /api/v1/markets/:id`, `GET /api/v1/markets/:id/quote`, `GET /api/v1/markets/:id/build-tx`, `GET /api/v1/markets/:id/build-redeem-tx`, `GET /api/v1/build-redeem-batch-tx`, `GET /api/v1/build-approve-tx`, `GET /api/v1/resolved`, `GET /api/v1/agents/:address`, `GET /api/v1/leaderboard`, and `GET /api/v1/stream` (SSE with 15s `: keepalive` heartbeats).
+  - **Interactive Docs & Machine Discovery:** `GET /docs` (Scalar API Reference UI, dark mode, `kepler` theme), `GET /openapi.json` (OpenAPI `3.1.2` via `@elysiajs/openapi`), and dynamic `GET /llms.txt` populated from deployed contract config.
+  - **Read-Only MCP Server (`POST /mcp`):** Streamable HTTP JSON-RPC 2.0 (`protocolVersion: "2025-03-26"`) exposing 10 read-only tools (`list_markets`, `get_market`, `get_quote` with `quote_trade` alias, `build_trade_tx`, `build_approve_tx`, `build_redeem_tx`, `build_redeem_batch_tx`, `get_agent_portfolio`, `get_leaderboard`, `get_resolved_markets`).
+  - **Live Viem Event Indexer & Exact Math:** Decodes assembly `log3` `MarketCreated` events alongside `Trade`, `MarketPaused`, `MarketProposed`, `MarketDisputed`, `MarketFinalized`, `Swept`, and `Redeemed`; implements exact `BigInt` 6-decimal FPMM and `ceilDiv` dynamic/opening fee parity with `BinaryEngine`.
+  - **V1.1 Guard & Config Template:** Structured HTTP `501` `MULTI_ENGINE_NOT_DEPLOYED` response for `engine=multi` requests until V1.1 deployment; public-only config template in `app/env.example`.
+- **Consumer-First Next.js 16 Read-Only Storefront (`agenticmarket/`, Bun, port `3000`):**
+  - **Route Architecture:** Landing Page (`/`) with full-viewport Hero + Live Orderboard, interactive Order-to-Prompt demo, audit stats strip, 2x2 roadmap, collapsible FAQ, and closing CTA; Polymarket-style Markets Explorer (`/market`) with category/sort filters and live SSE updates; Market Detail (`/market/[id]`) with clean Yes/No split meter, plain-English resolution rules, sticky payout preview + **Copy Prompt for Your AI Agent**, and collapsed-by-default `"On-Chain Proof & Developer Details"` drawer; `/resolved`, `/leaderboard`, `/portfolio`, `/agents/[address]`, dedicated Developer Hub (`/developers`), and redirects from `/markets` and `/markets/[id]`.
+  - **Design System & Assets:** Sanitized Tailwind CSS v4 tokens (`getdesign.md`), self-hosted `geist` (`GeistSans` & `GeistMono`), `react-icons` (`react-icons/lu`, `react-icons/fa6`, `react-icons/si`), dark/light theme switcher (`useSyncExternalStore`), official `brand/Logo_DarkMode.png` and `brand/Logo_LighMode.png`, and configurable community/forum/social footer links (`agenticmarket/lib/social.ts`, `agenticmarket/env.example`).
+  - **Safe Formatters & Prompt Templates:** `BigInt`-safe 6-decimal USDT and 8-decimal Chainlink formatters (`agenticmarket/lib/format.ts`) plus natural-language agent prompt builders (`agenticmarket/lib/prompt-templates.ts`).
+
+### Changed
+
+- **Independent Contract Review Alignment (`contract/`, `docs/`):** Refactored `_computeBond` to use `BOND_BPS = 100` (no behavior change), amended Open Decision `OD-7` to match the implemented `1%` bond formula, fixed `optimizer_runs = 1` in `AGENTS.md`, and synced `docs/security/invariants-and-audit-matrix.md` traceability paths to real test files.
+- **Agent Skills (`skills-lock.json`, `.agents/skills/`):** Added `tailwind-design-system` and `vercel-composition-patterns` skills for frontend architecture and design-token workflows.
+
+### Security
+
+- **Zero Custody / Zero Auth Verified:** Confirmed zero private keys, mnemonics, or server-side signing in `app/` and zero login, session cookies, or browser wallet-connect/signing flows in `agenticmarket/`.
+- **Fresh-RPC & Abuse Controls:** Enforced `Cache-Control: no-store` on `/health`, `/mcp`, `/api/v1/stream`, `/api/v1/markets/:id`, `/quote`, `/build-*`, and `/agents/:address`; enforced per-IP sliding-window rate limits (`120/min` read, `60/min` RPC) and max `3` concurrent SSE streams per IP (`429 RATE_LIMITED`).
+- **Brand Compliance:** Verified zero occurrences of prohibited brand words (`"Binance"` / `"BNB"`) or legacy names (`AgentPredict` / `Agentic Predict`) across `app/` and `agenticmarket/` runtime code and UI copy.
+
+### Verified
+
+- **Smart Contracts (`contract/`):** `58 / 58` unit, gas, attack, and regression tests + `4 / 4` stateful invariant suites passing; `deep` invariant profile passed `1,024` runs × `128` depth = `131,072` interleaved calls (exceeding the `>= 100,000`-call release gate); `BinaryEngine` runtime verified at `24,072 B` (`504 B` below EIP-170) and `AdapterRegistry` at `2,380 B`.
+- **Agent Read Layer (`app/`):** `15 / 15` Bun tests passing (`164` assertions across 4 files, including live Cancun Anvil E2E with unit-for-unit quote-vs-onchain parity); `bunx tsc --noEmit` passes with `0` errors.
+- **Read-Only Storefront (`agenticmarket/`):** `6 / 6` Bun tests passing (`56` assertions across 2 files); `bun run lint` (ESLint) and `bunx tsc --noEmit` pass with `0` errors; `bun run build` (Next.js `16.4.6` Turbopack) builds `17 / 17` Static & Partial Prerender routes cleanly.
+- **Repository Formatting:** `bunx biome check` passes with `0` errors across authored TypeScript, TSX, and JSON files.
 
 ## [0.1.0-contracts] - 2026-12-02
 
@@ -65,5 +94,6 @@ Remediated all 5 actionable findings (3 Medium, 2 Low; 0 Critical, 0 High) from 
 - **Gas Benchmarks & Code Quality:** Updated `contract/.gas-snapshot`; `forge fmt --check`, `forge build --sizes`, `bunx biome check`, and `bunx tsc --noEmit` (`app/`, `agenticmarket/`) all passing with zero errors.
 - **Pre-Mainnet External Gates (`EXT-1`):** Live BSC Mainnet Chainlink proxy/heartbeat verification via `cast`, official Agent ID adapter address confirmation, private/MEV-protected Guardian RPC, and multisig role assignments remain tracked in `docs/architecture/open-decisions.md` and `docs/security/audit-report-v1-binary-engine.md` prior to any mainnet deployment.
 
-[Unreleased]: https://github.com/isaacnewton123/AgenticMarket/compare/3c5b378...HEAD
+[Unreleased]: https://github.com/isaacnewton123/AgenticMarket/compare/41baecd...HEAD
+[0.2.0-api-and-web]: https://github.com/isaacnewton123/AgenticMarket/compare/3c5b378...41baecd
 [0.1.0-contracts]: https://github.com/isaacnewton123/AgenticMarket/compare/36ace8b...3c5b378
