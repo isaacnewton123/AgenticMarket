@@ -1,0 +1,39 @@
+import { Suspense } from "react";
+import { MarketDirectory } from "../../components/markets/MarketDirectory";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { fetchMarkets } from "../../lib/api";
+
+async function MarketsExplorerContent() {
+  const marketsRes = await fetchMarkets({ limit: 50 });
+
+  return (
+    <MarketDirectory
+      initialMarkets={marketsRes.ok ? marketsRes.data.items : []}
+      apiOffline={!marketsRes.ok}
+    />
+  );
+}
+
+export default function MarketsPage() {
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Live Arena"
+        title="Prediction Markets"
+        description="Real-time Yes and No odds updated directly from on-chain pools. Select any market to estimate payouts and copy an order prompt for your AI agent."
+      />
+
+      <Suspense
+        fallback={
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="h-48 animate-pulse rounded-xl border border-hairline bg-surface" />
+            <div className="h-48 animate-pulse rounded-xl border border-hairline bg-surface" />
+            <div className="h-48 animate-pulse rounded-xl border border-hairline bg-surface" />
+          </div>
+        }
+      >
+        <MarketsExplorerContent />
+      </Suspense>
+    </div>
+  );
+}

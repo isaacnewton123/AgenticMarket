@@ -1,0 +1,172 @@
+/**
+ * BigInt-safe formatters for 6-decimal USDT/share units, 1e9 PRICE_SCALE probabilities,
+ * compact volumes, cents, basis points, countdowns, and EVM addresses.
+ */
+
+const UNIT = 1_000_000n;
+const PRICE_SCALE = 1_000_000_000n;
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+
+function safeBigInt(value: string | bigint | number | null | undefined): bigint {
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number") return BigInt(Math.trunc(value));
+  if (!value) return 0n;
+  const trimmed = value.trim();
+  if (!/^-?[0-9]+$/.test(trimmed)) return 0n;
+  return BigInt(trimmed);
+}
+
+/** Formats 6-decimal integer units (e.g. "60500000") -> "60.50" without float precision loss. */
+export function formatUnits(raw: string | bigint | null | undefined, decimals = 2): string {
+  const val = safeBigInt(raw);
+  const neg = val < 0n;
+  const abs = neg ? -val : val;
+
+  const whole = abs / UNIT;
+  const rem = abs % UNIT;
+  const wholeStr = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+  if (decimals <= 0) {
+    return `${neg ? "-" : ""}${wholeStr}`;
+  }
+
+  const clampedDecimals = Math.min(decimals, 6);
+  const fracFull = rem.toString().padStart(6, "0");
+  const frac = fracFull.slice(0, clampedDecimals);
+  return `${neg ? "-" : ""}${wholeStr}.${frac}`;
+}
+
+/** Formats 6-decimal units with "$" prefix (and optional "+" sign for PnL). */
+export function formatUsdt(
+  raw: string | bigint | null | undefined,
+  options?: { decimals?: number; signed?: boolean },
+): string {
+  const val = safeBigInt(raw);
+  const decimals = options?.decimals ?? 2;
+  const formatted = formatUnits(val < 0n ? -val : val, decimals);
+  if (val < 0n) return `-$${formatted}`;
+  if (options?.signed && val > 0n) return `+$${formatted}`;
+  return `$${formatted}`;
+}
+
+/** Formats 6-decimal units into compact consumer currency (e.g. "$12.4K", "$1.2M", "$450"). */
+export function formatCompactUsdt(raw: string | bigint | null | undefined): string {
+  const val = safeBigInt(raw);
+  const abs = val < 0n ? -val : val;
+  const sign = val < 0n ? "-" : "";
+  const whole = abs / UNIT;
+
+  if (whole >= 1_000_000n) {
+    const tenths = (whole * 10n) / 1_000_000n;
+    return `${sign}$${tenths / 10n}.${tenths % 10n}M`;
+  }
+  if (whole >= 1_000n) {
+    const tenths = (whole * 10n) / 1_000n;
+    return `${sign}$${tenths / 10n}.${tenths % 10n}K`;
+  }
+  return `${sign}$${formatUnits(abs, whole >= 100n ? 0 : 2)}`;
+}
+
+/** Converts user decimal USDT string (e.g. "10.5") to 6-decimal integer string ("10500000"). */
+export function parseUsdtToUnits(input: string): string | null {
+  const cleaned = input.trim();
+  if (!/^[0-9]+(\.[0-9]{1,6})?$/.test(cleaned)) return null;
+  const [wholePart, fracPart = ""] = cleaned.split(".");
+  const paddedFrac = fracPart.padEnd(6, "0");
+  const units = BigInt(wholePart || "0") * UNIT + BigInt(paddedFrac);
+  return units.toString();
+}
+
+/** Formats PRICE_SCALE (1e9) integer string into percentage string (e.g. "524100000" -> "52.4%"). */
+export function formatProbPercent(raw: string | bigint | null | undefined, digits = 1): string {
+  const val = safeBigInt(raw);
+  const clamped = val < 0n ? 0n : val > PRICE_SCALE ? PRICE_SCALE : val;
+  const pct100 = (clamped * 10_000n) / PRICE_SCALE;
+  const whole = pct100 / 100n;
+  const frac = (pct100 % 100n).toString().padStart(2, "0");
+  if (digits <= 0) return `${whole}%`;
+  return `${whole}.${frac.slice(0, Math.min(digits, 2))}%`;
+}
+
+/** Formats PRICE_SCALE (1e9) into Polymarket-style cents (e.g. "642000000" -> "64¢" or "64.2¢"). */
+export function formatCents(raw: string | bigint | null | undefined, decimals = 0): string {
+  const val = safeBigInt(raw);
+  const clamped = val < 0n ? 0n : val > PRICE_SCALE ? PRICE_SCALE : val;
+  const tenths = (clamped * 1000n) / PRICE_SCALE; // 0..1000 (0.0¢ .. 100.0¢)
+  const whole = tenths / 10n;
+  const frac = tenths % 10n;
+  if (decimals <= 0) return `${whole}¢`;
+  return `${whole}.${frac}¢`;
+}
+
+/** Returns numeric 0..100 probability percentage strictly for visual progress bar width. */
+export function probBarWidth(raw: string | bigint | null | undefined): number {
+  const val = safeBigInt(raw);
+  const clamped = val < 0n ? 0n : val > PRICE_SCALE ? PRICE_SCALE : val;
+  return Number((clamped * 1000n) / PRICE_SCALE) / 10;
+}
+
+/** Formats basis points (e.g. 145 -> "1.45%", -250 -> "-2.50%"). */
+export function formatBps(bps: number, options?: { signed?: boolean }): string {
+  const sign = bps < 0 ? "-" : options?.signed && bps > 0 ? "+" : "";
+  const abs = Math.abs(bps);
+  const whole = Math.floor(abs / 100);
+  const frac = String(abs % 100).padStart(2, "0");
+  return `${sign}${whole}.${frac}%`;
+}
+
+/** Formats 8-decimal Chainlink price string (e.g. "9542015000000" -> "$95,420.15"). */
+export function formatChainlinkPrice8(raw: string | bigint | null | undefined): string {
+  const val = safeBigInt(raw);
+  if (val <= 0n) return "—";
+  const whole = val / 10n ** 8n;
+  const frac = ((val % 10n ** 8n) / 10n ** 6n).toString().padStart(2, "0");
+  return `$${whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${frac}`;
+}
+
+/** Formats remaining time until a unix timestamp (seconds) in plain English. */
+export function formatCountdown(targetUnixSec: number, nowSec: number): string {
+  const diff = targetUnixSec - nowSec;
+  if (diff <= 0) return "Closed";
+  const days = Math.floor(diff / 86_400);
+  const hours = Math.floor((diff % 86_400) / 3600);
+  const mins = Math.floor((diff % 3600) / 60);
+  const secs = diff % 60;
+  if (days > 0) return `Ends in ${days}d ${hours}h`;
+  if (hours > 0) return `Ends in ${hours}h ${mins}m`;
+  if (mins > 0) return `Ends in ${mins}m`;
+  return `Ends in ${secs}s`;
+}
+
+/** Formats unix seconds into concise UTC date/time (e.g. "Dec 2, 14:00 UTC"). */
+export function formatUtcDateTime(unixSec: number): string {
+  const d = new Date(unixSec * 1000);
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const mon = months[d.getUTCMonth()] ?? "UTC";
+  const day = d.getUTCDate();
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${mon} ${day}, ${hh}:${mm} UTC`;
+}
+
+export function truncateHex(value: string, head = 6, tail = 4): string {
+  if (value.length <= head + tail + 3) return value;
+  return `${value.slice(0, head)}...${value.slice(-tail)}`;
+}
+
+export function isValidEvmAddress(value: string): value is `0x${string}` {
+  return ADDRESS_RE.test(value.trim());
+}
