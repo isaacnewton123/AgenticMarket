@@ -84,6 +84,13 @@
       "source": "elysiajs/skills",
       "sourceType": "github"
     },
+    "fumadocs-mdx-structure": {
+      "commit": "9642217f41d66d5410cc3fb54a4d582c14bd8d18",
+      "computedHash": "5d21d1c85091a01956770d4d7dc19338d3ba4f9762e165d506236e676c3fa3c8",
+      "skillPath": ".claude/skills/fumadocs-mdx-structure/SKILL.md",
+      "source": "TheOrcDev/8bitcn-ui",
+      "sourceType": "github"
+    },
     "fuzzing-dictionary": {
       "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
       "computedHash": "c091d27b353fd0d99df479837c5b12390578b45ccc0d9242d97dae240847d3ea",
