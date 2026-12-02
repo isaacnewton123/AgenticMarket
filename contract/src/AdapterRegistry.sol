@@ -54,7 +54,7 @@ contract AdapterRegistry is IAdapterRegistry {
         for (uint256 i = 0; i < len;) {
             address adapter = _adapters[i];
             bool verified;
-            assembly {
+            assembly ("memory-safe") {
                 let ptr := mload(0x40)
                 mstore(ptr, selector)
                 mstore(add(ptr, 0x04), account)

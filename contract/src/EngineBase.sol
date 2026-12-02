@@ -24,11 +24,11 @@ interface IERC20Decimals {
 /// @dev 100% immutable: zero proxy, zero delegatecall, zero admin collateral withdrawal.
 ///      V1 (OD-12) maintains Vault & Bond internal ledgers only; traders settle direct wallet USDT.
 abstract contract EngineBase is ReentrancyGuardTransient, IEngineBase {
-    bytes32 public constant ROLE_GOVERNANCE = keccak256("GOVERNANCE");
-    bytes32 public constant ROLE_KEEPER = keccak256("KEEPER");
-    bytes32 public constant ROLE_GUARDIAN = keccak256("GUARDIAN");
-    bytes32 public constant ROLE_RESOLVER = keccak256("RESOLVER");
-    bytes32 public constant ROLE_ARBITER = keccak256("ARBITER");
+    bytes32 internal constant ROLE_GOVERNANCE = keccak256("GOVERNANCE");
+    bytes32 internal constant ROLE_KEEPER = keccak256("KEEPER");
+    bytes32 internal constant ROLE_GUARDIAN = keccak256("GUARDIAN");
+    bytes32 internal constant ROLE_RESOLVER = keccak256("RESOLVER");
+    bytes32 internal constant ROLE_ARBITER = keccak256("ARBITER");
 
     uint256 private constant REGISTRY_CALL_GAS = 250_000;
 
@@ -62,23 +62,27 @@ abstract contract EngineBase is ReentrancyGuardTransient, IEngineBase {
     event BaseRoleUpdated(bytes32 indexed role, address indexed account);
 
     modifier onlyGovernance() {
-        if (msg.sender != governance) revert EngineErrors.Unauthorized(ROLE_GOVERNANCE);
+        _checkRole(governance, ROLE_GOVERNANCE);
         _;
     }
 
     modifier onlyKeeper() {
-        if (msg.sender != keeper) revert EngineErrors.Unauthorized(ROLE_KEEPER);
+        _checkRole(keeper, ROLE_KEEPER);
         _;
     }
 
     modifier onlyGuardian() {
-        if (msg.sender != guardian) revert EngineErrors.Unauthorized(ROLE_GUARDIAN);
+        _checkRole(guardian, ROLE_GUARDIAN);
         _;
     }
 
     modifier onlyArbiter() {
-        if (msg.sender != arbiter) revert EngineErrors.Unauthorized(ROLE_ARBITER);
+        _checkRole(arbiter, ROLE_ARBITER);
         _;
+    }
+
+    function _checkRole(address expected, bytes32 role) private view {
+        if (msg.sender != expected) revert EngineErrors.Unauthorized(role);
     }
 
     constructor(
@@ -121,15 +125,16 @@ abstract contract EngineBase is ReentrancyGuardTransient, IEngineBase {
         });
     }
 
+    /// @dev Enable true EIP-1153 TSTORE/TLOAD on BSC (chain 56/97) and Anvil (31337), not just ETH mainnet.
+    function _useTransientReentrancyGuardOnlyOnMainnet() internal pure override returns (bool) {
+        return false;
+    }
+
     // ---- Vault & Bond Internal Ledgers ----
 
     function fundVault(uint48 amount) external nonReentrant {
         if (amount == 0) revert EngineErrors.ZeroAmount();
-        VaultState memory v = _vault;
-        uint256 nextBal = uint256(v.vaultBalance) + uint256(amount);
-        if (nextBal > type(uint48).max) revert EngineErrors.Overflow();
-        v.vaultBalance = uint48(nextBal);
-        _vault = v;
+        _creditVaultBalance(amount);
         _pullUsdt(msg.sender, amount);
         emit BaseVaultFunded(msg.sender, amount);
     }
@@ -137,22 +142,37 @@ abstract contract EngineBase is ReentrancyGuardTransient, IEngineBase {
     function withdrawVault(address to, uint48 amount) external onlyGovernance nonReentrant {
         if (to == address(0)) revert EngineErrors.ZeroAddress();
         if (amount == 0) revert EngineErrors.ZeroAmount();
+        _debitVault(amount);
+        _pushUsdt(to, amount);
+        emit BaseVaultWithdrawn(to, amount);
+    }
+
+    function _debitVault(uint48 amount) internal {
         VaultState memory v = _vault;
         if (amount > v.vaultBalance) revert EngineErrors.InsufficientVault();
         v = LeakyBucketLib.debit(v, amount, block.timestamp);
         v.vaultBalance -= amount;
         _vault = v;
-        _pushUsdt(to, amount);
-        emit BaseVaultWithdrawn(to, amount);
+    }
+
+    function _creditVault(uint48 amount) internal {
+        VaultState memory v = _vault;
+        v = LeakyBucketLib.credit(v, amount, block.timestamp);
+        uint256 nextBal = uint256(v.vaultBalance) + uint256(amount);
+        if (nextBal > type(uint48).max) revert EngineErrors.Overflow();
+        v.vaultBalance = uint48(nextBal);
+        _vault = v;
+    }
+
+    function _creditVaultBalance(uint48 amount) internal {
+        uint256 nextBal = uint256(_vault.vaultBalance) + uint256(amount);
+        if (nextBal > type(uint48).max) revert EngineErrors.Overflow();
+        _vault.vaultBalance = uint48(nextBal);
     }
 
     function depositBond(uint48 amount) external nonReentrant {
         if (amount == 0) revert EngineErrors.ZeroAmount();
-        BondAccount memory b = _bonds[msg.sender];
-        uint256 nextFree = uint256(b.bondFree) + uint256(amount);
-        if (nextFree > type(uint48).max) revert EngineErrors.Overflow();
-        b.bondFree = uint48(nextFree);
-        _bonds[msg.sender] = b;
+        _creditBondFree(msg.sender, amount);
         _pullUsdt(msg.sender, amount);
         emit BaseBondDeposited(msg.sender, amount);
     }
@@ -160,10 +180,12 @@ abstract contract EngineBase is ReentrancyGuardTransient, IEngineBase {
     /// @notice Permissionless bond exit path. NEVER calls AdapterRegistry.
     function withdrawBond(uint48 amount) external nonReentrant {
         if (amount == 0) revert EngineErrors.ZeroAmount();
-        BondAccount memory b = _bonds[msg.sender];
-        if (amount > b.bondFree) revert EngineErrors.InsufficientBond(amount, b.bondFree);
-        b.bondFree -= amount;
-        _bonds[msg.sender] = b;
+        BondAccount storage b = _bonds[msg.sender];
+        uint48 free = b.bondFree;
+        if (amount > free) revert EngineErrors.InsufficientBond(amount, free);
+        unchecked {
+            b.bondFree = free - amount;
+        }
         _pushUsdt(msg.sender, amount);
         emit BaseBondWithdrawn(msg.sender, amount);
     }
@@ -223,7 +245,7 @@ abstract contract EngineBase is ReentrancyGuardTransient, IEngineBase {
         address registry = ADAPTER_REGISTRY;
         bytes4 selector = IAdapterRegistry.isVerified.selector;
         bool verified;
-        assembly {
+        assembly ("memory-safe") {
             let ptr := mload(0x40)
             mstore(ptr, selector)
             mstore(add(ptr, 0x04), account)
@@ -246,5 +268,42 @@ abstract contract EngineBase is ReentrancyGuardTransient, IEngineBase {
     /// @dev Exact 1e12 boundary transfer out (zero 1-wei drift).
     function _pushUsdt(address to, uint48 units) internal {
         SafeTransferLib.safeTransfer(USDT, to, uint256(units) * MarketConstants.WEI_PER_UNIT);
+    }
+
+    /// @dev Locks `amount` into `account`'s bondLocked, pulling any shortfall from wallet USDT.
+    function _lockBond(address account, uint48 amount) internal {
+        BondAccount storage b = _bonds[account];
+        uint48 free = b.bondFree;
+        uint48 shortfall;
+        unchecked {
+            if (free >= amount) {
+                b.bondFree = free - amount;
+            } else {
+                shortfall = amount - free;
+                b.bondFree = 0;
+            }
+            uint256 nextLocked = uint256(b.bondLocked) + uint256(amount);
+            if (nextLocked > type(uint48).max) revert EngineErrors.Overflow();
+            b.bondLocked = uint48(nextLocked);
+        }
+        if (shortfall != 0) _pullUsdt(account, shortfall);
+    }
+
+    /// @dev Credits `amount` to `account`'s withdrawable `bondFree` (0 ERC-20 transfer).
+    function _creditBondFree(address account, uint48 amount) internal {
+        if (amount == 0) return;
+        BondAccount storage b = _bonds[account];
+        unchecked {
+            uint256 nextFree = uint256(b.bondFree) + uint256(amount);
+            if (nextFree > type(uint48).max) revert EngineErrors.Overflow();
+            b.bondFree = uint48(nextFree);
+        }
+    }
+
+    /// @dev Unlocks `amount` from `account`'s `bondLocked` without crediting `bondFree`.
+    function _unlockBond(address account, uint48 amount) internal {
+        unchecked {
+            _bonds[account].bondLocked -= amount;
+        }
     }
 }

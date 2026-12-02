@@ -25,19 +25,21 @@ library FeeMathLib {
         pure
         returns (uint256)
     {
-        uint256 rampWindow = marketType == MarketConstants.MARKET_TYPE_PRICE_BTC_1H
-            ? MarketConstants.DYNAMIC_RAMP_1H
-            : MarketConstants.DYNAMIC_RAMP_4H_AND_TREND;
+        unchecked {
+            uint256 rampWindow = marketType == MarketConstants.MARKET_TYPE_PRICE_BTC_1H
+                ? MarketConstants.DYNAMIC_RAMP_1H
+                : MarketConstants.DYNAMIC_RAMP_4H_AND_TREND;
 
-        uint256 cutoff = uint256(cutoffTime);
-        if (nowTs >= cutoff) return MarketConstants.FEE_MAX_BPS;
+            uint256 cutoff = uint256(cutoffTime);
+            if (nowTs >= cutoff) return MarketConstants.FEE_MAX_BPS;
 
-        uint256 rampStart = cutoff > rampWindow ? cutoff - rampWindow : 0;
-        if (nowTs <= rampStart) return MarketConstants.FEE_MIN_BPS;
+            uint256 rampStart = cutoff > rampWindow ? cutoff - rampWindow : 0;
+            if (nowTs <= rampStart) return MarketConstants.FEE_MIN_BPS;
 
-        uint256 elapsed = nowTs - rampStart;
-        uint256 delta = MarketConstants.FEE_MAX_BPS - MarketConstants.FEE_MIN_BPS;
-        return MarketConstants.FEE_MIN_BPS + (delta * elapsed) / rampWindow;
+            return MarketConstants.FEE_MIN_BPS
+                + ((MarketConstants.FEE_MAX_BPS - MarketConstants.FEE_MIN_BPS)
+                    * (nowTs - rampStart)) / rampWindow;
+        }
     }
 
     /// @notice Opening fee for price markets only: 250 bps -> 100 bps linear decay over 120s.
@@ -48,16 +50,17 @@ library FeeMathLib {
     {
         if (marketType > MarketConstants.MARKET_TYPE_PRICE_BTC_4H) return 0;
 
-        uint256 start = uint256(startTime);
-        if (nowTs <= start) return MarketConstants.OPENING_FEE_START_BPS;
+        unchecked {
+            uint256 start = uint256(startTime);
+            if (nowTs <= start) return MarketConstants.OPENING_FEE_START_BPS;
 
-        uint256 elapsed = nowTs - start;
-        if (elapsed >= MarketConstants.OPENING_FEE_DURATION) return 0;
+            uint256 elapsed = nowTs - start;
+            if (elapsed >= MarketConstants.OPENING_FEE_DURATION) return 0;
 
-        uint256 decay =
-            ((MarketConstants.OPENING_FEE_START_BPS - MarketConstants.FEE_MIN_BPS) * elapsed)
+            return MarketConstants.OPENING_FEE_START_BPS
+                - ((MarketConstants.OPENING_FEE_START_BPS - MarketConstants.FEE_MIN_BPS) * elapsed)
                 / MarketConstants.OPENING_FEE_DURATION;
-        return MarketConstants.OPENING_FEE_START_BPS - decay;
+        }
     }
 
     /// @notice Computes fee in 6-decimal units using strict ceiling division (`ceilDiv`).
