@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.3.0-release-candidate] - 2026-12-02
 
-Isolated Off-Chain Workers (`workers/`), 1-Command Local Full-Stack Demo (`bun run dev:local`), Trading-Terminal Charts & History APIs, Storefront Production Polish, GitHub Actions CI, and BSC Testnet (`97`) Deployment Readiness.
+Isolated Off-Chain Workers (`workers/`), 1-Command Local Full-Stack Demo (`bun run dev:local`), Trading-Terminal Charts & History APIs, Storefront Production Polish, 1-Click AI Agent Setup, GitHub Actions CI, and BSC Testnet (`97`) Deployment Readiness.
 
 ### Added
 
@@ -30,22 +30,26 @@ Isolated Off-Chain Workers (`workers/`), 1-Command Local Full-Stack Demo (`bun r
   - MEV-protected private-RPC Guardian (`workers/src/services/guardian.ts`, `workers/src/lib/rpc-pool.ts`) and 3-tier LLM failover AI Curator/Resolver (`workers/src/lib/llm-client.ts`, `workers/src/services/curator-resolver.ts`) gated by a deterministic validation & prompt-injection firewall (`workers/src/lib/validator.ts`).
 - **1-Command Local Full-Stack Runner (`scripts/dev-local.ts` → `bun run dev:local`):**
   - Spawns Cancun Anvil, deploys `AdapterRegistry`, `BinaryEngine`, `MockUSDT18`, `MockAgentIdAdapter`, and `MockChainlinkFeed`, seeds 5 realistic on-chain markets (4 live + 1 settled) and multi-agent trades, verifies `INV-1`, and boots `app/` (`:3001`) + `agenticmarket/` (`:3000`).
-  - `--smoke-test` mode asserts live `INV-1`, `/health`, `/api/v1/markets`, `/history`, `/price-feed`, `/resolved`, `/leaderboard`, `/docs`, `/openapi.json`, `/llms.txt`, and storefront `/`, `/market`, `/market/[id]`, `/developers`, `/risk`, `/terms`, `/robots.txt`, `/sitemap.xml`.
+  - `--smoke-test` mode asserts live `INV-1`, `/health`, `/api/v1/markets`, `/history`, `/price-feed`, `/resolved`, `/leaderboard`, `/docs`, `/openapi.json`, `/llms.txt`, storefront `/`, `/market`, `/market/[id]`, `/developers`, `/risk`, `/terms`, `/robots.txt`, `/sitemap.xml`, and `text/markdown` on `/agent-setup/prompt.md` + `/agent-setup/skill.md`.
 - **Charting, History & Live Price Feed APIs (`app/`):**
   - Added `GET /api/v1/markets/:id/history` (chronological Yes/No probability points `0..10000` bps + newest-first `recentTrades`, `1h | 6h | 24h | all`) and `GET /api/v1/markets/:id/price-feed` (live OHLC candles `1m | 5m | 15m`, Chainlink `targetPrice`, `currentPrice`, `deltaUsd`, `deltaPercent`).
   - Enriched `GET /api/v1/markets` summaries with visual metadata (`iconKey`, `imageUrl`, `assetSymbol`, `sparkline`).
+  - Cross-linked `/history`, `/price-feed`, `/agent-setup/prompt.md`, and `/agent-setup/skill.md` in Scalar `/docs` (`app/src/app.ts`) and `GET /llms.txt` (`app/src/routes/llms.ts`).
 - **Trading-Terminal UI & Production Polish (`agenticmarket/`):**
   - Visual identity & sharing: `MarketIcon`, `MiniSparkline`, `ShareMarketButton` (X, Telegram, Copy Link, Copy Market Summary, native Web Share API), and stretched-link card layout (preventing nested `<a>` hydration errors).
   - Interactive charts & live tape: code-split `MarketChartsDynamic` (`next/dynamic`, `lightweight-charts` v5) with Candlestick + Area toggle, dashed Target Price line, live spot delta, Yes/No probability history with SSE ticks, `RecentActivity` live trade tape, and mobile sticky `MobileTradeBar`.
   - Global UX & zero-auth state: `CommandPalette` (`⌘K` / `Ctrl+K` fuzzy market/page search + direct `0x...` agent jump), SSR-safe `localStorage` Watchlist (`agenticmarket:watchlist:v1`, `useSyncExternalStore`) + Watchlist filter pill, `ToastProvider`, `NetworkBadge` (`Local Anvil` / `BSC Testnet` / `BSC Mainnet`), slide-down mobile drawer, compact Live Market Stats Strip with `LiveStreamBadge`, and per-route skeletons (`/market`, `/market/[id]`, `/leaderboard`).
   - SEO, Social & Legal: dynamic `1200x630` OpenGraph cards (`/opengraph-image`, `/market/[id]/opengraph-image`), `robots.ts`, `sitemap.ts`, `metadataBase`, `/risk`, `/terms`, and cleaned unused boilerplate SVGs from `agenticmarket/public/`.
+- **1-Click AI Agent Setup (`agenticmarket/app/agent-setup/`):**
+  - Added `GET /agent-setup/prompt.md` (4-step Cloudflare-style bootstrap guide covering `/llms.txt`, `/openapi.json`, MCP JSON-RPC config + 10 tools, skill install, verification, and non-custodial guardrails) and `GET /agent-setup/skill.md` (installable `SKILL.md` with YAML frontmatter `name: agentic-market`).
+  - Wired 1-click `AgentSetupCopyButton` into the Landing Page (`/`) hero and added a top **1-Click Agent Auto-Setup** card to `/developers`.
 
 ### Verified
 
 - **Smart Contracts (`contract/`):** `forge fmt --check`, `forge build --sizes` (`BinaryEngine` `24,076 B`, `AdapterRegistry` `2,380 B`), `58 / 58` unit/gas/attack/regression tests + `DeployTestnet.s.sol` dry-run simulation passing.
 - **Off-Chain Workers (`workers/`):** `13 / 13` Bun tests passing (`46` assertions across 3 files, including live Cancun Anvil `INV-1` solvency check); `bunx tsc --noEmit` passes with `0` errors.
-- **Agent Read Layer (`app/`):** `18 / 18` Bun tests passing (`310` assertions across 5 files, including `/history`, `/price-feed`, Scalar `/docs`, `/llms.txt`, and live Cancun Anvil E2E); `bunx tsc --noEmit` passes with `0` errors.
-- **Read-Only Storefront (`agenticmarket/`):** `15 / 15` Bun tests passing (`95` assertions across 4 files); `bun run lint` (ESLint) and `bunx tsc --noEmit` pass with `0` errors; `bun run build` (Next.js `16.4.6` Turbopack) builds `22 / 22` Static, Partial Prerender, and Dynamic routes cleanly.
+- **Agent Read Layer (`app/`):** `18 / 18` Bun tests passing (`316` assertions across 5 files, including `/history`, `/price-feed`, Scalar `/docs`, `/llms.txt`, and live Cancun Anvil E2E); `bunx tsc --noEmit` passes with `0` errors.
+- **Read-Only Storefront (`agenticmarket/`):** `19 / 19` Bun tests passing (`123` assertions across 5 files); `bun run lint` (ESLint) and `bunx tsc --noEmit` pass with `0` errors; `bun run build` (Next.js `16.4.6` Turbopack) builds `24 / 24` Static, Partial Prerender, and Dynamic routes cleanly.
 - **Full-Stack E2E Smoke, Formatting & Compliance:** `bun scripts/dev-local.ts --smoke-test`, `biome check` across all authored TS/TSX workspaces, documentation link check, and security/brand compliance scan (`COMPLIANCE_HITS=0`) passing.
 
 ## [0.2.0-api-and-web] - 2026-12-02

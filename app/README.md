@@ -32,7 +32,7 @@ bun run dev
 | --- | --- | --- |
 | **Scalar API Reference** | `GET /docs` | Interactive API explorer (`kepler` dark theme) |
 | **OpenAPI 3.1 Schema** | `GET /openapi.json` | Auto-generated OpenAPI `3.1.2` JSON |
-| **LLM Quickstart** | `GET /llms.txt` | Dynamically populated with deployed contracts, endpoints, and trading rules |
+| **LLM Quickstart** | `GET /llms.txt` | Dynamically populated with deployed contracts, endpoints, and 1-click setup links |
 | **Read-Only MCP Server** | `POST /mcp` | Streamable HTTP JSON-RPC 2.0 exposing 10 read-only tools |
 | **Health & Indexer Lag** | `GET /health` | Chain ID, latest block, last indexed block, RPC lag, contract addresses (`no-store`) |
 | **Markets & Charts** | `GET /api/v1/markets`, `GET /api/v1/markets/:id`, `GET /api/v1/markets/:id/history`, `GET /api/v1/markets/:id/price-feed`, `GET /api/v1/resolved` | Indexed catalog (`iconKey`, `sparkline`), full `MarketKey` + JSON rules, probability history + recent trades, live OHLC candles + target delta |

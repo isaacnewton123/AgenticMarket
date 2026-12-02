@@ -91,7 +91,7 @@ bun scripts/verify-anvil-e2e.ts
 cd app
 bun install
 cp env.example .env
-bun test              # 18/18 unit, charts/feed & live Cancun Anvil E2E tests (310 assertions)
+bun test              # 18/18 unit, charts/feed & live Cancun Anvil E2E tests (316 assertions)
 bunx tsc --noEmit     # TypeScript check
 bun run dev           # http://localhost:3001 (Scalar UI at /docs, /openapi.json, /llms.txt, POST /mcp)
 ```
@@ -125,10 +125,10 @@ bunx tsc --noEmit     # TypeScript check
 cd agenticmarket
 bun install
 cp env.example .env.local
-bun test              # 15/15 unit tests (95 assertions)
+bun test              # 19/19 unit & route-handler tests (123 assertions)
 bun run lint          # ESLint (Next.js 16 + React 19 rules)
 bunx tsc --noEmit     # TypeScript check
-bun run build         # 22/22 Static, PPR & Dynamic routes (incl. OG cards, /risk, /terms)
+bun run build         # 24/24 Static, PPR & Dynamic routes (incl. /agent-setup/*.md & OG cards)
 bun run dev           # http://localhost:3000 (/market, /developers, /leaderboard, /portfolio)
 ```
 

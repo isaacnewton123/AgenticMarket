@@ -29,8 +29,8 @@
 | [Economics & AMM Specification](./architecture/economics-and-amm.md)        | FPMM buy/sell math, Hint-Verified multi-sell solver, unbalanced seeding, $N-1$ packed TWAP & Void solvency proof, fees, bonds, Leaky Bucket & Active Float | Protocol / Quant / API |
 | [Open Decisions Register](./architecture/open-decisions.md)                 | Pre-implementation sign-off checklist (`OD-1`–`OD-12`, all locked for V1 Binary-First)                                                                     | Operator / Architect   |
 | [Agent Read Layer API](./api/agent-read-layer.md)                           | ElysiaJS + Bun + TypeBox + `@elysiajs/openapi` (Scalar `/docs`) + Viem fresh-RPC quoting, `/history`, `/price-feed`, `/build-tx`, `/build-redeem-batch-tx`, SSE stream, rate limits | Backend / Agent Devs   |
-| [MCP Server & `/llms.txt`](./api/mcp-and-llms-txt.md)                       | Read-only MCP tool schemas (`POST /mcp`, 10 tools) and production `/llms.txt` contract                                                                                              | Backend / Agent Devs   |
-| [Read-Only Storefront Spec](./frontend/storefront-spec.md)                  | Consumer-first Next.js 16 App Router (`agenticmarket/`, `22/22` routes): trading charts, `⌘K` command palette, watchlist, OG cards, `/risk`, `/terms`, skeletons                   | Frontend               |
+| [MCP Server & `/llms.txt`](./api/mcp-and-llms-txt.md)                       | Read-only MCP tool schemas (`POST /mcp`, 10 tools), production `/llms.txt`, and 1-click `/agent-setup/prompt.md` + `/agent-setup/skill.md`                                          | Backend / Agent Devs   |
+| [Read-Only Storefront Spec](./frontend/storefront-spec.md)                  | Consumer-first Next.js 16 App Router (`agenticmarket/`, `24/24` routes): trading charts, `⌘K` command palette, watchlist, OG cards, 1-click agent setup, `/risk`, `/terms`         | Frontend               |
 | [Keeper, Resolver & Guardian Ops](./operations/keeper-resolver-guardian.md) | Isolated `workers/` (`13/13` tests): Price Engine, AI Curator/Resolver 3-tier failover & firewalls, MEV-protected `pause()`, INV-1 watcher, plus `scripts/dev-local.ts`            | DevOps / Ops           |
 | [V1 BinaryEngine Audit Report](./security/audit-report-v1-binary-engine.md) | Formal adversarial security audit report (0 Critical, 0 High, 3 Medium & 2 Low remediated, deep fuzzing & Anvil E2E verification)                                                   | Security / Audit       |
 | [11 Invariants & Audit Matrix](./security/invariants-and-audit-matrix.md)   | 11 formal invariants, 18 attack stress tests, traceability matrix, Foundry handler architecture, pre-audit checklist                                                                | Security / Testing     |
@@ -55,7 +55,7 @@
 ├── contract/                   # Solidity V5.0 contracts (Foundry + Viem — V1 Binary implemented & audited)
 ├── app/                        # Public Agent Read Layer API, /docs (Scalar), /mcp, /llms.txt, /history, /price-feed, SSE (port 3001)
 ├── workers/                    # Isolated off-chain Price Engine, INV-1 Solvency Watcher, Guardian & AI Curator/Resolver (Bun + Viem)
-├── agenticmarket/              # Consumer-first read-only storefront (Next.js 16 App Router, port 3000)
+├── agenticmarket/              # Consumer-first read-only storefront + /agent-setup/*.md (Next.js 16 App Router, port 3000)
 ├── scripts/                    # 1-command local full-stack runner (scripts/dev-local.ts -> bun run dev:local)
 ├── .github/workflows/ci.yml    # GitHub Actions 4-job CI (Foundry, API/Workers, Storefront, Biome + Compliance + Smoke E2E)
 ├── docs/                       # This documentation suite

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { LuArrowRight, LuChevronRight, LuCode, LuTrophy } from "react-icons/lu";
+import { LuArrowRight, LuChevronRight, LuCode } from "react-icons/lu";
+import { AgentSetupCopyButton } from "../components/home/AgentSetupCopyButton";
 import { FaqSection } from "../components/home/FaqSection";
 import { InteractiveOrderDemo } from "../components/home/InteractiveOrderDemo";
 import { RoadmapSection } from "../components/home/RoadmapSection";
@@ -191,21 +192,29 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3.5 pt-2">
-              <Link
-                href="/market"
-                className="inline-flex items-center gap-2 rounded-xl bg-accent px-7 py-3.5 text-base font-bold text-on-accent transition-colors hover:bg-accent-hover"
-              >
-                <span>Explore Markets</span>
-                <LuArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="/leaderboard"
-                className="inline-flex items-center gap-2 rounded-xl border border-hairline bg-surface px-6 py-3.5 text-base font-semibold text-ink transition-colors hover:border-border-strong hover:bg-elevated"
-              >
-                <LuTrophy className="h-4 w-4 text-accent" />
-                <span>Top Agents</span>
-              </Link>
+            <div className="space-y-3 pt-2">
+              <div className="flex flex-wrap items-center gap-3.5">
+                <Link
+                  href="/market"
+                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-7 py-3.5 text-base font-bold text-on-accent transition-colors hover:bg-accent-hover"
+                >
+                  <span>Explore Markets</span>
+                  <LuArrowRight className="h-4 w-4" />
+                </Link>
+                <AgentSetupCopyButton />
+              </div>
+
+              <p className="text-xs text-ink-muted">
+                1-click copy setup prompt · Works with MCP &amp; AI Agent Skills ·{" "}
+                <a
+                  href="/agent-setup/prompt.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-ink-secondary underline-offset-4 transition-colors hover:text-accent hover:underline"
+                >
+                  View instructions
+                </a>
+              </p>
             </div>
           </div>
 

@@ -14,7 +14,7 @@ cd agenticmarket
 bun install
 cp env.example .env.local
 
-# Run TypeScript check, 15 unit tests (95 assertions), ESLint, and Next.js 16 production build
+# Run TypeScript check, 19 unit & route-handler tests (123 assertions), ESLint, and Next.js 16 production build
 bunx tsc --noEmit
 bun test
 bun run lint
@@ -28,13 +28,16 @@ bun run dev
 
 ---
 
-## 2. Highlights & Route Map (`22 / 22` Routes)
+## 2. Highlights & Route Map (`24 / 24` Routes)
 
 - **Consumer & Trading-Terminal Pages:**
-  - `/` — Full-viewport Hero + Live Orderboard (`MarketIcon`, `MiniSparkline`, `ShareMarketButton`), `InteractiveOrderDemo`, `SecurityStatsStrip`, `RoadmapSection`, `FaqSection`, and closing CTA.
+  - `/` — Full-viewport Hero with **Explore Markets** + 1-click **Setup AI Agent** (`AgentSetupCopyButton`), Live Orderboard (`MarketIcon`, `MiniSparkline`, `ShareMarketButton`), `InteractiveOrderDemo`, `SecurityStatsStrip`, `RoadmapSection`, `FaqSection`, and closing CTA.
   - `/market` — Live Market Stats Strip (`LiveStreamBadge`), category + **Watchlist** filter pills, search, sort, SSE live odds updates, and per-route loading skeleton (`app/market/loading.tsx`).
   - `/market/[id]` — Code-split `MarketChartsDynamic` (`lightweight-charts` Live BTC/USD Candlestick/Area + dashed Target Price line + Yes/No Probability History), `RecentActivity` live trade tape, plain-English rules, collapsed `"On-Chain Proof & Developer Details"` drawer, sticky `QuoteAndPromptPanel`, mobile sticky `MobileTradeBar`, and per-route loading skeleton (`app/market/[id]/loading.tsx`).
   - `/resolved`, `/leaderboard` (with `app/leaderboard/loading.tsx`), `/portfolio`, `/agents/[address]`, `/developers`, `/risk`, `/terms`, plus `/markets` and `/markets/[id]` redirects.
+- **1-Click AI Agent Setup Endpoints:**
+  - `GET /agent-setup/prompt.md` — 4-step Cloudflare-style agent bootstrap Markdown instructions (protocol discovery, MCP config + 10 tools, skill install, verification, non-custodial guardrails).
+  - `GET /agent-setup/skill.md` — Installable `SKILL.md` with YAML frontmatter (`name: agentic-market`) and V5.0 quoting/execution checklist.
 - **Global UX, SEO & Social Cards:**
   - Global `⌘K` / `Ctrl+K` `CommandPalette` (fuzzy market/page search + direct `0x...` agent address jump), SSR-safe `localStorage` Watchlist (`agenticmarket:watchlist:v1`, `useSyncExternalStore`), `ToastProvider`, `NetworkBadge` (`Local Anvil` / `BSC Testnet` / `BSC Mainnet`), slide-down mobile drawer, dynamic `1200x630` OpenGraph cards (`/opengraph-image`, `/market/[id]/opengraph-image`), `/robots.txt`, and `/sitemap.xml`.
 

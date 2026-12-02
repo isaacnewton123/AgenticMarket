@@ -206,6 +206,8 @@ for route in "/" "/market" "/developers" "/resolved" "/leaderboard" "/portfolio"
   curl -fsS -o /dev/null -w "%{http_code} $route\n" "$SITE_URL$route"
 done
 curl -fsSI "$SITE_URL/opengraph-image"          # Expect 200 + Content-Type: image/png
+curl -fsSI "$SITE_URL/agent-setup/prompt.md"    # Expect 200 + Content-Type: text/markdown
+curl -fsSI "$SITE_URL/agent-setup/skill.md"     # Expect 200 + Content-Type: text/markdown
 ```
 
 ---
