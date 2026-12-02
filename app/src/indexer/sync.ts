@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { decodeEventLog, type Hex, type PublicClient } from "viem";
 import { BinaryEngineAbi } from "../abi/BinaryEngine.ts";
 import type { AppConfig } from "../config/env.ts";
@@ -8,8 +9,33 @@ import {
   buildDefaultTitleAndRules,
   calcInitialSeedReserves,
   type IndexedMarket,
+  type MarketCategory,
+  type MarketRulesJson,
   type MarketStore,
 } from "./store.ts";
+
+interface MarketMetadataOverride {
+  title: string;
+  category: MarketCategory;
+  outcomes: [string, string];
+  rules: MarketRulesJson;
+}
+
+function loadMetadataCatalog(path: string | null): Map<string, MarketMetadataOverride> {
+  const map = new Map<string, MarketMetadataOverride>();
+  if (!path || !existsSync(path)) return map;
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as Record<string, MarketMetadataOverride>;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v?.title && v?.category && Array.isArray(v.outcomes) && v.outcomes.length === 2) {
+        map.set(k.toLowerCase(), v);
+      }
+    }
+  } catch {
+    // Ignore unreadable metadata catalog and fall back to default deterministic titles
+  }
+  return map;
+}
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
@@ -18,6 +44,7 @@ export class BinaryEngineIndexer {
   private readonly config: AppConfig;
   private readonly store: MarketStore;
   private readonly bus: EventBus;
+  private readonly metadataCatalog: Map<string, MarketMetadataOverride>;
   private timer: ReturnType<typeof setInterval> | null = null;
   private syncing = false;
   private nextFromBlock: bigint;
@@ -32,6 +59,7 @@ export class BinaryEngineIndexer {
     this.config = params.config;
     this.store = params.store;
     this.bus = params.bus;
+    this.metadataCatalog = loadMetadataCatalog(params.config.marketMetadataPath);
     this.nextFromBlock = params.config.indexerStartBlock;
   }
 
@@ -118,7 +146,9 @@ export class BinaryEngineIndexer {
       case "MarketCreated": {
         const { marketId, marketType, key } = decoded.args;
         const marketKey = fromMarketKeyTuple(key);
-        const { title, category, outcomes, rules } = buildDefaultTitleAndRules(marketKey);
+        const override = this.metadataCatalog.get(marketKey.rulesHash.toLowerCase());
+        const { title, category, outcomes, rules } =
+          override ?? buildDefaultTitleAndRules(marketKey);
         const { r0, r1, v0, v1, spot } = calcInitialSeedReserves(marketKey);
 
         const market: IndexedMarket = {
