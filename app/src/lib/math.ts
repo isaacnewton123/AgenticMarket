@@ -1,0 +1,294 @@
+/**
+ * Exact BigInt port of BinaryFpmmLib.sol, FeeMathLib.sol, and MarketConstants (V5.0).
+ * Guaranteed unit-for-unit parity with on-chain Solidity execution (zero floats).
+ */
+
+export const UNIT = 1_000_000n;
+export const WEI_PER_UNIT = 10n ** 12n;
+export const PRICE_SCALE = 1_000_000_000n;
+export const BPS = 10_000n;
+
+export const MARKET_TYPE_PRICE_BTC_1H = 0;
+export const MARKET_TYPE_PRICE_BTC_4H = 1;
+export const MARKET_TYPE_TREND_BINARY = 2;
+export const MARKET_TYPE_TREND_MULTI = 3;
+
+export const MIN_TRADE_AMOUNT = 1_000_000n;
+export const FEE_MIN_BPS = 100n;
+export const FEE_MAX_BPS = 300n;
+export const OPENING_FEE_START_BPS = 250n;
+export const OPENING_FEE_DURATION = 120n;
+export const DYNAMIC_RAMP_1H = 900n;
+export const DYNAMIC_RAMP_4H_AND_TREND = 1800n;
+
+export const MAX_UINT40 = (1n << 40n) - 1n;
+export const MAX_UINT48 = (1n << 48n) - 1n;
+
+export function mulDiv(a: bigint, b: bigint, denominator: bigint): bigint {
+  if (denominator === 0n) throw new Error("Division by zero");
+  return (a * b) / denominator;
+}
+
+export function mulDivUp(a: bigint, b: bigint, denominator: bigint): bigint {
+  if (denominator === 0n) throw new Error("Division by zero");
+  if (a === 0n || b === 0n) return 0n;
+  return (a * b + denominator - 1n) / denominator;
+}
+
+/** Exact integer floor square root for non-negative BigInt (matches Solady FixedPointMathLib.sqrt). */
+export function sqrtBigInt(value: bigint): bigint {
+  if (value < 0n) throw new Error("Square root of negative number");
+  if (value < 2n) return value;
+
+  let x = value;
+  let y = (x + 1n) >> 1n;
+  while (y < x) {
+    x = y;
+    y = (x + value / x) >> 1n;
+  }
+  return x;
+}
+
+/** Symmetric linear ramp: 100 bps -> 300 bps over final 15m (1h BTC) or 30m (4h/trend). */
+export function dynamicFeeBps(marketType: number, cutoffTime: bigint, nowTs: bigint): bigint {
+  const rampWindow =
+    marketType === MARKET_TYPE_PRICE_BTC_1H ? DYNAMIC_RAMP_1H : DYNAMIC_RAMP_4H_AND_TREND;
+
+  if (nowTs >= cutoffTime) return FEE_MAX_BPS;
+
+  const rampStart = cutoffTime > rampWindow ? cutoffTime - rampWindow : 0n;
+  if (nowTs <= rampStart) return FEE_MIN_BPS;
+
+  return FEE_MIN_BPS + ((FEE_MAX_BPS - FEE_MIN_BPS) * (nowTs - rampStart)) / rampWindow;
+}
+
+/** Opening fee for price markets only: 250 bps -> 100 bps linear decay over first 120s. */
+export function openingFeeBps(marketType: number, startTime: bigint, nowTs: bigint): bigint {
+  if (marketType > MARKET_TYPE_PRICE_BTC_4H) return 0n;
+  if (nowTs <= startTime) return OPENING_FEE_START_BPS;
+
+  const elapsed = nowTs - startTime;
+  if (elapsed >= OPENING_FEE_DURATION) return 0n;
+
+  return (
+    OPENING_FEE_START_BPS - ((OPENING_FEE_START_BPS - FEE_MIN_BPS) * elapsed) / OPENING_FEE_DURATION
+  );
+}
+
+/** Effective fee rate in basis points (100..300) at nowTs. */
+export function feeBps(
+  marketType: number,
+  startTime: bigint,
+  cutoffTime: bigint,
+  nowTs: bigint,
+): bigint {
+  const dyn = dynamicFeeBps(marketType, cutoffTime, nowTs);
+  const open = openingFeeBps(marketType, startTime, nowTs);
+  if (dyn > open) return dyn;
+  return open;
+}
+
+/** Strict ceiling division fee in 6-decimal units (matches FeeMathLib.computeFee). */
+export function computeFee(amount: bigint, bps: bigint): bigint {
+  if (amount === 0n || bps === 0n) return 0n;
+  return mulDivUp(amount, bps, BPS);
+}
+
+/** Marginal spot price of outcome 0 scaled to PRICE_SCALE (1e9). */
+export function spotPrice0(reserve0: bigint, reserve1: bigint): bigint {
+  const sum = reserve0 + reserve1;
+  if (sum === 0n) return 0n;
+  return mulDiv(reserve1, PRICE_SCALE, sum);
+}
+
+export function spotPricesBinary(reserve0: bigint, reserve1: bigint): [bigint, bigint] {
+  const p0 = spotPrice0(reserve0, reserve1);
+  return [p0, PRICE_SCALE - p0];
+}
+
+export interface BinaryBuyResult {
+  sharesOut: bigint;
+  newReserve0: bigint;
+  newReserve1: bigint;
+}
+
+/** Exact port of BinaryFpmmLib.calcBuy (netIn is post-fee collateral entering the pool). */
+export function calcBuy(
+  reserve0: bigint,
+  reserve1: bigint,
+  outcome: 0 | 1,
+  netIn: bigint,
+): BinaryBuyResult {
+  if (netIn <= 0n) throw new Error("ZeroAmount");
+
+  const rTarget = outcome === 0 ? reserve0 : reserve1;
+  const rOther = outcome === 0 ? reserve1 : reserve0;
+
+  const newROther = rOther + netIn;
+  if (newROther > MAX_UINT48) throw new Error("Overflow");
+
+  const newRTarget = mulDivUp(rTarget, rOther, newROther);
+  const out = rTarget + netIn - newRTarget;
+  if (out > MAX_UINT40) throw new Error("Overflow");
+
+  return outcome === 0
+    ? { sharesOut: out, newReserve0: newRTarget, newReserve1: newROther }
+    : { sharesOut: out, newReserve0: newROther, newReserve1: newRTarget };
+}
+
+export interface BinarySellResult {
+  grossCollateralOut: bigint;
+  newReserve0: bigint;
+  newReserve1: bigint;
+}
+
+/** Exact port of BinaryFpmmLib.calcSell (solves quadratic with pool-favorable rounding). */
+export function calcSell(
+  reserve0: bigint,
+  reserve1: bigint,
+  outcome: 0 | 1,
+  sharesIn: bigint,
+): BinarySellResult {
+  if (sharesIn <= 0n) throw new Error("ZeroAmount");
+
+  const rTarget = outcome === 0 ? reserve0 : reserve1;
+  const rOther = outcome === 0 ? reserve1 : reserve0;
+  const s = sharesIn;
+
+  const b = rTarget + rOther + s;
+  const disc = b * b - 4n * s * rOther;
+  let root = sqrtBigInt(disc);
+  if (root * root < disc) root += 1n;
+
+  let c = (b - root) >> 1n;
+  const kBefore = rTarget * rOther;
+  if ((rTarget + s - c) * (rOther - c) < kBefore && c > 0n) {
+    c -= 1n;
+  }
+
+  const newRTarget = rTarget + s - c;
+  const newROther = rOther - c;
+  if (newRTarget > MAX_UINT48 || c > MAX_UINT48) {
+    throw new Error("Overflow");
+  }
+
+  return outcome === 0
+    ? { grossCollateralOut: c, newReserve0: newRTarget, newReserve1: newROther }
+    : { grossCollateralOut: c, newReserve0: newROther, newReserve1: newRTarget };
+}
+
+export interface BinaryTradeQuote {
+  estimatedOutUnits: bigint;
+  feeUnits: bigint;
+  feeBps: bigint;
+  avgPrice: bigint;
+  spotPriceBefore: bigint;
+  spotPriceAfter: bigint;
+  priceImpactBps: number;
+  newReserve0: bigint;
+  newReserve1: bigint;
+}
+
+export function quoteBinaryBuy(params: {
+  reserve0: bigint;
+  reserve1: bigint;
+  side: 0 | 1;
+  collateralIn: bigint;
+  marketType: number;
+  startTime: bigint;
+  cutoffTime: bigint;
+  nowTs: bigint;
+}): BinaryTradeQuote {
+  const bps = feeBps(params.marketType, params.startTime, params.cutoffTime, params.nowTs);
+  const feeUnits = computeFee(params.collateralIn, bps);
+  const netIn = params.collateralIn - feeUnits;
+  if (netIn <= 0n) throw new Error("ZeroNetIn");
+
+  const beforePrices = spotPricesBinary(params.reserve0, params.reserve1);
+  const spotBefore = beforePrices[params.side];
+
+  const { sharesOut, newReserve0, newReserve1 } = calcBuy(
+    params.reserve0,
+    params.reserve1,
+    params.side,
+    netIn,
+  );
+  const afterPrices = spotPricesBinary(newReserve0, newReserve1);
+  const spotAfter = afterPrices[params.side];
+
+  const avgPrice = sharesOut > 0n ? mulDiv(params.collateralIn, PRICE_SCALE, sharesOut) : 0n;
+  const diff = spotAfter >= spotBefore ? spotAfter - spotBefore : spotBefore - spotAfter;
+  const priceImpactBps = spotBefore > 0n ? Number(mulDiv(diff, BPS, spotBefore)) : 0;
+
+  return {
+    estimatedOutUnits: sharesOut,
+    feeUnits,
+    feeBps: bps,
+    avgPrice,
+    spotPriceBefore: spotBefore,
+    spotPriceAfter: spotAfter,
+    priceImpactBps,
+    newReserve0,
+    newReserve1,
+  };
+}
+
+export function quoteBinarySell(params: {
+  reserve0: bigint;
+  reserve1: bigint;
+  side: 0 | 1;
+  sharesIn: bigint;
+  marketType: number;
+  startTime: bigint;
+  cutoffTime: bigint;
+  nowTs: bigint;
+}): BinaryTradeQuote {
+  const bps = feeBps(params.marketType, params.startTime, params.cutoffTime, params.nowTs);
+  const beforePrices = spotPricesBinary(params.reserve0, params.reserve1);
+  const spotBefore = beforePrices[params.side];
+
+  const { grossCollateralOut, newReserve0, newReserve1 } = calcSell(
+    params.reserve0,
+    params.reserve1,
+    params.side,
+    params.sharesIn,
+  );
+  const feeUnits = computeFee(grossCollateralOut, bps);
+  const netOut = grossCollateralOut > feeUnits ? grossCollateralOut - feeUnits : 0n;
+
+  const afterPrices = spotPricesBinary(newReserve0, newReserve1);
+  const spotAfter = afterPrices[params.side];
+
+  const avgPrice = params.sharesIn > 0n ? mulDiv(netOut, PRICE_SCALE, params.sharesIn) : 0n;
+  const diff = spotAfter >= spotBefore ? spotAfter - spotBefore : spotBefore - spotAfter;
+  const priceImpactBps = spotBefore > 0n ? Number(mulDiv(diff, BPS, spotBefore)) : 0;
+
+  return {
+    estimatedOutUnits: netOut,
+    feeUnits,
+    feeBps: bps,
+    avgPrice,
+    spotPriceBefore: spotBefore,
+    spotPriceAfter: spotAfter,
+    priceImpactBps,
+    newReserve0,
+    newReserve1,
+  };
+}
+
+/** Exact port of BinaryEngine void payout formula: min((s0*twap0 + s1*(1e9-twap0))/1e9, netCostBasis). */
+export function calcVoidPayout(
+  shares0: bigint,
+  shares1: bigint,
+  netCostBasis: bigint,
+  frozenTwap0: bigint,
+): bigint {
+  const twap1 = PRICE_SCALE - frozenTwap0;
+  const twapValue = (shares0 * frozenTwap0 + shares1 * twap1) / PRICE_SCALE;
+  return twapValue < netCostBasis ? twapValue : netCostBasis;
+}
+
+export function applySlippage(estimatedOut: bigint, slippageBps: number): bigint {
+  const factor = BPS - BigInt(slippageBps);
+  return mulDiv(estimatedOut, factor, BPS);
+}

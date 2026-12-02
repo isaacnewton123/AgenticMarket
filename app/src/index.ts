@@ -1,5 +1,24 @@
-import { Elysia } from "elysia";
+import { createApp } from "./app.ts";
 
-const app = new Elysia().get("/", () => "Hello Elysia").listen(3000);
+const runtime = createApp();
+runtime.indexer.start();
 
-console.log(`🦊 Elysia is running at ${app.server?.hostname}:${app.server?.port}`);
+const server = runtime.app.listen({
+  port: runtime.config.port,
+  hostname: runtime.config.host,
+});
+
+console.log(
+  `Agentic Market Read Layer listening on http://${server.server?.hostname ?? runtime.config.host}:${server.server?.port ?? runtime.config.port} (chainId=${runtime.config.chainId})`,
+);
+
+function shutdown(signal: string) {
+  console.log(`Received ${signal}; shutting down Agentic Market Read Layer...`);
+  runtime.indexer.stop();
+  void runtime.app.stop().finally(() => {
+    process.exit(0);
+  });
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));

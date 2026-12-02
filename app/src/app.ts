@@ -1,0 +1,208 @@
+import { cors } from "@elysiajs/cors";
+import { openapi } from "@elysiajs/openapi";
+import { Elysia } from "elysia";
+import type { PublicClient } from "viem";
+import { type AppConfig, loadConfig } from "./config/env.ts";
+import { EventBus } from "./indexer/event-bus.ts";
+import { MarketStore } from "./indexer/store.ts";
+import { BinaryEngineIndexer } from "./indexer/sync.ts";
+import { RISK_AND_GOVERNANCE_DISCLOSURE } from "./lib/disclosures.ts";
+import {
+  ConcurrentConnectionLimiter,
+  extractClientIp,
+  SlidingWindowRateLimiter,
+} from "./lib/rate-limit.ts";
+import { createReadClient } from "./lib/viem.ts";
+import { createAgentRoutes } from "./routes/agents.ts";
+import { createHealthRoutes } from "./routes/health.ts";
+import { createLlmsRoute } from "./routes/llms.ts";
+import { createMarketsRoutes } from "./routes/markets.ts";
+import { createMcpRoutes } from "./routes/mcp.ts";
+import { createQuoteAndTxRoutes } from "./routes/quote-and-tx.ts";
+import { createStreamRoutes } from "./routes/stream.ts";
+import { apiError } from "./schemas/api.ts";
+import { ReadLayerService } from "./services/read-layer.ts";
+
+export interface AppRuntime {
+  app: ReturnType<typeof buildElysiaApp>;
+  config: AppConfig;
+  client: PublicClient;
+  store: MarketStore;
+  bus: EventBus;
+  indexer: BinaryEngineIndexer;
+  service: ReadLayerService;
+}
+
+function isRpcPath(pathname: string): boolean {
+  return (
+    pathname.endsWith("/quote") ||
+    pathname.endsWith("/build-tx") ||
+    pathname.endsWith("/build-redeem-tx") ||
+    pathname.endsWith("/build-redeem-batch-tx") ||
+    pathname.endsWith("/build-approve-tx") ||
+    pathname === "/mcp"
+  );
+}
+
+function buildElysiaApp(deps: {
+  config: AppConfig;
+  client: PublicClient;
+  store: MarketStore;
+  bus: EventBus;
+  service: ReadLayerService;
+  readLimiter: SlidingWindowRateLimiter;
+  rpcLimiter: SlidingWindowRateLimiter;
+  sseLimiter: ConcurrentConnectionLimiter;
+}) {
+  return new Elysia({ name: "agentic-market-api" })
+    .use(
+      cors({
+        origin: true,
+        methods: ["GET", "POST", "OPTIONS"],
+      }),
+    )
+    .use(
+      openapi({
+        path: "/docs",
+        specPath: "/openapi.json",
+        provider: "scalar",
+        openapiVersion: "3.1.2",
+        exclude: {
+          staticFile: false,
+        },
+        scalar: {
+          url: "/openapi.json",
+          darkMode: true,
+          layout: "modern",
+          theme: "kepler",
+          hideClientButton: false,
+          metaData: {
+            title: "Agentic Market API Reference",
+            description:
+              "Non-custodial, read-only V5.0 Agent Read Layer API for Agentic Market (agenticmarket.fun).",
+          },
+        },
+        documentation: {
+          info: {
+            title: "Agentic Market — Agent Read Layer API",
+            version: "5.0.0",
+            description: [
+              "Non-custodial, read-only V5.0 Agent Read Layer API for **Agentic Market (`agenticmarket.fun`)** on BSC.",
+              "",
+              "- **Zero Custody / Zero Auth:** No login, no sessions, no cookies, no server-side signing.",
+              "- **Fresh-RPC Quoting:** `/quote` and `/build-*` always query live RPC state directly (`Cache-Control: no-store`).",
+              '- **6-Decimal Integer Strings:** All USDT amounts, shares, reserves, and fees are serialized as base-10 integer strings (`"1000000"` = 1 USDT).',
+              "",
+              `> **Disclosure:** ${RISK_AND_GOVERNANCE_DISCLOSURE}`,
+            ].join("\n"),
+          },
+          tags: [
+            {
+              name: "Markets",
+              description: "Market catalog, canonical MarketKey, rules & resolved history",
+            },
+            {
+              name: "Quote & Tx Builder",
+              description: "Fresh-RPC FPMM quotes & unsigned transaction calldata builders",
+            },
+            {
+              name: "Agents & Leaderboard",
+              description: "Read-only agent portfolios & seasonal rankings",
+            },
+            {
+              name: "Stream",
+              description: "Real-time Server-Sent Events lifecycle & price stream",
+            },
+            { name: "MCP", description: "Read-only JSON-RPC 2.0 Model Context Protocol server" },
+            { name: "System", description: "Health checks, /llms.txt, and OpenAPI metadata" },
+          ],
+        },
+      }),
+    )
+    .onBeforeHandle(({ request, set }) => {
+      const url = new URL(request.url);
+      if (
+        url.pathname === "/health" ||
+        url.pathname === "/docs" ||
+        url.pathname === "/openapi.json" ||
+        url.pathname === "/llms.txt" ||
+        url.pathname === "/api/v1/stream"
+      ) {
+        return;
+      }
+
+      const ip = extractClientIp(request);
+      const limiter = isRpcPath(url.pathname) ? deps.rpcLimiter : deps.readLimiter;
+      const result = limiter.check(ip);
+      set.headers["x-ratelimit-remaining"] = String(result.remaining);
+      if (!result.allowed) {
+        set.status = 429;
+        set.headers["cache-control"] = "no-store";
+        return apiError("RATE_LIMITED", "Per-IP rate limit exceeded. Please retry shortly.", {
+          resetAtMs: result.resetAtMs,
+        });
+      }
+    })
+    .onError(({ code, error, set }) => {
+      if (code === "VALIDATION") {
+        set.status = 400;
+        set.headers["cache-control"] = "no-store";
+        return apiError("VALIDATION_ERROR", "Request parameter validation failed.", {
+          details: error instanceof Error ? error.message : String(error),
+        });
+      }
+      if (code === "NOT_FOUND") {
+        set.status = 404;
+        return apiError("NOT_FOUND", "Requested route does not exist.");
+      }
+      set.status = 500;
+      return apiError(
+        "INTERNAL_ERROR",
+        error instanceof Error ? error.message : "Unexpected error",
+      );
+    })
+    .use(createHealthRoutes({ client: deps.client, config: deps.config, store: deps.store }))
+    .use(createLlmsRoute(deps.config))
+    .use(createMarketsRoutes(deps.service))
+    .use(createQuoteAndTxRoutes(deps.service))
+    .use(createAgentRoutes(deps.service))
+    .use(createStreamRoutes({ bus: deps.bus, sseLimiter: deps.sseLimiter }))
+    .use(createMcpRoutes(deps.service));
+}
+
+export function createApp(overrides?: {
+  config?: Partial<AppConfig>;
+  client?: PublicClient;
+  store?: MarketStore;
+  bus?: EventBus;
+}): AppRuntime {
+  const baseConfig = loadConfig();
+  const config: AppConfig = {
+    ...baseConfig,
+    ...overrides?.config,
+  };
+  const client = overrides?.client ?? createReadClient(config);
+  const store = overrides?.store ?? new MarketStore(config.houseAgentAddresses);
+  const bus = overrides?.bus ?? new EventBus();
+  const indexer = new BinaryEngineIndexer({ client, config, store, bus });
+  const service = new ReadLayerService({ client, config, store });
+
+  const readLimiter = new SlidingWindowRateLimiter(config.rateLimitReadPerMin);
+  const rpcLimiter = new SlidingWindowRateLimiter(config.rateLimitRpcPerMin);
+  const sseLimiter = new ConcurrentConnectionLimiter(config.sseMaxPerIp);
+
+  const app = buildElysiaApp({
+    config,
+    client,
+    store,
+    bus,
+    service,
+    readLimiter,
+    rpcLimiter,
+    sseLimiter,
+  });
+
+  return { app, config, client, store, bus, indexer, service };
+}
+
+export type App = AppRuntime["app"];
