@@ -40,24 +40,55 @@ library BinaryTwapLib {
         uint256 cappedTs = nowTs < cutoffTime ? nowTs : uint256(cutoffTime);
         if (cappedTs <= startTime) return twap;
 
-        uint32 off = uint32(cappedTs - uint256(startTime));
-        if (off > twap.lastUpdateOff) {
-            uint256 dt = uint256(off - twap.lastUpdateOff);
-            twap.cum0 = uint96(uint256(twap.cum0) + preTradePrice0 * dt);
-            twap.lastUpdateOff = off;
-        }
+        unchecked {
+            uint32 off = uint32(cappedTs - uint256(startTime));
+            if (off > twap.lastUpdateOff) {
+                uint256 dt = uint256(off - twap.lastUpdateOff);
+                twap.cum0 = uint96(uint256(twap.cum0) + preTradePrice0 * dt);
+                twap.lastUpdateOff = off;
+            }
 
-        if (off >= twap.lastCkptOff + MarketConstants.CHECKPOINT_INTERVAL) {
-            _writeCheckpoint(ring, twap.ringHead, off, twap.cum0);
-            twap.lastCkptOff = off;
-            twap.ringHead = uint8((uint256(twap.ringHead) + 1) & 63);
-            if (twap.ringCount < MarketConstants.RING_SIZE) {
-                unchecked {
-                    ++twap.ringCount;
-                }
+            if (off >= twap.lastCkptOff + MarketConstants.CHECKPOINT_INTERVAL) {
+                _writeCheckpoint(ring, twap.ringHead, off, twap.cum0);
+                twap.lastCkptOff = off;
+                twap.ringHead = uint8((uint256(twap.ringHead) + 1) & 63);
+                if (twap.ringCount < MarketConstants.RING_SIZE) ++twap.ringCount;
+            }
+            return twap;
+        }
+    }
+
+    /// @notice Storage-in-place variant of `update` (avoids 7-field memory struct copy in BinaryEngine).
+    function updateStorage(
+        BinaryTwap storage twap,
+        uint256[32] storage ring,
+        uint40 startTime,
+        uint40 cutoffTime,
+        uint256 preTradePrice0,
+        uint256 nowTs
+    ) internal {
+        uint256 cappedTs = nowTs < cutoffTime ? nowTs : uint256(cutoffTime);
+        if (cappedTs <= startTime) return;
+
+        unchecked {
+            uint32 off = uint32(cappedTs - uint256(startTime));
+            uint32 lastUp = twap.lastUpdateOff;
+            uint96 cum = twap.cum0;
+            if (off > lastUp) {
+                cum = uint96(uint256(cum) + preTradePrice0 * uint256(off - lastUp));
+                twap.cum0 = cum;
+                twap.lastUpdateOff = off;
+            }
+
+            if (off >= twap.lastCkptOff + MarketConstants.CHECKPOINT_INTERVAL) {
+                uint8 head = twap.ringHead;
+                _writeCheckpoint(ring, head, off, cum);
+                twap.lastCkptOff = off;
+                twap.ringHead = uint8((uint256(head) + 1) & 63);
+                uint8 cnt = twap.ringCount;
+                if (cnt < MarketConstants.RING_SIZE) twap.ringCount = cnt + 1;
             }
         }
-        return twap;
     }
 
     /// @notice Computes the virtual stop timestamp `t_stop = min(nowTs, cutoffTime, pauseTime if != 0)`.
@@ -89,21 +120,24 @@ library BinaryTwapLib {
             return uint256(initialProb0Bps) * (MarketConstants.PRICE_SCALE / MarketConstants.BPS);
         }
 
-        uint32 stopOff = uint32(tStop - uint256(startTime));
-        uint256 cumAtStop = uint256(twap.cum0);
-        if (stopOff > twap.lastUpdateOff) {
-            cumAtStop += currentSpotPrice0 * uint256(stopOff - twap.lastUpdateOff);
+        unchecked {
+            uint32 stopOff = uint32(tStop - uint256(startTime));
+            uint256 cumAtStop = uint256(twap.cum0);
+            if (stopOff > twap.lastUpdateOff) {
+                cumAtStop += currentSpotPrice0 * uint256(stopOff - twap.lastUpdateOff);
+            }
+
+            uint32 targetOff = stopOff > twapWindow ? stopOff - twapWindow : 0;
+            (uint32 ckptOff, uint96 ckptCum) = _findCheckpoint(twap, ring, targetOff);
+
+            if (stopOff <= ckptOff) {
+                return
+                    uint256(initialProb0Bps) * (MarketConstants.PRICE_SCALE / MarketConstants.BPS);
+            }
+
+            uint256 twap0 = (cumAtStop - uint256(ckptCum)) / uint256(stopOff - ckptOff);
+            return twap0 > MarketConstants.PRICE_SCALE ? MarketConstants.PRICE_SCALE : twap0;
         }
-
-        uint32 targetOff = stopOff > twapWindow ? stopOff - twapWindow : 0;
-        (uint32 ckptOff, uint96 ckptCum) = _findCheckpoint(twap, ring, targetOff);
-
-        if (stopOff <= ckptOff) {
-            return uint256(initialProb0Bps) * (MarketConstants.PRICE_SCALE / MarketConstants.BPS);
-        }
-
-        uint256 twap0 = (cumAtStop - uint256(ckptCum)) / uint256(stopOff - ckptOff);
-        return twap0 > MarketConstants.PRICE_SCALE ? MarketConstants.PRICE_SCALE : twap0;
     }
 
     /// @notice Packs `(offset, cum0)` into the low or high 128-bit half of `ring[index >> 1]`.

@@ -115,71 +115,6 @@ export const BinaryEngineAbi = [
   },
   {
     type: "function",
-    name: "ROLE_ARBITER",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "bytes32",
-        internalType: "bytes32",
-      },
-    ],
-    stateMutability: "view",
-  },
-  {
-    type: "function",
-    name: "ROLE_GOVERNANCE",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "bytes32",
-        internalType: "bytes32",
-      },
-    ],
-    stateMutability: "view",
-  },
-  {
-    type: "function",
-    name: "ROLE_GUARDIAN",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "bytes32",
-        internalType: "bytes32",
-      },
-    ],
-    stateMutability: "view",
-  },
-  {
-    type: "function",
-    name: "ROLE_KEEPER",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "bytes32",
-        internalType: "bytes32",
-      },
-    ],
-    stateMutability: "view",
-  },
-  {
-    type: "function",
-    name: "ROLE_RESOLVER",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "bytes32",
-        internalType: "bytes32",
-      },
-    ],
-    stateMutability: "view",
-  },
-  {
-    type: "function",
     name: "USDT",
     inputs: [],
     outputs: [
@@ -213,10 +148,10 @@ export const BinaryEngineAbi = [
   },
   {
     type: "function",
-    name: "arbitrate",
+    name: "arbitrateAndSweep",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -288,20 +223,30 @@ export const BinaryEngineAbi = [
         ],
       },
       {
-        name: "",
+        name: "rulingOutcome",
         type: "uint8",
         internalType: "uint8",
       },
+      {
+        name: "refundBothBonds",
+        type: "bool",
+        internalType: "bool",
+      },
+      {
+        name: "rulingHash",
+        type: "bytes32",
+        internalType: "bytes32",
+      },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
-    name: "batchResolveAndSweep",
+    name: "batchResolvePriceMarketAndSweep",
     inputs: [
       {
-        name: "",
+        name: "keys",
         type: "tuple[]",
         internalType: "struct MarketKey[]",
         components: [
@@ -373,13 +318,18 @@ export const BinaryEngineAbi = [
         ],
       },
       {
-        name: "",
+        name: "roundIds",
         type: "uint80[]",
         internalType: "uint80[]",
       },
+      {
+        name: "isRollovers",
+        type: "bool[]",
+        internalType: "bool[]",
+      },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -417,7 +367,7 @@ export const BinaryEngineAbi = [
     name: "buy",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -489,34 +439,34 @@ export const BinaryEngineAbi = [
         ],
       },
       {
-        name: "",
+        name: "outcome",
         type: "uint8",
         internalType: "uint8",
       },
       {
-        name: "",
+        name: "collateralIn",
         type: "uint48",
         internalType: "uint48",
       },
       {
-        name: "",
+        name: "minSharesOut",
         type: "uint40",
         internalType: "uint40",
       },
       {
-        name: "",
+        name: "deadline",
         type: "uint40",
         internalType: "uint40",
       },
     ],
     outputs: [
       {
-        name: "",
+        name: "sharesOut",
         type: "uint40",
         internalType: "uint40",
       },
     ],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -622,7 +572,92 @@ export const BinaryEngineAbi = [
     name: "dispute",
     inputs: [
       {
-        name: "",
+        name: "key",
+        type: "tuple",
+        internalType: "struct MarketKey",
+        components: [
+          {
+            name: "marketType",
+            type: "uint8",
+            internalType: "uint8",
+          },
+          {
+            name: "outcomeCount",
+            type: "uint8",
+            internalType: "uint8",
+          },
+          {
+            name: "startTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "cutoffTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "estimatedEndTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "disputeWindow",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "sourceTimeout",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "twapWindow",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "seed",
+            type: "uint48",
+            internalType: "uint48",
+          },
+          {
+            name: "maxPosition",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "initialProbBps",
+            type: "uint16[5]",
+            internalType: "uint16[5]",
+          },
+          {
+            name: "startPrice",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "rulesHash",
+            type: "bytes32",
+            internalType: "bytes32",
+          },
+        ],
+      },
+      {
+        name: "counterEvidenceHash",
+        type: "bytes32",
+        internalType: "bytes32",
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "disputeInfo",
+    inputs: [
+      {
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -694,15 +729,38 @@ export const BinaryEngineAbi = [
         ],
       },
     ],
-    outputs: [],
-    stateMutability: "pure",
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        internalType: "struct Dispute",
+        components: [
+          {
+            name: "disputer",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "disputeTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "ruling",
+            type: "uint8",
+            internalType: "uint8",
+          },
+        ],
+      },
+    ],
+    stateMutability: "view",
   },
   {
     type: "function",
     name: "finalizeAndSweep",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -775,7 +833,7 @@ export const BinaryEngineAbi = [
       },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -1190,10 +1248,10 @@ export const BinaryEngineAbi = [
   },
   {
     type: "function",
-    name: "launchMarket",
+    name: "launchPriceMarket",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -1264,21 +1322,16 @@ export const BinaryEngineAbi = [
           },
         ],
       },
-      {
-        name: "",
-        type: "uint80",
-        internalType: "uint80",
-      },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
-    name: "launchMarketBatch",
+    name: "launchPriceMarketBatch",
     inputs: [
       {
-        name: "",
+        name: "keys",
         type: "tuple[]",
         internalType: "struct MarketKey[]",
         components: [
@@ -1349,21 +1402,16 @@ export const BinaryEngineAbi = [
           },
         ],
       },
-      {
-        name: "",
-        type: "uint80[]",
-        internalType: "uint80[]",
-      },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
-    name: "pause",
+    name: "launchTrendMarket",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -1436,7 +1484,167 @@ export const BinaryEngineAbi = [
       },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "launchTrendMarketBatch",
+    inputs: [
+      {
+        name: "keys",
+        type: "tuple[]",
+        internalType: "struct MarketKey[]",
+        components: [
+          {
+            name: "marketType",
+            type: "uint8",
+            internalType: "uint8",
+          },
+          {
+            name: "outcomeCount",
+            type: "uint8",
+            internalType: "uint8",
+          },
+          {
+            name: "startTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "cutoffTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "estimatedEndTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "disputeWindow",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "sourceTimeout",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "twapWindow",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "seed",
+            type: "uint48",
+            internalType: "uint48",
+          },
+          {
+            name: "maxPosition",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "initialProbBps",
+            type: "uint16[5]",
+            internalType: "uint16[5]",
+          },
+          {
+            name: "startPrice",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "rulesHash",
+            type: "bytes32",
+            internalType: "bytes32",
+          },
+        ],
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "pause",
+    inputs: [
+      {
+        name: "key",
+        type: "tuple",
+        internalType: "struct MarketKey",
+        components: [
+          {
+            name: "marketType",
+            type: "uint8",
+            internalType: "uint8",
+          },
+          {
+            name: "outcomeCount",
+            type: "uint8",
+            internalType: "uint8",
+          },
+          {
+            name: "startTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "cutoffTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "estimatedEndTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "disputeWindow",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "sourceTimeout",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "twapWindow",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "seed",
+            type: "uint48",
+            internalType: "uint48",
+          },
+          {
+            name: "maxPosition",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "initialProbBps",
+            type: "uint16[5]",
+            internalType: "uint16[5]",
+          },
+          {
+            name: "startPrice",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "rulesHash",
+            type: "bytes32",
+            internalType: "bytes32",
+          },
+        ],
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -1456,7 +1664,7 @@ export const BinaryEngineAbi = [
     name: "propose",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -1528,20 +1736,25 @@ export const BinaryEngineAbi = [
         ],
       },
       {
-        name: "",
+        name: "proposedOutcome",
         type: "uint8",
         internalType: "uint8",
       },
+      {
+        name: "evidenceHash",
+        type: "bytes32",
+        internalType: "bytes32",
+      },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
     name: "redeem",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -1620,14 +1833,14 @@ export const BinaryEngineAbi = [
         internalType: "uint48",
       },
     ],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
     name: "redeemBatch",
     inputs: [
       {
-        name: "",
+        name: "keys",
         type: "tuple[]",
         internalType: "struct MarketKey[]",
         components: [
@@ -1701,19 +1914,19 @@ export const BinaryEngineAbi = [
     ],
     outputs: [
       {
-        name: "",
+        name: "totalPayout",
         type: "uint48",
         internalType: "uint48",
       },
     ],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
     name: "redeemVoid",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -1792,7 +2005,7 @@ export const BinaryEngineAbi = [
         internalType: "uint48",
       },
     ],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -1904,10 +2117,10 @@ export const BinaryEngineAbi = [
   },
   {
     type: "function",
-    name: "resolveAndSweep",
+    name: "resolvePriceMarketAndSweep",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -1979,13 +2192,18 @@ export const BinaryEngineAbi = [
         ],
       },
       {
-        name: "",
+        name: "roundId",
         type: "uint80",
         internalType: "uint80",
       },
+      {
+        name: "isRollover",
+        type: "bool",
+        internalType: "bool",
+      },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -2005,7 +2223,7 @@ export const BinaryEngineAbi = [
     name: "sell",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -2077,34 +2295,34 @@ export const BinaryEngineAbi = [
         ],
       },
       {
-        name: "",
+        name: "outcome",
         type: "uint8",
         internalType: "uint8",
       },
       {
-        name: "",
+        name: "sharesIn",
         type: "uint40",
         internalType: "uint40",
       },
       {
-        name: "",
+        name: "minCollateralOut",
         type: "uint48",
         internalType: "uint48",
       },
       {
-        name: "",
+        name: "deadline",
         type: "uint40",
         internalType: "uint40",
       },
     ],
     outputs: [
       {
-        name: "",
+        name: "collateralOut",
         type: "uint48",
         internalType: "uint48",
       },
     ],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -2227,6 +2445,86 @@ export const BinaryEngineAbi = [
       },
     ],
     stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "sweep",
+    inputs: [
+      {
+        name: "key",
+        type: "tuple",
+        internalType: "struct MarketKey",
+        components: [
+          {
+            name: "marketType",
+            type: "uint8",
+            internalType: "uint8",
+          },
+          {
+            name: "outcomeCount",
+            type: "uint8",
+            internalType: "uint8",
+          },
+          {
+            name: "startTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "cutoffTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "estimatedEndTime",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "disputeWindow",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "sourceTimeout",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "twapWindow",
+            type: "uint32",
+            internalType: "uint32",
+          },
+          {
+            name: "seed",
+            type: "uint48",
+            internalType: "uint48",
+          },
+          {
+            name: "maxPosition",
+            type: "uint40",
+            internalType: "uint40",
+          },
+          {
+            name: "initialProbBps",
+            type: "uint16[5]",
+            internalType: "uint16[5]",
+          },
+          {
+            name: "startPrice",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "rulesHash",
+            type: "bytes32",
+            internalType: "bytes32",
+          },
+        ],
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -2372,7 +2670,7 @@ export const BinaryEngineAbi = [
     name: "voidIfArbiterTimeout",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -2445,14 +2743,14 @@ export const BinaryEngineAbi = [
       },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
     name: "voidIfPauseExpired",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -2525,14 +2823,14 @@ export const BinaryEngineAbi = [
       },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
     name: "voidIfSourceTimeout",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -2605,14 +2903,14 @@ export const BinaryEngineAbi = [
       },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
     name: "voidIfStale",
     inputs: [
       {
-        name: "",
+        name: "key",
         type: "tuple",
         internalType: "struct MarketKey",
         components: [
@@ -2685,7 +2983,7 @@ export const BinaryEngineAbi = [
       },
     ],
     outputs: [],
-    stateMutability: "pure",
+    stateMutability: "nonpayable",
   },
   {
     type: "function",
@@ -2733,6 +3031,18 @@ export const BinaryEngineAbi = [
         type: "uint8",
         indexed: false,
         internalType: "uint8",
+      },
+      {
+        name: "refundBothBonds",
+        type: "bool",
+        indexed: false,
+        internalType: "bool",
+      },
+      {
+        name: "rulingHash",
+        type: "bytes32",
+        indexed: false,
+        internalType: "bytes32",
       },
     ],
     anonymous: false,
@@ -2853,25 +3163,6 @@ export const BinaryEngineAbi = [
   },
   {
     type: "event",
-    name: "BondDeposited",
-    inputs: [
-      {
-        name: "account",
-        type: "address",
-        indexed: true,
-        internalType: "address",
-      },
-      {
-        name: "amount",
-        type: "uint48",
-        indexed: false,
-        internalType: "uint48",
-      },
-    ],
-    anonymous: false,
-  },
-  {
-    type: "event",
     name: "BondSettled",
     inputs: [
       {
@@ -2898,21 +3189,8 @@ export const BinaryEngineAbi = [
         indexed: false,
         internalType: "uint48",
       },
-    ],
-    anonymous: false,
-  },
-  {
-    type: "event",
-    name: "BondWithdrawn",
-    inputs: [
       {
-        name: "account",
-        type: "address",
-        indexed: true,
-        internalType: "address",
-      },
-      {
-        name: "amount",
+        name: "vaultSlash",
         type: "uint48",
         indexed: false,
         internalType: "uint48",
@@ -2922,32 +3200,7 @@ export const BinaryEngineAbi = [
   },
   {
     type: "event",
-    name: "MarketFinalized",
-    inputs: [
-      {
-        name: "marketId",
-        type: "bytes32",
-        indexed: true,
-        internalType: "bytes32",
-      },
-      {
-        name: "outcome",
-        type: "uint8",
-        indexed: false,
-        internalType: "uint8",
-      },
-      {
-        name: "endPrice",
-        type: "uint256",
-        indexed: false,
-        internalType: "uint256",
-      },
-    ],
-    anonymous: false,
-  },
-  {
-    type: "event",
-    name: "MarketLaunched",
+    name: "MarketCreated",
     inputs: [
       {
         name: "marketId",
@@ -3039,6 +3292,31 @@ export const BinaryEngineAbi = [
   },
   {
     type: "event",
+    name: "MarketFinalized",
+    inputs: [
+      {
+        name: "marketId",
+        type: "bytes32",
+        indexed: true,
+        internalType: "bytes32",
+      },
+      {
+        name: "outcome",
+        type: "uint8",
+        indexed: false,
+        internalType: "uint8",
+      },
+      {
+        name: "endPrice",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
     name: "MarketPaused",
     inputs: [
       {
@@ -3103,6 +3381,12 @@ export const BinaryEngineAbi = [
         indexed: false,
         internalType: "uint48",
       },
+      {
+        name: "counterEvidenceHash",
+        type: "bytes32",
+        indexed: false,
+        internalType: "bytes32",
+      },
     ],
     anonymous: false,
   },
@@ -3140,6 +3424,18 @@ export const BinaryEngineAbi = [
         indexed: false,
         internalType: "uint40",
       },
+      {
+        name: "isFallback",
+        type: "bool",
+        indexed: false,
+        internalType: "bool",
+      },
+      {
+        name: "evidenceHash",
+        type: "bytes32",
+        indexed: false,
+        internalType: "bytes32",
+      },
     ],
     anonymous: false,
   },
@@ -3170,25 +3466,6 @@ export const BinaryEngineAbi = [
         type: "bool",
         indexed: false,
         internalType: "bool",
-      },
-    ],
-    anonymous: false,
-  },
-  {
-    type: "event",
-    name: "RoleUpdated",
-    inputs: [
-      {
-        name: "role",
-        type: "bytes32",
-        indexed: true,
-        internalType: "bytes32",
-      },
-      {
-        name: "account",
-        type: "address",
-        indexed: true,
-        internalType: "address",
       },
     ],
     anonymous: false,
@@ -3280,61 +3557,35 @@ export const BinaryEngineAbi = [
     anonymous: false,
   },
   {
-    type: "event",
-    name: "VaultFunded",
+    type: "error",
+    name: "AlreadyDisputed",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "BelowMinTradeAmount",
     inputs: [
-      {
-        name: "from",
-        type: "address",
-        indexed: true,
-        internalType: "address",
-      },
       {
         name: "amount",
         type: "uint48",
-        indexed: false,
         internalType: "uint48",
       },
     ],
-    anonymous: false,
   },
   {
-    type: "event",
-    name: "VaultLimitsUpdated",
-    inputs: [
-      {
-        name: "maxOutflowPerWindow",
-        type: "uint48",
-        indexed: false,
-        internalType: "uint48",
-      },
-      {
-        name: "maxSeedPerMarket",
-        type: "uint48",
-        indexed: false,
-        internalType: "uint48",
-      },
-    ],
-    anonymous: false,
+    type: "error",
+    name: "DeadlineExpired",
+    inputs: [],
   },
   {
-    type: "event",
-    name: "VaultWithdrawn",
-    inputs: [
-      {
-        name: "to",
-        type: "address",
-        indexed: true,
-        internalType: "address",
-      },
-      {
-        name: "amount",
-        type: "uint48",
-        indexed: false,
-        internalType: "uint48",
-      },
-    ],
-    anonymous: false,
+    type: "error",
+    name: "DisputeWindowClosed",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "DisputeWindowOpen",
+    inputs: [],
   },
   {
     type: "error",
@@ -3354,7 +3605,17 @@ export const BinaryEngineAbi = [
   },
   {
     type: "error",
+    name: "InsufficientShares",
+    inputs: [],
+  },
+  {
+    type: "error",
     name: "InsufficientVault",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidAnswer",
     inputs: [],
   },
   {
@@ -3364,12 +3625,149 @@ export const BinaryEngineAbi = [
   },
   {
     type: "error",
+    name: "InvalidMarketType",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidMaxPosition",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidOutcome",
+    inputs: [
+      {
+        name: "outcome",
+        type: "uint8",
+        internalType: "uint8",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "InvalidOutcomeCount",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidPriceSchedule",
+    inputs: [],
+  },
+  {
+    type: "error",
     name: "InvalidSeed",
     inputs: [],
   },
   {
     type: "error",
-    name: "NotImplementedYet",
+    name: "InvalidSeedDistribution",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidSourceTimeout",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidTimestamps",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidTrendParams",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidTwapWindow",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "LengthMismatch",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "MarketAlreadyExists",
+    inputs: [
+      {
+        name: "marketId",
+        type: "bytes32",
+        internalType: "bytes32",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "MarketNotActive",
+    inputs: [
+      {
+        name: "status",
+        type: "uint8",
+        internalType: "uint8",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "MarketNotInitialized",
+    inputs: [
+      {
+        name: "marketId",
+        type: "bytes32",
+        internalType: "bytes32",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "MarketNotSettled",
+    inputs: [
+      {
+        name: "marketId",
+        type: "bytes32",
+        internalType: "bytes32",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "MaxPositionExceeded",
+    inputs: [
+      {
+        name: "newBasis",
+        type: "uint40",
+        internalType: "uint40",
+      },
+      {
+        name: "cap",
+        type: "uint40",
+        internalType: "uint40",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "NotDisputed",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "NotVerifiedAgent",
+    inputs: [
+      {
+        name: "account",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "NotYetResolvable",
     inputs: [],
   },
   {
@@ -3396,6 +3794,52 @@ export const BinaryEngineAbi = [
   {
     type: "error",
     name: "Reentrancy",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "RoundNotBracketing",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "SlippageExceeded",
+    inputs: [
+      {
+        name: "actualOut",
+        type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "minOut",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "StaleFeed",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "StartPriceMismatch",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "TimeoutNotReached",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "TradingClosed",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "TradingNotStarted",
     inputs: [],
   },
   {

@@ -6,6 +6,7 @@ import {
     BinaryPosition,
     BinaryTwap,
     BondAccount,
+    Dispute,
     MarketKey,
     Resolution,
     VaultState
@@ -26,7 +27,7 @@ interface IEngineBase {
 /// @notice External interface for the V5.0 immutable BinaryEngine singleton (V1 direct USDT settlement).
 interface IBinaryEngine is IEngineBase {
     // ---- Events ----
-    event MarketLaunched(bytes32 indexed marketId, uint8 indexed marketType, MarketKey key);
+    event MarketCreated(bytes32 indexed marketId, uint8 indexed marketType, MarketKey key);
     event Trade(
         bytes32 indexed marketId,
         address indexed trader,
@@ -43,29 +44,39 @@ interface IBinaryEngine is IEngineBase {
         address indexed proposer,
         uint8 outcome,
         uint48 bond,
-        uint40 disputeDeadline
+        uint40 disputeDeadline,
+        bool isFallback,
+        bytes32 evidenceHash
     );
-    event OutcomeDisputed(bytes32 indexed marketId, address indexed disputer, uint48 bond);
-    event Arbitrated(bytes32 indexed marketId, uint8 ruling);
+    event OutcomeDisputed(
+        bytes32 indexed marketId, address indexed disputer, uint48 bond, bytes32 counterEvidenceHash
+    );
+    event Arbitrated(
+        bytes32 indexed marketId, uint8 ruling, bool refundBothBonds, bytes32 rulingHash
+    );
     event MarketFinalized(bytes32 indexed marketId, uint8 outcome, uint256 endPrice);
     event MarketVoided(bytes32 indexed marketId, uint8 reason, uint256 frozenTwap0);
     event Swept(bytes32 indexed marketId, uint48 toVault, uint48 fees, uint48 proposerReward);
     event Redeemed(bytes32 indexed marketId, address indexed trader, uint48 payout, bool isVoid);
-    event BondDeposited(address indexed account, uint48 amount);
-    event BondWithdrawn(address indexed account, uint48 amount);
     event BondSettled(
-        bytes32 indexed marketId, address indexed winner, address indexed loser, uint48 amount
+        bytes32 indexed marketId,
+        address indexed winner,
+        address indexed loser,
+        uint48 amount,
+        uint48 vaultSlash
     );
-    event VaultFunded(address indexed from, uint48 amount);
-    event VaultWithdrawn(address indexed to, uint48 amount);
-    event VaultLimitsUpdated(uint48 maxOutflowPerWindow, uint48 maxSeedPerMarket);
-    event RoleUpdated(bytes32 indexed role, address indexed account);
+
+    // ---- Market Launch (Single & Batch) ----
+    function launchPriceMarket(MarketKey calldata key) external;
+    function launchPriceMarketBatch(MarketKey[] calldata keys) external;
+    function launchTrendMarket(MarketKey calldata key) external;
+    function launchTrendMarketBatch(MarketKey[] calldata keys) external;
 
     // ---- Trading (V1 direct wallet USDT) ----
     function buy(
         MarketKey calldata key,
         uint8 outcome,
-        uint48 amountIn,
+        uint48 collateralIn,
         uint40 minSharesOut,
         uint40 deadline
     ) external returns (uint40 sharesOut);
@@ -78,26 +89,36 @@ interface IBinaryEngine is IEngineBase {
         uint40 deadline
     ) external returns (uint48 collateralOut);
 
-    // ---- Redemptions (Exit paths: zero AdapterRegistry calls) ----
-    function redeem(MarketKey calldata key) external returns (uint48 payout);
-    function redeemVoid(MarketKey calldata key) external returns (uint48 payout);
-    function redeemBatch(MarketKey[] calldata keys) external returns (uint48 totalPayout);
-
-    // ---- Market Lifecycle ----
-    function launchMarket(MarketKey calldata key, uint80 startRoundId) external;
-    function launchMarketBatch(MarketKey[] calldata keys, uint80[] calldata startRoundIds) external;
-    function resolveAndSweep(MarketKey calldata key, uint80 endRoundId) external;
-    function batchResolveAndSweep(MarketKey[] calldata keys, uint80[] calldata endRoundIds) external;
-
-    function pause(MarketKey calldata key) external;
-    function propose(MarketKey calldata key, uint8 outcome) external;
-    function dispute(MarketKey calldata key) external;
-    function arbitrate(MarketKey calldata key, uint8 ruling) external;
-    function finalizeAndSweep(MarketKey calldata key) external;
+    // ---- Price Market Resolution (Permissionless 2-call Chainlink) ----
+    function resolvePriceMarketAndSweep(MarketKey calldata key, uint80 roundId, bool isRollover)
+        external;
+    function batchResolvePriceMarketAndSweep(
+        MarketKey[] calldata keys,
+        uint80[] calldata roundIds,
+        bool[] calldata isRollovers
+    ) external;
     function voidIfStale(MarketKey calldata key) external;
+
+    // ---- Trend Resolution, Rapid Void, Dispute & Liveness ----
+    function pause(MarketKey calldata key) external;
+    function propose(MarketKey calldata key, uint8 proposedOutcome, bytes32 evidenceHash) external;
+    function dispute(MarketKey calldata key, bytes32 counterEvidenceHash) external;
+    function finalizeAndSweep(MarketKey calldata key) external;
+    function arbitrateAndSweep(
+        MarketKey calldata key,
+        uint8 rulingOutcome,
+        bool refundBothBonds,
+        bytes32 rulingHash
+    ) external;
     function voidIfSourceTimeout(MarketKey calldata key) external;
     function voidIfPauseExpired(MarketKey calldata key) external;
     function voidIfArbiterTimeout(MarketKey calldata key) external;
+    function sweep(MarketKey calldata key) external;
+
+    // ---- Unstoppable Redemptions (Exit paths: zero AdapterRegistry calls) ----
+    function redeem(MarketKey calldata key) external returns (uint48 payout);
+    function redeemVoid(MarketKey calldata key) external returns (uint48 payout);
+    function redeemBatch(MarketKey[] calldata keys) external returns (uint48 totalPayout);
 
     // ---- Views (Fresh-RPC /quote helpers) ----
     function getPool(MarketKey calldata key) external view returns (BinaryPool memory);
@@ -110,4 +131,5 @@ interface IBinaryEngine is IEngineBase {
     function twapPrice0(MarketKey calldata key) external view returns (uint256);
     function currentFeeBps(MarketKey calldata key) external view returns (uint256);
     function resolution(MarketKey calldata key) external view returns (Resolution memory);
+    function disputeInfo(MarketKey calldata key) external view returns (Dispute memory);
 }

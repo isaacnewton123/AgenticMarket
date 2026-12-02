@@ -52,24 +52,26 @@ library BinaryFpmmLib {
         if (outcome > 1) revert EngineErrors.InvalidOutcome(outcome);
         if (netIn == 0) revert EngineErrors.ZeroAmount();
 
-        uint256 rTarget = outcome == 0 ? uint256(reserve0) : uint256(reserve1);
-        uint256 rOther = outcome == 0 ? uint256(reserve1) : uint256(reserve0);
+        unchecked {
+            uint256 rTarget = outcome == 0 ? uint256(reserve0) : uint256(reserve1);
+            uint256 rOther = outcome == 0 ? uint256(reserve1) : uint256(reserve0);
 
-        uint256 newROther = rOther + uint256(netIn);
-        if (newROther > type(uint48).max) revert EngineErrors.Overflow();
+            uint256 newROther = rOther + uint256(netIn);
+            if (newROther > type(uint48).max) revert EngineErrors.Overflow();
 
-        // Round target reserve UP so invariant k never decreases
-        uint256 newRTarget = FixedPointMathLib.mulDivUp(rTarget, rOther, newROther);
-        uint256 out = rTarget + uint256(netIn) - newRTarget;
-        if (out > type(uint40).max) revert EngineErrors.Overflow();
+            // Round target reserve UP so invariant k never decreases
+            uint256 newRTarget = FixedPointMathLib.mulDivUp(rTarget, rOther, newROther);
+            uint256 out = rTarget + uint256(netIn) - newRTarget;
+            if (out > type(uint40).max) revert EngineErrors.Overflow();
 
-        sharesOut = uint40(out);
-        if (outcome == 0) {
-            newReserve0 = uint48(newRTarget);
-            newReserve1 = uint48(newROther);
-        } else {
-            newReserve0 = uint48(newROther);
-            newReserve1 = uint48(newRTarget);
+            sharesOut = uint40(out);
+            if (outcome == 0) {
+                newReserve0 = uint48(newRTarget);
+                newReserve1 = uint48(newROther);
+            } else {
+                newReserve0 = uint48(newROther);
+                newReserve1 = uint48(newRTarget);
+            }
         }
     }
 
@@ -83,41 +85,35 @@ library BinaryFpmmLib {
         if (outcome > 1) revert EngineErrors.InvalidOutcome(outcome);
         if (sharesIn == 0) revert EngineErrors.ZeroAmount();
 
-        uint256 rTarget = outcome == 0 ? uint256(reserve0) : uint256(reserve1);
-        uint256 rOther = outcome == 0 ? uint256(reserve1) : uint256(reserve0);
-        uint256 s = uint256(sharesIn);
+        unchecked {
+            uint256 rTarget = outcome == 0 ? uint256(reserve0) : uint256(reserve1);
+            uint256 rOther = outcome == 0 ? uint256(reserve1) : uint256(reserve0);
+            uint256 s = uint256(sharesIn);
 
-        uint256 b = rTarget + rOther + s;
-        uint256 disc = b * b - (4 * s * rOther);
-        uint256 root = FixedPointMathLib.sqrt(disc);
-        // Round sqrt UP so `c = (b - root) / 2` rounds DOWN (pool-favorable)
-        if (root * root < disc) {
-            unchecked {
-                ++root;
+            uint256 b = rTarget + rOther + s;
+            uint256 disc = b * b - (4 * s * rOther);
+            uint256 root = FixedPointMathLib.sqrt(disc);
+            if (root * root < disc) ++root;
+
+            uint256 c = (b - root) >> 1;
+
+            uint256 kBefore = rTarget * rOther;
+            if ((rTarget + s - c) * (rOther - c) < kBefore && c > 0) --c;
+
+            uint256 newRTarget = rTarget + s - c;
+            uint256 newROther = rOther - c;
+            if (newRTarget > type(uint48).max || c > type(uint48).max) {
+                revert EngineErrors.Overflow();
             }
-        }
 
-        uint256 c = (b - root) >> 1;
-
-        // Post-condition guard: enforce (rTarget + s - c) * (rOther - c) >= rTarget * rOther
-        uint256 kBefore = rTarget * rOther;
-        if ((rTarget + s - c) * (rOther - c) < kBefore && c > 0) {
-            unchecked {
-                --c;
+            grossCollateralOut = uint48(c);
+            if (outcome == 0) {
+                newReserve0 = uint48(newRTarget);
+                newReserve1 = uint48(newROther);
+            } else {
+                newReserve0 = uint48(newROther);
+                newReserve1 = uint48(newRTarget);
             }
-        }
-
-        uint256 newRTarget = rTarget + s - c;
-        uint256 newROther = rOther - c;
-        if (newRTarget > type(uint48).max || c > type(uint48).max) revert EngineErrors.Overflow();
-
-        grossCollateralOut = uint48(c);
-        if (outcome == 0) {
-            newReserve0 = uint48(newRTarget);
-            newReserve1 = uint48(newROther);
-        } else {
-            newReserve0 = uint48(newROther);
-            newReserve1 = uint48(newRTarget);
         }
     }
 }

@@ -74,6 +74,11 @@ library MarketConstants {
     // ---- Pool Flags ----
     uint8 internal constant FLAG_SWEPT = 1 << 0;
     uint8 internal constant FLAG_RAPID_VOID = 1 << 1;
+    uint8 internal constant FLAG_FALLBACK_PROPOSAL = 1 << 2;
+
+    // ---- Fallback Proposal Delay ----
+    uint40 internal constant FALLBACK_PROPOSE_DELAY = 12 hours;
+    uint256 internal constant FALLBACK_REWARD_BPS = 500; // 5% of feeAcc
 }
 
 /// @notice Lifecycle states of a market. TradingClosed is virtual (Active && now >= cutoffTime).
