@@ -1,6 +1,6 @@
-# ADR-001: V5.0 Dual Immutable Singleton Architecture, Hybrid Solidity Toolchain & Brand Unification
+# ADR-001: V5.0 Dual Immutable Singleton Architecture, Foundry + Viem Toolchain & Brand Unification
 
-- **Status:** Accepted
+- **Status:** Accepted (Amended by [ADR-0002](./0002-monorepo-layout-and-engineering-conventions.md))
 - **Date:** 2026-12-02
 - **Deciders:** Hanif (Operator / Lead Architect)
 - **Supersedes:** V4.1 EIP-1167 Factory Clone + Router Design
@@ -17,7 +17,7 @@ In V4.1, each prediction market was deployed as a 45-byte EIP-1167 minimal proxy
 
 Additionally, two practical engineering alignments were required before coding:
 
-1. **Toolchain Synergy:** The repository adopts **Hardhat + `hardhat-toolbox-viem`** (for TypeScript ABI generation shared with ElysiaJS & Next.js and deployment workflows) while V5.0 §14 mandates high-throughput **stateful cross-market invariant fuzzing**.
+1. **Toolchain Synergy:** The repository requires a single deterministic `solc`/`via_ir` compilation pipeline, high-throughput **stateful cross-market invariant fuzzing**, fast local EVM integration (`anvil` + `viem`) for ElysiaJS & Next.js, and minimal deployment overhead for 3–4 immutable singleton contracts.
 2. **Domain & Branding:** `agenticpredict.xyz` and `agenticmarket.xyz` were already registered; the project selected **`agenticmarket.fun`** (**Agentic Market**) to stay lean, memorable, and 100% free of prohibited words (`"Binance"`, `"BNB"`).
 
 ---
@@ -42,12 +42,12 @@ _(Documented Fallback: If pre-mainnet risk policy requires physical contract-add
 - **Internal Vault & Bond Ledgers:** Vault float (`vaultBalance`) and Resolver bonds (`bondBalance`) circulate inside each Engine with 0 ERC-20 transfers per market lifecycle, protected by a **1-slot $O(1)$ Leaky Bucket** rolling 7-day outflow cap.
 - **Hint-Verified Multi-Outcome Sell & $N-1$ Packed TWAP:** `MultiEngine.sell()` verifies off-chain `hintCollateralOut` in $O(1)$ with deterministic bisection fallback. TWAP stores only $N-1$ accumulators in a lazy 64-checkpoint packed ring buffer with virtual stop time $t_{\text{stop}}$.
 
-### D3. Hybrid Smart Contract Toolchain (Hardhat + Viem + Foundry)
+### D3. Foundry-Only Smart Contract Toolchain + Viem ABI Export
 
-Inside `contract/`, we standardize on a complementary dual setup:
+Inside `contract/`, we standardize exclusively on **Foundry (`forge`, `cast`, `anvil`) + Bun + Viem** (eliminating Hardhat to maintain a single `via_ir`/`solc` source of truth, faster `anvil` + `viem` integration, minimal `forge script` deployment for 3–4 singletons, and zero AI agent toolchain confusion):
 
-- **Hardhat + `hardhat-toolbox-viem`**: Canonical TypeScript compilation, typed ABI exports consumed directly by ElysiaJS (`api/`) and Next.js (`web/`), Ignition deployment scripts, and end-to-end integration tests.
-- **Foundry (`forge`)**: Canonical Solidity unit testing, `forge snapshot` gas regression tracking, and **mandatory stateful cross-market invariant fuzzing** across all 11 invariants (using custom fuzzing dictionaries and obstacle-free handlers).
+- **Foundry (`forge`, `cast`, `anvil`):** Canonical compilation (`forge build --sizes`), formatting (`forge fmt`), unit testing, `forge snapshot` gas regression tracking, deployment/verification (`forge script`), and **mandatory stateful cross-market invariant fuzzing** across all 11 invariants.
+- **Bun + Viem Integration:** A lightweight Bun script exports `contract/out/*.json` ABIs (`as const`) directly to `app/` (ElysiaJS) and `agenticmarket/` (Next.js), and `bun test` + `viem` runs TypeScript integration tests against a local `anvil` node.
 
 ### D4. Brand Unification
 

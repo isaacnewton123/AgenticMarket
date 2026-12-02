@@ -34,14 +34,12 @@ fi
 # 4. Run lint-staged checks
 bunx lint-staged
 
-# 5. If Solidity contracts changed, verify compilation
+# 5. If Solidity contracts changed, verify compilation via Foundry
 SOL_CHANGED="$(printf '%s\n' "$STAGED_FILES" | grep -E '^contract/.*\.sol$' || true)"
 if [ -n "$SOL_CHANGED" ]; then
   echo "[pre-commit] Solidity files changed - verifying build..."
   if [ -f contract/foundry.toml ] && command -v forge >/dev/null 2>&1; then
     (cd contract && forge build --sizes)
-  elif [ -f contract/hardhat.config.ts ] || [ -f contract/hardhat.config.js ]; then
-    (cd contract && bunx hardhat compile)
   fi
 fi
 

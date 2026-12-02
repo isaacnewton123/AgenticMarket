@@ -47,9 +47,9 @@ const rules = [
   },
   {
     pattern:
-      /(forge\s+script.*--broadcast.*(bsc|56|mainnet)|hardhat\s+(run|ignition).*--network\s+(bsc|mainnet))/i,
+      /(forge\s+script.*(--broadcast.*(bsc|56|mainnet)|(bsc|56|mainnet).*--broadcast)|cast\s+send.*(bsc|56|mainnet|bsc-dataseed))/i,
     reason:
-      "Automated mainnet deployment/broadcast is blocked for AI agents. Run simulation/testnet only; operator must execute mainnet broadcast manually.",
+      "Automated mainnet deployment/broadcast or cast send is blocked for AI agents. Run simulation/testnet only; operator must execute mainnet broadcast manually.",
   },
 ];
 

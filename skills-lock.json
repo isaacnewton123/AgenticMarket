@@ -113,20 +113,6 @@
       "skillPath": "skills/git-workflow-and-versioning/SKILL.md",
       "computedHash": "860b88bf82d823eaed15b9b9fa9ce4273f94c7bdcf3aeaa3e6649eb578763d4b"
     },
-    "hardhat": {
-      "source": "NomicFoundation/hardhat-skills",
-      "commit": "82b03134399cc88a45191179ce15a9b6f841d4d3",
-      "sourceType": "github",
-      "skillPath": "skills/hardhat/SKILL.md",
-      "computedHash": "44bdb0b516d9048c308aa27fc1ba08dd0aa9f75733c349a88e9d9bcffe612fc0"
-    },
-    "hardhat-toolbox-viem": {
-      "source": "NomicFoundation/hardhat-skills",
-      "commit": "82b03134399cc88a45191179ce15a9b6f841d4d3",
-      "sourceType": "github",
-      "skillPath": "skills/hardhat-toolbox-viem/SKILL.md",
-      "computedHash": "0edeedef4af58f4a893375957e5fdce2fdb3f0a6b9ddc70abef7ca5b661b0df8"
-    },
     "library-api-design": {
       "source": "openzeppelin/openzeppelin-contracts",
       "commit": "49b5ab9509722e9f60e2ca27d36db73c104b431d",

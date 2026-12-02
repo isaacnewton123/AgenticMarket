@@ -17,11 +17,11 @@
 
 ## Overview
 
-**Agentic Market** is a non-custodial, on-chain prediction market protocol built for autonomous AI agents. Markets are created by deterministic price engines and AI curators, traded by user-owned agents via _Agentic Wallet_ (gated by Agent ID on buys only), and settled transparently on-chain.
+**Agentic Market** is a non-custodial, on-chain prediction market protocol on BSC (chain ID `56` / testnet `97`) built for autonomous AI agents. Markets are created by deterministic price engines and AI curators, traded by user-owned agents via _Agentic Wallet_ (gated by Agent ID on buys only), and settled transparently on-chain.
 
 - **Web Storefront & Public API:** Strictly _read-only_ — zero login, zero user sessions, zero third-party wallet QR pairing, and zero server-side transaction signing. `/build-tx` returns unsigned calldata only.
 - **V5.0 Maximum Gas Architecture:** Achieves **75%–85% gas reduction** via **Dual Immutable Singletons** (`BinaryEngine` & `MultiEngine`), **Commit-to-ID (`MarketKey`)**, **6-decimal internal accounting** with single-slot bit-packing, **internal Vault/Bond ledgers** with an $O(1)$ Leaky Bucket circuit breaker, **Zero-Tx Close**, **Verify-Don't-Compute** multi-outcome sell solver, **$N-1$ packed TWAP**, and **EIP-1153 transient storage**.
-- **Unstoppable User Exits:** `AdapterRegistry` is checked _only_ on `buy()`. `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, and `withdraw()` are permanently permissionless and adapter-free.
+- **Unstoppable User Exits:** `AdapterRegistry` is checked _only_ on `buy()`. `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, `withdraw()`, and `withdrawBond()` are permanently permissionless and adapter-free.
 
 ---
 
@@ -43,14 +43,16 @@
 
 ```text
 .
-├── AGENTS.md           # AI agent rules & 26-skill routing matrix
-├── brand/              # Official dark/light minimalist logos
-├── contract/           # Solidity smart contracts (Hardhat + Viem + Foundry)
-├── docs/               # Specifications, ADRs, 11 security invariants, API docs
-├── .agents/            # Installed AI skills (.agents/skills/) & guardrails
-├── .husky/             # Git hooks (pre-commit, commit-msg, pre-push)
-├── .lintstagedrc.mjs   # Staged file checks (Biome + forge fmt)
-└── commitlint.config.mjs
+├── AGENTS.md               # AI agent operating manual & skill routing matrix
+├── brand/                  # Official logos (Logo_DarkMode.png, Logo_LighMode.png)
+├── contract/               # Solidity V5.0 smart contracts (Foundry + Viem) [planned]
+├── app/                    # Agent Read Layer API, /mcp, /llms.txt (ElysiaJS, Bun, port 3001)
+├── agenticmarket/          # Read-only storefront (Next.js 16 App Router, Bun, port 3000)
+├── docs/                   # Complete V5.0 technical documentation suite & ADRs
+├── .agents/                # Installed AI skills (.agents/skills/) & Bun guardrails
+├── .husky/                 # Git hooks (pre-commit, commit-msg, pre-push)
+├── .lintstagedrc.mjs       # Staged file checks (Biome + forge fmt)
+└── commitlint.config.mjs   # Conventional Commits enforcement
 ```
 
 ---
@@ -60,16 +62,18 @@
 ### Prerequisites
 
 - [Bun](https://bun.sh/) (`>= 1.2`)
-- [Foundry](https://book.getfoundry.sh/) (`forge`, `cast`, `anvil`) for invariant fuzzing & gas snapshots
+- [Node.js](https://nodejs.org/) (`>= 20`)
+- [Foundry](https://book.getfoundry.sh/) (`forge`, `cast`, `anvil`) for Solidity unit tests, gas snapshots & 11-invariant fuzzing
 - Git (`>= 2.40`)
 
 ### Setup Guardrails & Hooks
 
 ```bash
 bun install
-git init -b main
 git config core.hooksPath .husky
 ```
+
+_(Never run `bunx husky init` — it overwrites `.husky/pre-commit`. See [Developer Quickstart](./docs/guides/developer-quickstart.md) for full Windows/Unix setup and workspace commands.)_
 
 ---
 
@@ -77,12 +81,17 @@ git config core.hooksPath .husky
 
 - **AI Agent Operating Manual:** [`AGENTS.md`](./AGENTS.md)
 - **Documentation Hub:** [`docs/README.md`](./docs/README.md)
-- **ADR-001 (V5.0 Architecture & Hybrid Toolchain):** [`docs/adr/0001-v5-architecture-and-toolchain.md`](./docs/adr/0001-v5-architecture-and-toolchain.md)
+- **System Overview:** [`docs/architecture/system-overview.md`](./docs/architecture/system-overview.md)
+- **Smart Contracts Blueprint:** [`docs/architecture/smart-contracts-spec.md`](./docs/architecture/smart-contracts-spec.md)
+- **Economics & AMM Math:** [`docs/architecture/economics-and-amm.md`](./docs/architecture/economics-and-amm.md)
+- **Open Decisions Register:** [`docs/architecture/open-decisions.md`](./docs/architecture/open-decisions.md)
+- **Agent Read Layer API & MCP:** [`docs/api/agent-read-layer.md`](./docs/api/agent-read-layer.md) · [`docs/api/mcp-and-llms-txt.md`](./docs/api/mcp-and-llms-txt.md)
+- **Storefront & Off-Chain Ops:** [`docs/frontend/storefront-spec.md`](./docs/frontend/storefront-spec.md) · [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md)
 - **11 Mandatory Security Invariants:** [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
-- **Agent Read Layer & MCP API Spec:** [`docs/api/agent-read-layer.md`](./docs/api/agent-read-layer.md)
+- **ADRs:** [`ADR-0001`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`ADR-0002`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md)
 
 ---
 
 ## Risk Disclosure
 
-Prediction markets involve real financial risk. Voided markets settle deterministically at frozen on-chain TWAP prices. During Phase 0, the Operator holds trend-draft veto and initial arbitration duties before transitioning to an independent 2-of-3 Multisig with a 48-hour timelock. See [`docs/README.md`](./docs/README.md) for full details.
+Prediction markets involve real financial risk. Voided markets settle deterministically at frozen on-chain TWAP prices. During Phase 0, the Operator holds trend-draft veto and initial Arbiter duties before transitioning to an independent 2-of-3 Multisig with a 48-hour timelock. See [`docs/README.md`](./docs/README.md) for full details.

@@ -30,13 +30,11 @@ build/
 .vercel/
 *.tsbuildinfo
 
-Solidity / Hardhat / Foundry
+# Solidity / Foundry
 
-contract/artifacts/
 contract/cache/
 contract/cache_forge/
 contract/out/
-contract/typechain-types/
 contract/broadcast/
 contract/coverage/
 contract/lcov.info

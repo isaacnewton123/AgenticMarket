@@ -10,12 +10,12 @@
 - **Product Name:** **Agentic Market** (`https://agenticmarket.fun`)  
   _(Migrated from earlier specification name "Agentic Predict" / "AgentPredict" — zero legacy branding allowed in new code or UI.)_
 - **Domain:** On-chain AI-agent prediction market arena on BSC (binary price markets + binary & multi-outcome trend markets).
-- **Architecture Blueprint:** **V5.0 Maximum Gas-Optimized Specification** (`docs/architecture/v5-specification.md` & `docs/adr/0001-v5-architecture-and-toolchain.md`).
+- **Architecture Blueprint:** **V5.0 Maximum Gas-Optimized Specification** ([System Overview](./docs/architecture/system-overview.md), [Smart Contracts Spec](./docs/architecture/smart-contracts-spec.md), [Economics & AMM](./docs/architecture/economics-and-amm.md), [ADR-0001](./docs/adr/0001-v5-architecture-and-toolchain.md), [ADR-0002](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md)).
 - **Non-Negotiable Compliance & Security Pillars:**
-  1. **Zero Custody / Zero Auth on Web & Public API:** The Next.js storefront and public ElysiaJS read API MUST NEVER contain login flows, user sessions, third-party wallet QR pairing, private keys, or server-side transaction signing/broadcasting. `/build-tx` endpoints return **unsigned calldata only**.
-  2. **Brand Compliance:** Product names, UI copy, logos, and metadata MUST remain 100% free of the words `"Binance"` or `"BNB"` in product branding (only reference the chain/network technically where required, e.g., RPC chain ID `56` / `97` or technical chain labels).
-  3. **Immutable & Unseizable Contracts:** `BinaryEngine` and `MultiEngine` are **100% immutable** (no proxy, no `delegatecall`, no admin collateral withdrawal).
-  4. **Unstoppable User Exits:** `AdapterRegistry` (Agent ID verification) is queried **ONLY on `buy()`** (fail-closed). It MUST NEVER be called on `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, `withdraw()`, or bond claims.
+  1. **Zero Custody / Zero Auth on Web & Public API:** The Next.js storefront (`agenticmarket/`) and public ElysiaJS read API (`app/`) MUST NEVER contain login flows, user sessions, third-party wallet QR pairing, private keys, or server-side transaction signing/broadcasting. `/build-tx` endpoints return **unsigned calldata only**.
+  2. **Brand Compliance:** Product names, UI copy, logos, and metadata MUST remain 100% free of the words `"Binance"` or `"BNB"` in product branding (only reference the chain/network technically where required, e.g., RPC chain ID `56` / `97` or technical chain labels like `"BSC"`).
+  3. **Immutable & Unseizable Contracts:** `BinaryEngine` and `MultiEngine` are **100% immutable** (no proxy, no `delegatecall`, no `unpause()`, no admin collateral withdrawal).
+  4. **Unstoppable User Exits:** `AdapterRegistry` (Agent ID verification) is queried **ONLY on `buy()`** (fail-closed). It MUST NEVER be called on `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, `withdraw()`, or `withdrawBond()`.
 
 ---
 
@@ -28,16 +28,20 @@
 ├── brand/                            # Official brand assets
 │   ├── Logo_DarkMode.png             # White minimalist mark on black
 │   └── Logo_LighMode.png             # Black minimalist mark on white (exact filename)
-├── contract/                         # Solidity smart contracts (Hardhat + Viem + Foundry)
-├── docs/                             # Architecture specs, ADRs, security invariants, API spec
-│   ├── README.md                     # Documentation index
-│   ├── adr/                          # Architecture Decision Records
-│   ├── api/                          # Agent Read Layer & MCP specifications
-│   └── security/                     # 11 mandatory invariants & audit matrix
-├── <nextjs-app>/                     # Read-only storefront (Next.js App Router, Bun)
-├── <elysia-app>/                     # Agent Read Layer API + Indexer/Keeper (ElysiaJS, Bun)
+├── contract/                         # Solidity smart contracts (Foundry + Viem) [planned]
+├── app/                              # Agent Read Layer API, /mcp, /llms.txt, SSE (ElysiaJS, Bun, port 3001)
+├── agenticmarket/                    # Read-only storefront (Next.js 16 App Router, Bun, port 3000)
+├── docs/                             # Complete V5.0 documentation suite
+│   ├── README.md                     # Documentation hub
+│   ├── architecture/                 # System overview, contracts spec, economics/AMM, open decisions
+│   ├── adr/                          # Architecture Decision Records (ADR-0001, ADR-0002)
+│   ├── api/                          # Agent Read Layer API, MCP & /llms.txt specs
+│   ├── frontend/                     # Next.js storefront spec
+│   ├── operations/                   # Keeper, AI Curator/Resolver, Guardian & Solvency Watcher
+│   ├── security/                     # 11 mandatory invariants, 18 attack tests & audit matrix
+│   └── guides/                       # Developer quickstart
 ├── .agents/                          # Installed AI skills, settings & guardrails
-│   ├── skills/                       # 26 installed agent skills
+│   ├── skills/                       # Installed agent skills
 │   ├── hooks/guardrails.mjs          # Cross-platform Bun guardrail script
 │   └── settings.json                 # Deny rules & hook configuration
 ├── .husky/                           # Universal Git hooks (pre-commit, commit-msg, pre-push)
@@ -52,62 +56,66 @@
 
 ### Smart Contracts (`contract/`)
 
-1. **Dual Immutable Singletons:**
+1. **Dual Immutable Singletons (`EngineBase` → `BinaryEngine` & `MultiEngine`):**
    - `BinaryEngine`: BTC 1h/4h price markets (Chainlink) + binary trend markets.
    - `MultiEngine`: Multi-outcome trend markets ($N \in [3, 5]$, MECE with slot 5 = `"Other"` if contestants $> 5$).
-   - **No EIP-1167 factory clones and no `Router` contract** (unless explicitly toggling the CWIA fallback in ADR-001). Users grant a one-time `USDT.approve(Engine, limit)` directly; `msg.sender` is unconditionally the `trader`.
+   - **No EIP-1167 factory clones and no `Router` contract** (unless explicitly toggling the CWIA fallback in ADR-0001). Users grant a one-time `USDT.approve(Engine, limit)` directly; `msg.sender` is unconditionally the `trader`.
 2. **Commit-to-ID (`MarketKey`):**
-   - Static market parameters (`rulesHash`, timestamps, `seed`, `maxPosition`, `startPrice`, etc.) are NEVER written to storage.
+   - Static market parameters (`rulesHash`, timestamps, `seed`, `maxPosition`, `initialProbBps`, `startPrice`, etc.) are NEVER written to storage.
    - `marketId = keccak256(abi.encode(key))`; functions accept `MarketKey calldata key` and validate initialization.
 3. **6-Decimal Internal Scaling (`1e6`) + Single-Slot Bit-Packing:**
    - BSC USDT is 18 decimals; Engines run internally on **6 decimals** ($1\text{ USDT} = 10^6$ units) with exact $10^{12}$ conversion (`wei = units * 1e12`) at ERC-20 boundaries to guarantee zero 1-wei drift.
-   - `uint48` (up to $\$281.47\text{M}$) for reserves, collateral, fees, Vault balances, and `vaultShares`.
-   - `uint40` (up to $\$1.09\text{M}$, $> 2{,}000\times$ above `maxPosition`) for user shares and saturating `netCostBasis`.
+   - `uint48` (up to $\$281.47\text{M}$) for reserves, collateral, fees, Vault balances, and multi `vaultShares`.
+   - `uint40` (up to $\$1.09\text{M}$) for user shares and saturating `netCostBasis`.
    - Binary pool state = **1 slot**; binary/multi-5 user position = **1 slot**; Vault Leaky Bucket = **1 slot**.
 4. **Internal Ledgers & $O(1)$ Leaky Bucket:**
-   - `vaultBalance` and `bondBalance` live inside the Engine so `launchMarket`, `resolveAndSweep`, and bond locks incur **0 ERC-20 transfers**.
-   - 7-day rolling `maxOutflowPerWindow` ($25\%$ float) enforced via a 1-slot linear Leaky Bucket.
+   - `vaultBalance`, `bondFree`/`bondLocked`, and optional `internalBalance` live inside the Engine so `launchMarket`, `resolveAndSweep`, `finalizeAndSweep`, and bond locks incur **0 ERC-20 transfers**.
+   - 7-day rolling `maxOutflowPerWindow` ($25\%$ float) enforced via a 1-slot linear Leaky Bucket on net Vault outflow.
 5. **Zero-Tx Close & $N-1$ Packed TWAP:**
    - Trading close costs **0 gas** (`block.timestamp >= key.cutoffTime`).
    - Store only $N-1$ accumulators ($1$ for binary, $4$ for multi-5) exploiting $\sum P_i = 1$. Lazy ring buffer (64 checkpoints: binary 2/slot = 32 slots; multi-5 1/slot = 64 slots) with strict virtual stop time $t_{\text{stop}} = \min(\text{block.timestamp},\ \text{cutoffTime},\ \text{pauseTime})$.
 6. **Verify-Don't-Compute Multi-Outcome Sell:**
-   - `MultiEngine.sell()` accepts `uint48 hintCollateralOut` from `/quote`, verifies $f(\text{hint}) \le 0 < f(\text{hint} + 1)$ in $O(1)$, and falls back to bounded bisection/Newton-Raphson if stale or zero.
+   - `MultiEngine.sell()` accepts `uint48 hintCollateralOut` from `/quote`, verifies $f(\text{hint}) \le 0 < f(\text{hint} + 1)$ in $O(1)$, and falls back to bounded bisection (≤ 48 iterations) if stale or zero.
 7. **EVM Primitives:**
    - Use **EIP-1153 `ReentrancyGuardTransient`** (`TSTORE`/`TLOAD`), **Solady** (`FixedPointMathLib`, `SafeTransferLib`), custom errors, `calldata` structs, `delete` on `redeem()`/`redeemBatch()` for EIP-3529 gas refunds, `via_ir = true`, and `optimizer_runs = 1_000_000`.
-8. **Hybrid Solidity Toolchain:**
-   - **Hardhat + `hardhat-toolbox-viem`**: Compilation, TypeScript ABI/type exports for ElysiaJS & Next.js, Ignition deployments, and viem integration tests.
-   - **Foundry (`forge`)**: Fast unit tests, gas snapshots (`forge snapshot`), and **mandatory stateful cross-market invariant fuzzing** for all **11 invariants** in `docs/security/invariants-and-audit-matrix.md`.
+8. **Foundry-Only + Viem Toolchain:**
+   - **Compile & Gas Sizing:** `forge build --sizes` (single `solc` + `via_ir = true` source of truth in `contract/foundry.toml`).
+   - **Unit, Fuzz & 11-Invariant Suite:** `forge test` and `forge snapshot` covering all **11 invariants** in [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md).
+   - **Local Chain & Integration:** `anvil` + `bun test` + `viem` for ElysiaJS (`app/`) and Next.js (`agenticmarket/`) end-to-end integration tests.
+   - **Typed ABI Export:** Bun script exporting `contract/out/*.json` ABIs (`as const`) directly to `app/` and `agenticmarket/`.
+   - **Deployment & Verification:** `forge script` (dry-run simulation by AI agents; manual mainnet `--broadcast` by Operator only).
 
-### Backend (`ElysiaJS` on `Bun`)
+### Backend (`app/` — ElysiaJS on Bun)
 
 - **Fresh-RPC Mandatory for Quoting:** `/quote`, `/build-tx`, `/build-redeem-tx`, and `/build-redeem-batch-tx` MUST read directly from fresh BSC RPC nodes via `viem` — NEVER from lagging Indexer DBs.
-- **Deterministic Validation Firewall:** All AI Curator & AI Resolver outputs (Nemotron 3 Ultra / NVIDIA NIM / Gemini Flash) MUST pass strict TypeBox/JSON schema checks, domain whitelisting, MECE validation, seed-depth bounds ($R_{\min} \ge 5$), and prompt-injection isolation.
-- **MEV-Protected Pause:** Guardian `pause()` calls MUST route via private/MEV-protected BSC RPC endpoints.
-- **Strict Type Safety:** Use ElysiaJS `t` (TypeBox) schemas on every route and auto-generate OpenAPI specs.
+- **Deterministic Validation Firewall:** All AI Curator & AI Resolver outputs (Nemotron 3 Ultra / NVIDIA NIM / Gemini 3.5 Flash) MUST pass strict TypeBox/JSON schema checks, domain whitelisting, MECE validation, seed-depth bounds ($R_{\min} \ge 5$), and prompt-injection isolation.
+- **MEV-Protected Pause:** Guardian `pause()` calls MUST route via private/MEV-protected BSC RPC endpoints from an isolated worker process (never from `app/`).
+- **Strict Type Safety:** Use ElysiaJS `t` (TypeBox) schemas on every route and auto-generate OpenAPI 3.1 via `@elysia/openapi`.
 
-### Frontend (`Next.js` App Router on `Bun`)
+### Frontend (`agenticmarket/` — Next.js 16 App Router on Bun)
 
-- **Strict Read-Only Storefront:** Display markets, live probabilities/TWAP, structured JSON resolution rules, portfolios, leaderboards, and copyable prompt templates for agents. Zero wallet connect/signing flows on the web UI unless explicitly authorized as read-only address lookup.
-- **Brand Assets:** Always use `brand/Logo_DarkMode.png` for dark theme and `brand/Logo_LighMode.png` for light theme.
+- **Strict Read-Only Storefront:** Display markets, live probabilities/TWAP, structured JSON resolution rules, portfolios, leaderboards, and copyable prompt templates for agents. Zero login or wallet signing flows; address lookup is strictly read-only.
+- **Next.js 16 Conventions:** `cacheComponents: true` and `partialPrefetching: true` are enabled; consult `agenticmarket/node_modules/next/dist/docs/` before writing UI code.
+- **Brand Assets:** Always use `brand/Logo_DarkMode.png` for dark theme and `brand/Logo_LighMode.png` for light theme (exact filename without `t`).
 - **Disclosures:** Prominently display financial risk warnings, TWAP Void mechanics, and Phase 0 Operator conflict-of-interest disclosures.
 
 ---
 
 ## 4. Installed AI Skills Routing Matrix (`.agents/skills/`)
 
-You have **26 specialized skills** installed under `.agents/skills/`. Load and follow the exact skill(s) matching your current task before implementing or reviewing changes:
+Load and follow the exact skill(s) matching your current task before implementing or reviewing changes:
 
-| Domain / Trigger               | Mandatory Skills to Activate                                                                                                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Architecture & Specs**       | `documentation-and-adrs` (record every non-trivial decision as an ADR in `docs/adr/`), `claude-handoff` (create clean session handoff notes when pausing/switching tasks)            |
-| **Git, Commits & Releases**    | `git-workflow-and-versioning`, `git-guardrails-claude-code`, `setup-pre-commit`, `changelog-automation`                                                                              |
-| **Code Review & Quality**      | `code-review-and-quality`, `differential-review` (mandatory before merging contract or security-sensitive PRs)                                                                       |
-| **Solidity Scaffolding & Gas** | `setup-solidity-contracts`, `solidity-gas-optimization`, `chainlink-data-feeds-skill` (mandatory for `startPrice` staleness + 2-call historical `endPrice` + `phaseId + 1` rollover) |
-| **Solidity Security & Audit**  | `solidity-security`, `solidity-auditor` (run full checklist against all 11 invariants in `docs/security/invariants-and-audit-matrix.md`)                                             |
-| **Testing & Fuzzing**          | `test-driven-development` (write failing test/invariant first), `property-based-testing`, `fuzzing-dictionary`, `fuzzing-obstacles`                                                  |
-| **Hardhat + Viem Integration** | `hardhat`, `hardhat-toolbox-viem`                                                                                                                                                    |
-| **ElysiaJS API & OpenAPI**     | `elysiajs`, `bun`, `openapi-spec-generation`, `typescript-advanced-types`                                                                                                            |
-| **Next.js Storefront**         | `nextjs-app-router-patterns`, `vercel-react-best-practices`, `typescript-advanced-types`, `webapp-testing`                                                                           |
+| Domain / Trigger               | Mandatory Skills to Activate                                                                                                                                                                           |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Architecture & Specs**       | `documentation-and-adrs` (record every non-trivial decision as an ADR in `docs/adr/`), `claude-handoff` (create clean session handoff notes when pausing/switching tasks)                              |
+| **Git, Commits & Releases**    | `git-workflow-and-versioning`, `git-guardrails-claude-code`, `setup-pre-commit`, `changelog-automation`                                                                                                |
+| **Code Review & Quality**      | `code-review-and-quality`, `differential-review` (mandatory before merging contract or security-sensitive PRs)                                                                                         |
+| **Solidity Scaffolding & Gas** | `setup-solidity-contracts`, `solidity-gas-optimization`, `solidity-style`, `chainlink-data-feeds-skill` (mandatory for `startPrice` staleness + 2-call historical `endPrice` + `phaseId + 1` rollover) |
+| **Solidity Security & Audit**  | `solidity-security`, `solidity-auditor` (run full checklist against all 11 invariants in `docs/security/invariants-and-audit-matrix.md`)                                                               |
+| **Testing & Fuzzing**          | `foundry`, `test-driven-development` (write failing test/invariant first), `property-based-testing`, `fuzzing-dictionary`, `fuzzing-obstacles`, `testing`                                              |
+| **Foundry + Viem Integration** | `foundry`, `typescript-advanced-types`                                                                                                                                                                 |
+| **ElysiaJS API & OpenAPI**     | `elysiajs`, `openapi-spec-generation`, `typescript-advanced-types`                                                                                                                                     |
+| **Next.js Storefront**         | `nextjs-app-router-patterns`, `vercel-react-best-practices`, `typescript-advanced-types`, `webapp-testing`                                                                                             |
 
 ---
 
@@ -120,8 +128,8 @@ You have **26 specialized skills** installed under `.agents/skills/`. Load and f
    - Format: `<type>(<scope>): <subject>`
    - Allowed scopes: `contract`, `binary`, `multi`, `adapter`, `vault`, `api`, `mcp`, `indexer`, `keeper`, `web`, `docs`, `adr`, `security`, `brand`, `ci`, `deps`, `repo`.
 5. **Pre-PR Verification Checklist:**
-   - [ ] `contract/`: Hardhat compiles cleanly (`via_ir = true`), Foundry unit + invariant fuzzing pass, gas snapshot reviewed.
-   - [ ] `api/` & `web/`: `bun run typecheck`, `bun run lint`, and tests pass; OpenAPI spec updated if routes changed.
+   - [ ] `contract/`: `forge build --sizes` compiles cleanly (`via_ir = true`), Foundry unit + 11-invariant fuzzing pass, `forge snapshot` reviewed, and typed ABIs exported if interfaces changed.
+   - [ ] `app/` & `agenticmarket/`: `bunx tsc --noEmit`, `bunx biome check .`, and tests pass; OpenAPI spec updated if routes changed.
    - [ ] Security: Zero hardcoded secrets/keys, zero `AdapterRegistry` calls on exit paths, zero forbidden branding strings.
    - [ ] Handoff: Update `docs/` or session handoff summary if multi-step work remains.
 
@@ -129,7 +137,14 @@ You have **26 specialized skills** installed under `.agents/skills/`. Load and f
 
 ## 6. Key Reference Files
 
-- Full V5.0 Architecture & Economic Spec: `docs/README.md` (and `docs/architecture/v5-specification.md`)
-- ADR-001 (Dual Singleton, 6-Dec Scaling, Hybrid Toolchain, Brand): `docs/adr/0001-v5-architecture-and-toolchain.md`
-- 11 Mandatory Invariants & Attack Matrix: `docs/security/invariants-and-audit-matrix.md`
-- Agent Read Layer API & MCP Specification: `docs/api/agent-read-layer.md`
+- Documentation Hub: [`docs/README.md`](./docs/README.md)
+- System Overview & Governance Roadmap: [`docs/architecture/system-overview.md`](./docs/architecture/system-overview.md)
+- Smart Contracts Blueprint: [`docs/architecture/smart-contracts-spec.md`](./docs/architecture/smart-contracts-spec.md)
+- Economics & AMM Specification: [`docs/architecture/economics-and-amm.md`](./docs/architecture/economics-and-amm.md)
+- Open Decisions Sign-Off Register: [`docs/architecture/open-decisions.md`](./docs/architecture/open-decisions.md)
+- ADRs: [`docs/adr/0001-v5-architecture-and-toolchain.md`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`docs/adr/0002-monorepo-layout-and-engineering-conventions.md`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md)
+- 11 Mandatory Invariants & Attack Matrix: [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
+- Agent Read Layer API & MCP: [`docs/api/agent-read-layer.md`](./docs/api/agent-read-layer.md) · [`docs/api/mcp-and-llms-txt.md`](./docs/api/mcp-and-llms-txt.md)
+- Read-Only Storefront Spec: [`docs/frontend/storefront-spec.md`](./docs/frontend/storefront-spec.md)
+- Off-Chain Keeper/Resolver/Guardian Ops: [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md)
+- Developer Quickstart: [`docs/guides/developer-quickstart.md`](./docs/guides/developer-quickstart.md)
