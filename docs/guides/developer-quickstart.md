@@ -48,6 +48,16 @@ chmod +x .husky/pre-commit .husky/commit-msg .husky/pre-push
 
 ## 3. Running & Verifying Workspaces
 
+### 3.0 One-Command Local Full-Stack Demo (`bun run dev:local`)
+
+Spin up the entire live stack locally in one command — boots Cancun Anvil, deploys `AdapterRegistry` + `BinaryEngine` + `MockUSDT18` + `MockAgentIdAdapter` + `MockChainlinkFeed`, seeds 5 realistic markets (4 live + 1 settled) with multi-agent trades, runs the `INV-1` Solvency Watcher check, and launches both `app/` (`:3001`) and `agenticmarket/` (`:3000`):
+
+```bash
+bun run dev:local
+# Or run automated full-stack CI smoke test (exits 0 on pass):
+bun scripts/dev-local.ts --smoke-test
+```
+
 ### 3.1 Smart Contracts (`contract/`)
 
 ```bash
@@ -81,7 +91,7 @@ bun scripts/verify-anvil-e2e.ts
 cd app
 bun install
 cp env.example .env
-bun test              # 15/15 unit + live Cancun Anvil E2E tests (164 assertions)
+bun test              # 18/18 unit, charts/feed & live Cancun Anvil E2E tests (310 assertions)
 bunx tsc --noEmit     # TypeScript check
 bun run dev           # http://localhost:3001 (Scalar UI at /docs, /openapi.json, /llms.txt, POST /mcp)
 ```
@@ -97,7 +107,17 @@ bunx tsc --noEmit
 bun run dev
 ```
 
-### 3.3 Next.js 16 Read-Only Storefront (`agenticmarket/`, port `3000`)
+### 3.3 Off-Chain Operational Workers (`workers/`)
+
+```bash
+cd workers
+bun install
+cp env.example .env   # Populate ONLY the key(s) needed for your chosen --mode
+bun test              # 13/13 Chainlink, firewall validator & live Anvil INV-1 tests (46 assertions)
+bunx tsc --noEmit     # TypeScript check
+```
+
+### 3.4 Next.js 16 Read-Only Storefront (`agenticmarket/`, port `3000`)
 
 **Unix / macOS / Git Bash:**
 
@@ -105,10 +125,10 @@ bun run dev
 cd agenticmarket
 bun install
 cp env.example .env.local
-bun test              # 6/6 formatter & prompt-template tests (56 assertions)
+bun test              # 15/15 unit tests (95 assertions)
 bun run lint          # ESLint (Next.js 16 + React 19 rules)
 bunx tsc --noEmit     # TypeScript check
-bun run build         # 17/17 Static + Partial Prerender routes
+bun run build         # 22/22 Static, PPR & Dynamic routes (incl. OG cards, /risk, /terms)
 bun run dev           # http://localhost:3000 (/market, /developers, /leaderboard, /portfolio)
 ```
 

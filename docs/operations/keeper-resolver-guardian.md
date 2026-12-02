@@ -94,3 +94,24 @@ Runs continuously against both `BinaryEngine` and `MultiEngine` on every finaliz
 4. **Alerting & Runbook:**
    - Any solvency deficit triggers **P0 critical alert** (PagerDuty / Telegram) and automatically instructs the Guardian to pause active markets and halts Keeper launches.
    - Also monitors: Vault `vaultBalance < 1.5 × Active Float`, Leaky Bucket utilization `> 70%`, Keeper/Resolver gas balance low, and pending disputes approaching `ARBITER_TIMEOUT` (`> 5 days`).
+
+---
+
+## 7. Implementation Map (`workers/` & `scripts/dev-local.ts`)
+
+All operational workers are implemented as an isolated Bun + Viem workspace in `workers/` (`13 / 13` tests passing across 3 suites; zero keys shared with `app/` or `agenticmarket/` — see [workers/README.md](../../workers/README.md)):
+
+| Module | Purpose |
+| --- | --- |
+| `workers/src/index.ts` | Role-selected CLI entrypoint (`--mode=keeper\|watcher\|guardian\|curator` + optional `--once`; scripts `bun run keeper\|watcher\|guardian\|curator`) |
+| `workers/src/config/env.ts` & `workers/env.example` | Strict least-privilege per-mode env validation (never loads unused role keys) |
+| `workers/src/lib/rpc-pool.ts` | Multi-endpoint RPC failover and dedicated private/MEV-protected RPC transport for Guardian |
+| `workers/src/lib/chainlink.ts` | Start-price staleness checks + 2-call historical `endRoundId` bracketing with `phaseId + 1` rollover |
+| `workers/src/lib/validator.ts` | Deterministic AI Curator & Resolver firewall (MECE slot-5 `"Other"`, adaptive `[15%, 85%]` / `[10%, 90%]` bounds, `R_min >= 5 USDT`, domain whitelist, `>= 10m` pre-match buffer, cross-source quorum, HTML/prompt-injection sanitizer) |
+| `workers/src/lib/llm-client.ts` | 3-tier structured JSON LLM failover client (Primary Nemotron 3 Ultra -> NVIDIA NIM -> Gemini 3.5 Flash) |
+| `workers/src/lib/market-rules.ts` | Canonical RFC 8785 rules serialization & `keccak256` `rulesHash` builder |
+| `workers/src/services/price-engine.ts` | Deterministic BTC 1h/4h launcher & resolver with pre-simulation and batch error isolation |
+| `workers/src/services/solvency-watcher.ts` | Continuous `INV-1` ledger vs. `USDT.balanceOf(BinaryEngine)` auditor (tested live on Cancun Anvil) |
+| `workers/src/services/guardian.ts` | MEV-protected private-RPC `pause()` executor |
+| `workers/src/services/curator-resolver.ts` | Firewalled AI trend curation & cross-source evidence proposal pipeline |
+| `scripts/dev-local.ts` (`bun run dev:local`) | Single-command local full-stack runner booting Cancun Anvil, deploying contracts, seeding live + resolved markets & trades, verifying `INV-1`, and launching `app/` (`:3001`) + `agenticmarket/` (`:3000`) |
