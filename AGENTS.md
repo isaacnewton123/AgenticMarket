@@ -77,7 +77,7 @@
 6. **Verify-Don't-Compute Multi-Outcome Sell:**
    - `MultiEngine.sell()` accepts `uint48 hintCollateralOut` from `/quote`, verifies $f(\text{hint}) \le 0 < f(\text{hint} + 1)$ in $O(1)$, and falls back to bounded bisection (≤ 48 iterations) if stale or zero.
 7. **EVM Primitives:**
-   - Use **EIP-1153 `ReentrancyGuardTransient`** (`TSTORE`/`TLOAD`), **Solady** (`FixedPointMathLib`, `SafeTransferLib`), custom errors, `calldata` structs, `delete` on `redeem()`/`redeemBatch()` for EIP-3529 gas refunds, `via_ir = true`, and `optimizer_runs = 1_000_000`.
+   - Use **EIP-1153 `ReentrancyGuardTransient`** (`TSTORE`/`TLOAD`), **Solady** (`FixedPointMathLib`, `SafeTransferLib`), custom errors, `calldata` structs, `delete` on `redeem()`/`redeemBatch()` for EIP-3529 gas refunds, `via_ir = true`, and `optimizer_runs = 1`.
 8. **Foundry-Only + Viem Toolchain:**
    - **Compile & Gas Sizing:** `forge build --sizes` (single `solc` + `via_ir = true` source of truth in `contract/foundry.toml`).
    - **Unit, Fuzz & 11-Invariant Suite:** `forge test` and `forge snapshot` covering all **11 invariants** in [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md).

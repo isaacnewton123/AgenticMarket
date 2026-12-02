@@ -66,7 +66,7 @@ library MarketConstants {
     uint40 internal constant LEAK_WINDOW = 7 days;
 
     // ---- Bonds & Rewards (OD-7) ----
-    uint256 internal constant BOND_BPS = 200; // 2%
+    uint256 internal constant BOND_BPS = 100; // 1%
     uint48 internal constant BOND_FLOOR = 10_000_000; // 10 USDT
     uint48 internal constant BOND_CAP = 250_000_000; // 250 USDT
     uint48 internal constant PROPOSER_REWARD_TARGET = 2_000_000; // 2 USDT

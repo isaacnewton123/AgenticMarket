@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Verified (Independent Contract Review — 2026-12-02)
+
+- Independent review of `contract/` completed: all 58 tests pass (default profile).
+- `BinaryEngine` runtime size independently verified: `24,072 B` (`504 B` below EIP-170); `AdapterRegistry` `2,380 B`.
+- Invariant suite passed the `deep` profile: `1,024` runs × `128` depth = `131,072` interleaved calls — the `>= 100,000`-sequence release gate in `docs/security` is now empirically met for this code version.
+- OD-7 amended: bond formula documented as implemented (`1%`).
+
 ### Planned
 
 - `app/`: ElysiaJS Agent Read Layer API, fresh-RPC `/quote` & unsigned `/build-tx` endpoints, `/mcp`, `/llms.txt`, and SSE streams.

@@ -277,4 +277,74 @@ contract BinaryEngineTest is Test {
         engine.withdrawBond(free);
         assertEq(usdt.balanceOf(bob) - balPre, uint256(free) * 1e12);
     }
+
+    function test_ComputeBondFormulaCases() public {
+        // Case 1: Floor (10 USDT) — small market (60 USDT collateral, 0 feeAcc)
+        MarketKey memory kFloor = _trendKey(T0, 60_000_000, 5000, 5000);
+        kFloor.rulesHash = keccak256("bond_floor");
+        vm.prank(keeper);
+        engine.launchTrendMarket(kFloor);
+        vm.warp(kFloor.estimatedEndTime + 60);
+        vm.prank(resolver);
+        engine.propose(kFloor, 0, keccak256("ev_floor"));
+        assertEq(engine.resolution(kFloor).bond, MarketConstants.BOND_FLOOR);
+
+        // Case 2: Collateral-only (1% of collateral > feeAcc, within [10, 250] USDT)
+        vm.prank(gov);
+        engine.setVaultLimits(50_000_000_000, 30_000_000_000);
+        usdt.mint(gov, 40_000 * 1e18);
+        vm.prank(gov);
+        engine.fundVault(35_000_000_000);
+
+        uint40 t2 = uint40(block.timestamp);
+        MarketKey memory kCol = _trendKey(t2, 2_000_000_000, 5000, 5000);
+        kCol.maxPosition = MarketConstants.HARD_MAX_POSITION;
+        kCol.rulesHash = keccak256("bond_col");
+        vm.prank(keeper);
+        engine.launchTrendMarket(kCol);
+        vm.warp(kCol.estimatedEndTime + 60);
+        vm.prank(resolver);
+        engine.propose(kCol, 0, keccak256("ev_col"));
+        // 1% of 2,000 USDT = 20 USDT (> feeAcc = 0, within [10, 250])
+        assertEq(engine.resolution(kCol).bond, 20_000_000);
+
+        // Case 3: feeAcc-dominant (feeAcc > 1% of collateral, within [10, 250] USDT)
+        uint40 t3 = uint40(block.timestamp);
+        MarketKey memory kFee = _trendKey(t3, 500_000_000, 5000, 5000);
+        kFee.maxPosition = MarketConstants.HARD_MAX_POSITION;
+        kFee.rulesHash = keccak256("bond_fee");
+        vm.prank(keeper);
+        engine.launchTrendMarket(kFee);
+        // Buy & sell near cutoff (3% fee) so feeAcc > 1% of collateral (~5 USDT)
+        vm.warp(kFee.cutoffTime - 10);
+        vm.startPrank(alice);
+        for (uint256 i = 0; i < 2; i++) {
+            uint40 sh = engine.buy(kFee, 0, 300_000_000, 1, kFee.cutoffTime);
+            engine.sell(kFee, 0, sh, 1, kFee.cutoffTime);
+        }
+        vm.stopPrank();
+        BinaryPool memory pFee = engine.getPool(kFee);
+        uint256 colPartFee =
+            (uint256(pFee.collateral) * MarketConstants.BOND_BPS) / MarketConstants.BPS;
+        assertGt(pFee.feeAcc, colPartFee);
+        assertGt(pFee.feeAcc, MarketConstants.BOND_FLOOR);
+        assertLt(pFee.feeAcc, MarketConstants.BOND_CAP);
+
+        vm.warp(kFee.estimatedEndTime + 60);
+        vm.prank(resolver);
+        engine.propose(kFee, 0, keccak256("ev_fee"));
+        assertEq(engine.resolution(kFee).bond, pFee.feeAcc);
+
+        // Case 4: Cap (250 USDT) — 30,000 USDT seed -> 1% = 300 USDT -> clamped to 250 USDT
+        uint40 t4 = uint40(block.timestamp);
+        MarketKey memory kCap = _trendKey(t4, 30_000_000_000, 5000, 5000);
+        kCap.maxPosition = MarketConstants.HARD_MAX_POSITION;
+        kCap.rulesHash = keccak256("bond_cap");
+        vm.prank(keeper);
+        engine.launchTrendMarket(kCap);
+        vm.warp(kCap.estimatedEndTime + 60);
+        vm.prank(resolver);
+        engine.propose(kCap, 0, keccak256("ev_cap"));
+        assertEq(engine.resolution(kCap).bond, MarketConstants.BOND_CAP);
+    }
 }
