@@ -13,6 +13,7 @@ Agentic Market V5.0 compiles with `solc 0.8.28`, `evm_version = "cancun"`, `via_
 | --- | --- | --- | --- | --- |
 | **`BinaryEngine`** | `contract/src/BinaryEngine.sol` | **24,076 B** | **500 B** (below `24,576 B`) | Implemented & Audited (V1) |
 | **`AdapterRegistry`** | `contract/src/AdapterRegistry.sol` | **2,380 B** | **22,196 B** | Implemented & Audited (V1) |
+| **`AgentIdAdapter`** | `contract/src/AgentIdAdapter.sol` | **354 B** | **24,222 B** | Implemented & Unit-Tested (V1) |
 | **`MultiEngine`** | *Scheduled for V1.1* | — | — | Multi-outcome ($N \in [3, 5]$) |
 
 <Callout type="info" title="100% Immutable & Zero Router">
@@ -56,3 +57,6 @@ This guarantees **zero 1-wei drift** (`INV-5`) while enabling aggressive single-
   - Enforces a mandatory **48-hour timelock** (`scheduleAdapterChange` → `executeAdapterChange`) for adding or removing adapters.
   - Queries external adapters via bounded `staticcall` (`50,000` gas, reading at most `32` bytes) to neutralize return-data bombs and fail closed on revert, out-of-gas, or malformed booleans.
   - Queried **exclusively inside `buy()`**. All exit paths (`sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, `withdrawBond()`) are permanently adapter-free (`INV-8`).
+- **`AgentIdAdapter` (Production BSC Mainnet Adapter):**
+  - Immutable, ownerless adapter targeting the SPACE ID `.ai` ERC-721 registry on BSC Mainnet (`0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F`, checking `balanceOf(account) > 0`), with no internal `try/catch` or fallback logic (relying on `AdapterRegistry`'s fail-closed staticcall guarantees).
+  - Installed directly in `AdapterRegistry`'s constructor `initialAdapters` list by `contract/script/DeployMainnet.s.sol` so it is active immediately at deployment without waiting out the 48-hour timelock. BSC Testnet (`97`) has no official registry and continues using `MockAgentIdAdapter`.

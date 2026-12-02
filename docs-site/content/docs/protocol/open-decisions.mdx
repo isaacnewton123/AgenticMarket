@@ -3,7 +3,7 @@ title: Open Decisions & Pre-Mainnet Gates
 description: Complete sign-off record of locked V1 parameters (OD-1 through OD-12) and remaining pre-mainnet external gates (EXT-1).
 ---
 
-Every core V5.0 protocol parameter (`OD-1` through `OD-12`) is signed off and enforced in Solidity. Only external mainnet dependencies (`EXT-1` and `OD-1` live mainnet Chainlink heartbeat verification) remain gated prior to BSC Mainnet (`56`) deployment.
+Every core V5.0 protocol parameter (`OD-1` through `OD-12`) is signed off and enforced in Solidity, and the production `AgentIdAdapter` (`EXT-1`) is **VERIFIED** for BSC Mainnet (`56`). Only pre-broadcast operational gates (`OD-1` live Chainlink proxy/heartbeat check, mainnet-fork testing against the SPACE ID `.ai` registry, private MEV-protected Guardian RPC provisioning, and role key separation) remain before mainnet deployment.
 
 ---
 
@@ -29,10 +29,11 @@ Every core V5.0 protocol parameter (`OD-1` through `OD-12`) is signed off and en
 ## Pre-Mainnet External Gates (`EXT-1`)
 
 <Callout type="warn" title="BSC Mainnet (56) Deployment Lock">
-  `DeployTestnet.s.sol` hard-reverts on `block.chainid == 56`. BSC Mainnet remains locked until every item below is verified by the Operator:
+  `DeployTestnet.s.sol` hard-reverts on `block.chainid == 56`, and `DeployMainnet.s.sol` defaults to a non-broadcasting dry run unless `CONFIRM_MAINNET_BROADCAST=true` (plus explicit `GOVERNANCE_ADDRESS`) is supplied. BSC Mainnet remains locked until every pre-broadcast operational gate below is completed by the Operator:
 </Callout>
 
-1. **Chainlink Mainnet Proxy & Heartbeat (`OD-1`):** Confirm `decimals()`, `latestRoundData()`, and official heartbeat on BSC Mainnet BTC/USD proxy `0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf` via `cast`.
-2. **Official Agent ID Adapter (`EXT-1`):** Confirm audited production Agent ID adapter contract address and gas budget (`<= 50k` gas per `staticcall`).
-3. **MEV-Protected Private RPC (`EXT-1`):** Provision primary and fallback private BSC RPC endpoints exclusively for Guardian `pause()`.
-4. **Role Key Separation & Deep Invariant Run:** Separate hardware/KMS signers for `GOV`, `KEEPER`, `GUARDIAN`, `RESOLVER`, and `ARBITER`, and execute `workflow_dispatch` with `run_deep_invariants=true` on the exact release commit.
+1. **Official Agent ID Adapter (`EXT-1` — VERIFIED):** BSC Mainnet (`56`) uses the SPACE ID `.ai` ERC-721 registry at `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` (`balanceOf(account) > 0`), implemented by immutable `contract/src/AgentIdAdapter.sol` (`354 B` runtime) and installed in `AdapterRegistry`'s constructor list by `contract/script/DeployMainnet.s.sol`. BSC Testnet (`97`) has no official registry and continues using `MockAgentIdAdapter`.
+2. **Mainnet-Fork Registry Suite (`EXT-1` Ops Gate):** Run a BSC Mainnet (`56`) fork test suite against the live SPACE ID `.ai` registry (`0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F`) to confirm end-to-end gas (`<= 50k` per `staticcall`) and return behavior before any broadcast.
+3. **Chainlink & USDT BscScan / `cast` Verification (`OD-1`):** Confirm `decimals()`, `latestRoundData()`, and official heartbeat on Chainlink BTC/USD proxy `0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf`, and confirm canonical BEP-20 USDT `0x55d398326f99059fF775485246999027B3197955` on BscScan.
+4. **MEV-Protected Private RPC (`EXT-1` Ops Gate):** Provision primary and fallback private BSC RPC endpoints exclusively for Guardian `pause()`.
+5. **Role Key Separation & Deep Invariant Run:** Separate hardware/KMS signers for `GOV`, `KEEPER`, `GUARDIAN`, `RESOLVER`, and `ARBITER`, and execute `workflow_dispatch` with `run_deep_invariants=true` on the exact release commit.
