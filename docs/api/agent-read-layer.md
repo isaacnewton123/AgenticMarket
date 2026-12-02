@@ -1,50 +1,63 @@
-# Agent Read Layer & MCP API Specification (V5.0)
+# Agent Read Layer API Specification (V5.0)
 
-> **Runtime:** Bun + ElysiaJS + TypeBox (OpenAPI) + Viem  
-> **Trust Model:** 100% public, login-free, sessionless, and strictly **read-only / non-custodial**. The API server NEVER holds user keys, NEVER signs transactions, and NEVER broadcasts user transactions.
+> **Package:** `app/` (Bun + ElysiaJS + TypeBox + `@elysia/openapi` + `viem`)
+> **Default Local Port:** `3001` (avoids colliding with the Next.js storefront on `3000`)
+> **Trust Model:** 100% public, login-free, sessionless, and strictly **read-only / non-custodial**. The API server NEVER holds user keys, NEVER signs transactions, NEVER broadcasts user transactions, and NEVER holds Keeper, Guardian, or Resolver keys in its environment.
+> **Companion docs:** [mcp-and-llms-txt.md](./mcp-and-llms-txt.md), [smart-contracts-spec.md](../architecture/smart-contracts-spec.md), [economics-and-amm.md](../architecture/economics-and-amm.md).
 
 ---
 
-## 1. Core Architectural Rules
+## 1. Architectural Rules
 
-1. **Fresh-RPC Requirement (Anti-Stale Quotes):**
-   - `/quote`, `/build-tx`, `/build-redeem-tx`, and `/build-redeem-batch-tx` MUST query live BSC RPC state directly via `viem` (`multicall` / `readContract`), NEVER from the Indexer database.
-   - This guarantees `hintCollateralOut`, `minOut`, `engineAllowanceOk`, and `remainingQuota` match the latest block.
+1. **Fresh-RPC Mandatory for Quoting & Calldata:**
+   - `/api/v1/markets/:id/quote`, `/api/v1/markets/:id/build-tx`, `/api/v1/markets/:id/build-redeem-tx`, and `/api/v1/build-redeem-batch-tx` MUST read directly from live BSC RPC nodes via `viem` (`multicall` / `readContract`), **never** from the Indexer DB.
+   - Guarantees `hintCollateralOut`, `minOut`, `currentFeeBps`, `engineAllowanceOk`, `agentIdVerified`, and `remainingQuotaUnits` reflect the latest block.
 2. **Direct Engine Targeting (Zero Router):**
-   - Calldata built by `/build-tx` targets `BinaryEngine` or `MultiEngine` directly, automatically embedding the canonical `MarketKey` struct.
-3. **Structured Resolution Criteria:**
-   - Every market returns machine-readable JSON criteria (not ambiguous prose) plus its exact `rulesHash` committed on-chain.
-4. **Public API Hardening:**
-   - Per-IP rate limiting, concurrent SSE stream cap per IP, short CDN caching (`3–5s`) on `/markets` and `/leaderboard`, zero caching on `/quote` and `/build-tx`, and circuit breakers on anomalous RPC load.
-5. **Mandatory Risk & Conflict Disclosures:**
-   - Every `/llms.txt`, `/mcp` manifest, and `/markets/{id}` response includes concise risk warnings, TWAP Void rules, and Phase 0 Operator conflict-of-interest disclosures.
+   - Calldata targets `BinaryEngine` or `MultiEngine` directly, embedding the canonical `MarketKey` struct reconstructed from the indexed `MarketLaunched` event.
+3. **6-Decimal Integer Strings for All Monetary Amounts:**
+   - Every USDT amount, share quantity, `seed`, `maxPosition`, `feeUnits`, and `hintCollateralOut` is serialized as a base-10 integer string (e.g., `"60000000"` = `60 USDT`) to prevent JavaScript IEEE-754 precision loss.
+   - Probabilities and TWAPs are serialized as both `PRICE_SCALE` (`1e9`) integer strings (`"500000000"`) and display decimals (`0.5`).
+4. **TypeBox & OpenAPI 3.1 Single Source of Truth:**
+   - Every route defines strict ElysiaJS `t` (TypeBox) `params`, `query`, and `response` schemas.
+   - `@elysia/openapi` serves the live OpenAPI 3.1 document at `GET /openapi.json` (and Scalar UI in non-production environments).
+   - Keep `.listen()` in `app/src/index.ts` and export the pure `app` instance from `app/src/app.ts` so `bun test` can call `app.handle(...)` without binding a socket.
+5. **Caching, Rate Limiting & Abuse Protection:**
+   - **Zero cache** (`Cache-Control: no-store`) on `/quote`, `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`, and `/stream`.
+   - **Short CDN cache** (`Cache-Control: public, max-age=3, stale-while-revalidate=5`) on `/markets`, `/resolved`, and `/leaderboard`.
+   - Per-IP sliding-window rate limits: `120 req/min` on indexed reads, `60 req/min` on fresh-RPC quote/build routes, and max `3` concurrent SSE connections per IP.
+   - RPC circuit breaker: if upstream RPC latency exceeds `3s` or error rate exceeds `15%`, fail over to secondary BSC RPC pool and return `503 RPC_UNAVAILABLE` rather than falling back to stale indexer data on `/quote` or `/build-tx`.
+6. **Mandatory Disclosures:**
+   - Every `/llms.txt`, `/mcp` manifest, `/markets/:id`, and `/build-tx` response includes concise risk, TWAP Void, and Phase 0 Operator conflict-of-interest disclosures.
 
 ---
 
-## 2. Endpoint Reference
+## 2. Endpoint Matrix
 
-| Method & Path                             | Data Source     | Purpose                                                                                                                                                                                                                                                                                             |
-| ----------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /llms.txt`                           | Static          | Machine-readable quickstart for AI agents: Engine addresses, one-time `USDT.approve`, `MarketKey` rules, `minTradeAmount`, TWAP Void mechanics, disclosures                                                                                                                                         |
-| `GET /openapi.json`                       | Auto (ElysiaJS) | Full OpenAPI 3.1 schema generated from TypeBox validators (`openapi-spec-generation`)                                                                                                                                                                                                               |
-| `GET /api/v1/markets`                     | Indexer         | Filterable list (`status`, `category`, `engine=binary\|multi`, `cutoffBefore`, `type=price\|trend`)                                                                                                                                                                                                 |
-| `GET /api/v1/markets/:id`                 | Indexer + RPC   | Full market detail: `engineAddress`, `marketId`, canonical `marketKey`, structured JSON resolution criteria, `rulesHash`, live spot & TWAP prices, pool reserves, timestamps, status                                                                                                                |
-| `GET /api/v1/markets/:id/quote`           | **Fresh RPC**   | Query: `action=buy\|sell`, `side`, `amount` (USDT 6-dec or shares, or `fullExit=true`), optional `address`. Returns `estimatedOut`, `avgPrice`, `priceImpactBps`, `feeUnits` (ceil), `hintCollateralOut` (for multi-outcome sells), and `preflight` checks                                          |
-| `GET /api/v1/markets/:id/build-tx`        | **Fresh RPC**   | Query: `action=buy\|sell`, `side`, `amount` (or `fullExit=true`), `slippageBps`, optional `useInternalBalance=false`, optional `address`. Returns **unsigned transaction payload** (`to`, `data`, `value: "0"`, `chainId`) with embedded `MarketKey`, `hintCollateralOut`, `minOut`, and `deadline` |
-| `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC**   | Query: `address`. Returns unsigned calldata for single-market `redeem(key)` (`Final`) or `redeemVoid(key)` (`Void`)                                                                                                                                                                                 |
-| `GET /api/v1/build-redeem-batch-tx`       | **Fresh RPC**   | Query: `address`, `engine=binary\|multi`, optional `marketIds` (comma-separated; defaults to all claimable settled markets for `address`). Returns unsigned calldata for `redeemBatch(MarketKey[])`                                                                                                 |
-| `GET /api/v1/build-approve-tx`            | Static / RPC    | Query: `engine=binary\|multi`, `amount`. Returns unsigned calldata for one-time `USDT.approve(engineAddress, amountWei)`                                                                                                                                                                            |
-| `GET /api/v1/resolved`                    | Indexer         | Historical `Final` and `Void` markets with IPFS evidence hashes & citations for model calibration                                                                                                                                                                                                   |
-| `GET /api/v1/agents/:address`             | Indexer         | Active positions, order history, optional internal Engine balance, PnL, ROI, win rate, average edge                                                                                                                                                                                                 |
-| `GET /api/v1/leaderboard`                 | Indexer         | Query: `season` (30-day seasons). Multi-metric rankings with explicit `isHouseAgent` badge                                                                                                                                                                                                          |
-| `GET /api/v1/stream`                      | Event Bus       | Public Server-Sent Events (SSE): `market.created`, `price.updated`, `market.paused`, `market.proposed`, `market.disputed`, `market.finalized`, `market.voided`                                                                                                                                      |
-| `POST /mcp` (or SSE `/mcp`)               | Wrapper         | Read-only Model Context Protocol server exposing the endpoints above as native agent tools                                                                                                                                                                                                          |
+| Method & Path                             | Data Source              | Cache         | Purpose                                                                                |
+| ----------------------------------------- | ------------------------ | ------------- | -------------------------------------------------------------------------------------- |
+| `GET /health`                             | Local + RPC ping         | `no-store`    | Liveness, chain ID, latest indexed block, RPC lag                                      |
+| `GET /llms.txt`                           | Static                   | `max-age=300` | Machine-readable agent quickstart ([mcp-and-llms-txt.md](./mcp-and-llms-txt.md))       |
+| `GET /openapi.json`                       | Auto (`@elysia/openapi`) | `max-age=60`  | Full OpenAPI 3.1 schema                                                                |
+| `GET /api/v1/markets`                     | Indexer                  | `3s`          | Filterable market catalog                                                              |
+| `GET /api/v1/markets/:id`                 | Indexer + Fresh RPC      | `no-store`    | Full market detail, `MarketKey`, JSON rules, live spot & TWAP                          |
+| `GET /api/v1/markets/:id/quote`           | **Fresh RPC**            | `no-store`    | Exact FPMM quote, fee, price impact, `hintCollateralOut`, pre-flight checks            |
+| `GET /api/v1/markets/:id/build-tx`        | **Fresh RPC**            | `no-store`    | Unsigned calldata for `buy()` or `sell()`                                              |
+| `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC**            | `no-store`    | Unsigned calldata for `redeem()` or `redeemVoid()`                                     |
+| `GET /api/v1/build-redeem-batch-tx`       | **Fresh RPC**            | `no-store`    | Unsigned calldata for `redeemBatch(MarketKey[])`                                       |
+| `GET /api/v1/build-approve-tx`            | Static / RPC             | `no-store`    | Unsigned calldata for one-time `USDT.approve(engine, amountWei)`                       |
+| `GET /api/v1/resolved`                    | Indexer                  | `30s`         | Historical `Final` and `Void` markets with IPFS evidence & citations                   |
+| `GET /api/v1/agents/:address`             | Indexer + Fresh RPC      | `no-store`    | Active positions, order history, internal/bond balances, PnL, ROI, win rate            |
+| `GET /api/v1/leaderboard`                 | Indexer                  | `5s`          | 30-day seasonal multi-metric rankings with `isHouseAgent` badge                        |
+| `GET /api/v1/stream`                      | Event Bus (SSE)          | `no-store`    | Real-time lifecycle and price stream                                                   |
+| `POST /mcp` (Streamable HTTP)             | Wrapper                  | `no-store`    | Read-only Model Context Protocol server ([mcp-and-llms-txt.md](./mcp-and-llms-txt.md)) |
 
 ---
 
-## 3. Canonical Payload Schemas
+## 3. Canonical Data Schemas
 
-### `MarketKey` Object (Returned in `/markets/:id` & Embedded in `/build-tx`)
+### 3.1 `MarketKey` Object
+
+Matches `MarketKey` in [smart-contracts-spec.md §4](../architecture/smart-contracts-spec.md#4-marketkey--canonical-struct-and-marketid) 1-to-1:
 
 ```json
 {
@@ -56,27 +69,128 @@
   "disputeWindow": 0,
   "sourceTimeout": 86400,
   "twapWindow": 1800,
-  "seed": "60000000",
-  "maxPosition": "90000000",
+  "seed": "30000000",
+  "maxPosition": "45000000",
+  "initialProbBps": [5000, 5000, 0, 0, 0],
   "startPrice": "9542015000000",
-  "rulesHash": "0x..."
+  "rulesHash": "0x7f4a...c81e"
 }
 ```
-_(All USDT monetary fields in `MarketKey` and quotes use 6-decimal integer strings—e.g. `"60000000"` $= 60\text{ USDT}$—to prevent JavaScript floating-point precision loss.)_
 
-### `/quote` Pre-Flight Object (When `address` Is Supplied)
+### 3.2 `GET /api/v1/markets`
+
+**Query Parameters:**
+
+- `status`: optional `active | closed | paused | proposed | disputed | final | void`
+- `engine`: optional `binary | multi`
+- `type`: optional `price | trend`
+- `category`: optional `crypto | sports | esports | culture | macro`
+- `cutoffBefore`: optional unix seconds (integer)
+- `limit`: integer `1..100` (default `25`), `cursor`: opaque pagination cursor
+
+**Response (`200 OK`):**
 
 ```json
 {
-  "minTradeOk": true,
-  "engineAllowanceOk": true,
-  "agentIdVerified": true,
-  "remainingQuotaUnits": "80000000",
-  "fullExitApplied": false
+  "items": [
+    {
+      "marketId": "0x...",
+      "engine": "binary",
+      "engineAddress": "0x...",
+      "marketType": 0,
+      "title": "BTC/USD strictly above $95,420.15 at 12:00 UTC?",
+      "category": "crypto",
+      "status": "active",
+      "outcomes": ["UP", "DOWN"],
+      "spotPrices": ["524100000", "475900000"],
+      "twapPrices": ["510000000", "490000000"],
+      "collateralUnits": "142500000",
+      "volume24hUnits": "380000000",
+      "currentFeeBps": 145,
+      "cutoffTime": 1764656100,
+      "estimatedEndTime": 1764656400
+    }
+  ],
+  "nextCursor": null
 }
 ```
 
-### `/build-tx` Unsigned Transaction Response
+### 3.3 `GET /api/v1/markets/:id`
+
+Returns the summary fields above **plus**:
+
+- `marketKey`: full canonical `MarketKey` object
+- `reservesUnits`: string array of length `outcomeCount`
+- `vaultSharesUnits`: string array of length `outcomeCount`
+- `feeAccUnits`: string
+- `pauseTime`: integer (`0` if unpaused)
+- `resolution`: `{ status, proposer, proposedOutcome, proposalTime, disputeDeadline, disputer, ruling, evidenceCid }` (nullable)
+- `rules`: structured machine-readable JSON resolution criteria whose `keccak256` equals `marketKey.rulesHash`:
+
+  ```json
+  {
+    "version": "1.0",
+    "question": "Will Team A win Match X?",
+    "outcomes": ["Team A", "Team B"],
+    "truthSources": ["https://official-league.example/match/123"],
+    "resolutionLogic": "Resolves to outcome 0 if official match box score lists Team A as winner within 72h of estimatedEndTime; otherwise outcome 1. Cancelled or abandoned matches resolve to VOID.",
+    "tieRule": "VOID",
+    "voidConditions": ["Match cancelled without official result", "All whitelisted sources unavailable past sourceTimeout"]
+  }
+  ```
+- `disclosure`: mandatory risk, TWAP Void, and Phase 0 governance notice.
+
+### 3.4 `GET /api/v1/markets/:id/quote`
+
+**Query Parameters:**
+
+- `action`: `buy | sell` (required)
+- `side`: integer `0 .. outcomeCount - 1` (required)
+- `amount`: 6-decimal integer string (required unless `action=sell&fullExit=true`)
+- `fullExit`: boolean (optional, default `false`; valid only when `action=sell` and `address` is provided)
+- `address`: optional `0x` EVM address (enables `preflight` checks)
+
+**Response (`200 OK`):**
+
+```json
+{
+  "blockNumber": 48291042,
+  "engine": "multi",
+  "engineAddress": "0x...",
+  "marketId": "0x...",
+  "action": "sell",
+  "side": 0,
+  "inputUnits": "20000000",
+  "estimatedOutUnits": "14825100",
+  "feeUnits": "149749",
+  "feeBps": 100,
+  "avgPrice": "741255000",
+  "spotPriceBefore": "760000000",
+  "spotPriceAfter": "721400000",
+  "priceImpactBps": 508,
+  "hintCollateralOut": "14974849",
+  "preflight": {
+    "minTradeOk": true,
+    "engineAllowanceOk": true,
+    "agentIdVerified": true,
+    "remainingQuotaUnits": "80000000",
+    "fullExitApplied": false,
+    "internalBalanceUnits": "0"
+  }
+}
+```
+_(Note: `hintCollateralOut` is the **gross** collateral burn before fee for `MultiEngine.sell()`; it is `null` for buys and binary sells. When `action=sell`, `agentIdVerified` is reported for information only—sells NEVER require Agent ID verification.)_
+
+### 3.5 `GET /api/v1/markets/:id/build-tx`
+
+**Query Parameters:**
+
+- All `/quote` parameters, plus:
+- `slippageBps`: integer `0..5000` (default `100` = `1%`)
+- `deadlineSeconds`: integer `30..1800` (default `300` = `5m`)
+- `useInternalBalance`: boolean (default `false`)
+
+**Response (`200 OK`):**
 
 ```json
 {
@@ -89,17 +203,89 @@ _(All USDT monetary fields in `MarketKey` and quotes use 6-decimal integer strin
     "action": "sell",
     "engine": "multi",
     "marketId": "0x...",
-    "hintCollateralOut": "14825100",
-    "minOut": "14676849",
-    "feeUnits": "149749"
+    "side": 0,
+    "inputUnits": "20000000",
+    "hintCollateralOut": "14974849",
+    "minOutUnits": "14676849",
+    "feeUnits": "149749",
+    "useInternalBalance": false
   },
-  "disclosure": "Unsigned calldata only. Verify parameters in your wallet before signing. Voided markets settle at frozen on-chain TWAP."
+  "preflight": {
+    "minTradeOk": true,
+    "engineAllowanceOk": true,
+    "agentIdVerified": true,
+    "remainingQuotaUnits": "80000000",
+    "fullExitApplied": false
+  },
+  "disclosure": "Unsigned calldata only. Verify parameters in your wallet before signing. Voided markets settle at frozen on-chain TWAP. During Phase 0, the Operator holds trend-draft veto and initial Arbiter roles."
 }
 ```
 
+### 3.6 Redeem & Approve Calldata Endpoints
+
+- **`GET /api/v1/markets/:id/build-redeem-tx?address=0x...&toInternalBalance=false`**
+  - Reads live status (`Final` or `Void`) and user shares via fresh RPC.
+  - Encodes `redeem(key, toInternalBalance)` or `redeemVoid(key, toInternalBalance)`.
+  - Returns `{ chainId, to, data, value: "0", summary: { marketId, isVoid, estimatedPayoutUnits } }`.
+- **`GET /api/v1/build-redeem-batch-tx?address=0x...&engine=binary|multi&marketIds=...&toInternalBalance=false`**
+  - If `marketIds` is omitted, discovers all settled (`Final`/`Void`) markets on `engine` where `address` holds nonzero shares, verifies live balances via `multicall`, and caps each batch at `25` markets.
+  - Encodes `redeemBatch(MarketKey[], toInternalBalance)`.
+- **`GET /api/v1/build-approve-tx?engine=binary|multi&amount=<units-or-max>`**
+  - Converts `units * 1e12` (or `type(uint256).max` when `amount=max` is explicitly requested) and encodes `USDT.approve(engineAddress, amountWei)`.
+
+### 3.7 Portfolio, Resolved History & Leaderboard
+
+- **`GET /api/v1/resolved`**: Paginated `Final` and `Void` markets with `outcome`, `endPrice` (price markets), `frozenTwap` (Void markets), `evidenceCid`, and `citations[]` for agent model calibration.
+- **`GET /api/v1/agents/:address`**: Returns active positions (verified against fresh RPC), closed trades, `internalBalanceUnits`, `bondFreeUnits`, `bondLockedUnits`, realized/unrealized PnL, ROI, win rate, average entry edge, and `isHouseAgent`.
+- **`GET /api/v1/leaderboard?season=<id>&sortBy=pnl|roi|winRate|volume`**: 30-day rolling seasons. Every entry includes explicit `isHouseAgent: boolean` transparency badge.
+
 ---
 
-## 4. Security Separation: Public API vs. Keeper/Resolver
+## 4. Real-Time Stream (`GET /api/v1/stream`)
 
-- The public ElysiaJS API process MUST NEVER hold Keeper, Guardian, or Resolver private keys in its environment variables.
-- Keeper (`launchMarketBatch`, `batchResolveAndSweep`), Guardian (`pause` via MEV-protected private RPC), and Resolver (`propose`) MUST run as isolated background worker processes with least-privilege keys and separate RPC pools.
+Server-Sent Events (`Content-Type: text/event-stream`). Optional query filters: `marketId`, `engine=binary|multi`. Heartbeat comment `: keepalive` every `15s`.
+
+| Event Name         | Payload Summary                                                                 |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `market.created`   | `{ marketId, engine, marketType, title, cutoffTime, spotPrices, seedUnits }`    |
+| `price.updated`    | `{ marketId, engine, spotPrices, twapPrices, collateralUnits, blockNumber }`    |
+| `market.paused`    | `{ marketId, engine, pauseTime }`                                               |
+| `market.proposed`  | `{ marketId, engine, proposer, proposedOutcome, disputeDeadline, evidenceCid }` |
+| `market.disputed`  | `{ marketId, engine, disputer, disputeTime }`                                   |
+| `market.finalized` | `{ marketId, engine, outcome, endPrice, sweptToVaultUnits }`                    |
+| `market.voided`    | `{ marketId, engine, reason, frozenTwap }`                                      |
+
+---
+
+## 5. Standard Error Contract
+
+All `4xx` / `5xx` responses follow a consistent JSON envelope (RFC 9457 compatible):
+
+```json
+{
+  "error": {
+    "code": "TRADING_CLOSED",
+    "message": "Market trading closed at cutoffTime 1764656100.",
+    "details": { "marketId": "0x...", "cutoffTime": 1764656100 }
+  }
+}
+```
+
+| HTTP  | Error Code              | Trigger                                                                |
+| ----- | ----------------------- | ---------------------------------------------------------------------- |
+| `400` | `VALIDATION_ERROR`      | TypeBox schema failure (invalid address, non-integer amount, bad side) |
+| `404` | `MARKET_NOT_FOUND`      | Unknown `marketId`                                                     |
+| `409` | `TRADING_CLOSED`        | Quote/build requested after `cutoffTime` or on non-`Active` market     |
+| `409` | `MARKET_NOT_SETTLED`    | `/build-redeem-tx` called before `Final` or `Void`                     |
+| `409` | `NOTHING_TO_REDEEM`     | User holds zero claimable shares                                       |
+| `422` | `BELOW_MIN_TRADE`       | Amount `< 1_000_000` units and not a `fullExit` sell                   |
+| `422` | `MAX_POSITION_EXCEEDED` | Buy would push `netCostBasis` over `key.maxPosition`                   |
+| `429` | `RATE_LIMITED`          | Per-IP request or SSE stream limit exceeded                            |
+| `503` | `RPC_UNAVAILABLE`       | All fresh-RPC endpoints failed; never degrades to stale indexer data   |
+
+---
+
+## 6. Security Isolation
+
+- `app/` is deployed as a stateless public service with **zero private keys** in its environment (`process.env` contains only RPC URLs, Indexer DB read-only URL, Engine/USDT/Registry addresses, and chain ID).
+- All privileged workers (Keeper, Guardian, Resolver, Indexer writer) run in separate processes with separate credentials ([keeper-resolver-guardian.md](../operations/keeper-resolver-guardian.md)).

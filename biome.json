@@ -15,7 +15,6 @@
       "!!**/out",
       "!!**/public",
       "!!**/.agents/skills",
-      "!!**/contract/artifacts",
       "!!**/contract/cache",
       "!!**/contract/out",
       "!!**/package-lock.json",
