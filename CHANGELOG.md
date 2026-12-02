@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Storefront Agent Prompt Templates (`agenticmarket/lib/prompt-templates.ts`):**
+  - Updated `buildMarketAgentPrompt` step 3 approval URL to use the trade's exact 6-decimal `amount` (least-privilege sizing) instead of a hardcoded `100000000` (100 USDT) allowance.
+  - Formatted the `sell` action line with `formatUsdt(amount)` so human-readable prompt text displays `$25.00` symmetrically with `buy`, keeping raw 6-decimal units strictly inside API URLs.
+
 ### Planned
 
 - Live BSC Testnet (`97`) Operator broadcast and BscScan verification (addresses tracked in `docs/adr/0003-network-deployments.md`).

@@ -35,7 +35,7 @@ export function buildMarketAgentPrompt(params: {
   const actionLine =
     params.mode === "buy"
       ? `Buy ${dollarAmount} of "${sideLabel}" on Agentic Market`
-      : `Sell ${amount} shares of "${sideLabel}" on Agentic Market`;
+      : `Sell ${dollarAmount} of "${sideLabel}" shares on Agentic Market`;
 
   return [
     `${actionLine}:`,
@@ -46,7 +46,7 @@ export function buildMarketAgentPrompt(params: {
     `Instructions for my AI Agent:`,
     `1. Check live odds & rules: GET ${api}/api/v1/markets/${params.market.marketId}`,
     `2. Quote live price: GET ${api}/api/v1/markets/${params.market.marketId}/quote?action=${params.mode}&side=${side}&amount=${amount}${addrParam}`,
-    `3. If approval is needed for my first trade, fetch unsigned approval tx: GET ${api}/api/v1/build-approve-tx?engine=${params.market.engine}&amount=100000000`,
+    `3. If approval is needed for this trade, fetch unsigned approval tx for ${dollarAmount}: GET ${api}/api/v1/build-approve-tx?engine=${params.market.engine}&amount=${amount}`,
     `4. Build unsigned order transaction: GET ${api}/api/v1/markets/${params.market.marketId}/build-tx?action=${params.mode}&side=${side}&amount=${amount}&slippageBps=${slippage}${addrParam}`,
     `5. Verify the destination contract, minimum output, and expiration locally in my wallet before signing.`,
   ].join("\n");

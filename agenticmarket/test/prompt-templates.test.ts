@@ -45,7 +45,48 @@ describe("Agent Prompt Templates & Brand Compliance", () => {
     expect(prompt).toContain('Buy $25.00 of "UP" on Agentic Market');
     expect(prompt).toContain(`https://agenticmarket.fun/market/${SAMPLE_MARKET.marketId}`);
     expect(prompt).toContain("/quote?action=buy&side=0&amount=25000000");
+    expect(prompt).toContain("/api/v1/build-approve-tx?engine=binary&amount=25000000");
     expect(prompt).toContain("/build-tx?action=buy&side=0&amount=25000000&slippageBps=100");
+    for (const term of PROHIBITED_TERMS) {
+      expect(prompt).not.toContain(term);
+    }
+  });
+
+  test("250 USDT buy prompt sets least-privilege approval amount equal to trade size", () => {
+    const prompt = buildMarketAgentPrompt({
+      apiBaseUrl: "https://api.agenticmarket.fun",
+      market: SAMPLE_MARKET,
+      mode: "buy",
+      side: 0,
+      amountUnits: "250000000",
+      slippageBps: 100,
+    });
+
+    expect(prompt).toContain('Buy $250.00 of "UP" on Agentic Market');
+    expect(prompt).toContain("unsigned approval tx for $250.00");
+    expect(prompt).toContain("/api/v1/build-approve-tx?engine=binary&amount=250000000");
+    expect(prompt).not.toContain("amount=100000000");
+    expect(prompt).not.toContain("amount=max");
+    for (const term of PROHIBITED_TERMS) {
+      expect(prompt).not.toContain(term);
+    }
+  });
+
+  test("sell prompt formats human-readable amount while keeping raw 6-decimal units only in API URLs", () => {
+    const prompt = buildMarketAgentPrompt({
+      apiBaseUrl: "https://api.agenticmarket.fun",
+      market: SAMPLE_MARKET,
+      mode: "sell",
+      side: 1,
+      amountUnits: "25000000",
+      slippageBps: 100,
+    });
+
+    expect(prompt).toContain('Sell $25.00 of "DOWN" shares on Agentic Market:');
+    expect(prompt).not.toContain("Sell 25000000");
+    expect(prompt).toContain("/quote?action=sell&side=1&amount=25000000");
+    expect(prompt).toContain("/api/v1/build-approve-tx?engine=binary&amount=25000000");
+    expect(prompt).toContain("/build-tx?action=sell&side=1&amount=25000000&slippageBps=100");
     for (const term of PROHIBITED_TERMS) {
       expect(prompt).not.toContain(term);
     }
