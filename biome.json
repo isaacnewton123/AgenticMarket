@@ -16,6 +16,8 @@
       "!!**/public",
       "!!**/.agents/skills",
       "!!**/contract/cache",
+      "!!**/contract/cache_forge",
+      "!!**/contract/lib",
       "!!**/contract/out",
       "!!**/package-lock.json",
       "!!**/skills-lock.json"
