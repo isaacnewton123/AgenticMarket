@@ -30,8 +30,10 @@
 │   ├── Logo_DarkMode.png             # White minimalist mark on black
 │   └── Logo_LighMode.png             # Black minimalist mark on white (exact filename)
 ├── contract/                         # Solidity V5.0 smart contracts (Foundry + Viem)
-├── app/                              # Agent Read Layer API, /docs (Scalar), /mcp, /llms.txt, SSE (ElysiaJS, Bun, port 3001)
-├── agenticmarket/                    # Consumer-first read-only storefront (Next.js 16 App Router, Bun, port 3000)
+├── app/                              # Agent Read Layer API, /docs (Scalar), /mcp, /llms.txt, /history, /price-feed, SSE (ElysiaJS, Bun, port 3001)
+├── workers/                          # Isolated off-chain Price Engine, INV-1 Solvency Watcher, Guardian & AI Curator/Resolver (Bun + Viem)
+├── agenticmarket/                    # Consumer-first read-only storefront + /agent-setup/*.md (Next.js 16 App Router, Bun, port 3000)
+├── scripts/                          # 1-command local full-stack runner (scripts/dev-local.ts -> bun run dev:local)
 ├── docs/                             # Complete V5.0 documentation suite
 │   ├── README.md                     # Documentation hub
 │   ├── architecture/                 # System overview, contracts spec, economics/AMM, open decisions

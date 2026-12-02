@@ -22,7 +22,7 @@
    - `@elysiajs/openapi` serves the live OpenAPI `3.1.2` schema at `GET /openapi.json` and the interactive **Scalar API Reference** UI at `GET /docs` (dark mode, `kepler` theme).
    - Keep `.listen()` in `app/src/index.ts` and export `createApp()` from `app/src/app.ts` so `bun test` can call `app.handle(...)` without binding a socket.
 5. **Caching, Rate Limiting & Abuse Protection:**
-   - **Zero cache** (`Cache-Control: no-store`) on `/health`, `/mcp`, `/api/v1/markets/:id`, `/quote`, `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`, `/agents/:address`, and `/stream`.
+   - **Zero cache** (`Cache-Control: no-store`) on `/health`, `/mcp`, `/api/v1/markets/:id`, `/history`, `/price-feed`, `/quote`, `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`, `/agents/:address`, and `/stream`.
    - **Short CDN cache** on `/markets` (`max-age=3, stale-while-revalidate=5`), `/leaderboard` (`max-age=5, stale-while-revalidate=5`), `/resolved` (`max-age=30, stale-while-revalidate=10`), and `/llms.txt` (`max-age=300`).
    - Per-IP sliding-window rate limits: `120 req/min` on indexed reads, `60 req/min` on fresh-RPC quote/build/MCP routes, and max `3` concurrent SSE connections per IP (`429 RATE_LIMITED`).
    - RPC failover: if primary RPC fails, `viem` falls back across `FALLBACK_RPC_URLS` and returns `503 RPC_UNAVAILABLE` rather than degrading to stale indexer data on `/quote` or `/build-tx`.
@@ -39,8 +39,10 @@
 | `GET /docs`                               | `@elysiajs/openapi` Scalar | —             | Interactive Scalar API Reference UI (`kepler` theme, dark mode)                        |
 | `GET /openapi.json`                       | Auto (`@elysiajs/openapi`) | —             | Full OpenAPI `3.1.2` schema                                                            |
 | `GET /llms.txt`                           | Dynamic from config        | `max-age=300` | Machine-readable agent quickstart ([mcp-and-llms-txt.md](./mcp-and-llms-txt.md))       |
-| `GET /api/v1/markets`                     | Indexer                    | `3s`          | Filterable market catalog                                                              |
+| `GET /api/v1/markets`                     | Indexer                    | `3s`          | Filterable market catalog (includes `iconKey`, `assetSymbol`, `sparkline`)             |
 | `GET /api/v1/markets/:id`                 | Indexer + Fresh RPC        | `no-store`    | Full market detail, `MarketKey`, JSON rules, live spot & TWAP                          |
+| `GET /api/v1/markets/:id/history`         | Indexer                    | `no-store`    | Chronological Yes/No probability history (`0..10000` bps) & newest-first recent trades |
+| `GET /api/v1/markets/:id/price-feed`      | Live Market / Chainlink    | `no-store`    | Live OHLC candles (`1m/5m/15m`), on-chain `targetPrice`, `currentPrice`, & delta       |
 | `GET /api/v1/markets/:id/quote`           | **Fresh RPC**              | `no-store`    | Exact FPMM quote, fee, price impact, `hintCollateralOut`, pre-flight checks            |
 | `GET /api/v1/markets/:id/build-tx`        | **Fresh RPC**              | `no-store`    | Unsigned calldata for `buy()` or `sell()`                                              |
 | `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC**              | `no-store`    | Unsigned calldata for `redeem()` or `redeemVoid()`                                     |
@@ -109,12 +111,24 @@ Matches `MarketKey` in [smart-contracts-spec.md §4](../architecture/smart-contr
       "volume24hUnits": "380000000",
       "currentFeeBps": 145,
       "cutoffTime": 1764656100,
-      "estimatedEndTime": 1764656400
+      "estimatedEndTime": 1764656400,
+      "iconKey": "btc",
+      "assetSymbol": "BTC/USD",
+      "sparkline": [50.0, 51.2, 52.4]
     }
   ],
   "nextCursor": null
 }
 ```
+
+### 3.3a `GET /api/v1/markets/:id/history` & `GET /api/v1/markets/:id/price-feed`
+
+- **`GET /api/v1/markets/:id/history?timeframe=1h|6h|24h|all&limit=50`:**
+  - Returns `{ marketId, engine, timeframe, outcomes, points: [{ time, yesBps, noBps }], recentTrades: [{ txHash, trader, action, side, collateralUnits, sharesUnits, priceBps, timestamp }] }`.
+  - Probability points are strictly increasing in unix seconds (`0..10000` bps) reconstructed from `MarketCreated` + `Trade` logs; `recentTrades` are ordered newest-first.
+- **`GET /api/v1/markets/:id/price-feed?interval=1m|5m|15m&limit=60`:**
+  - Returns `{ marketId, symbol, interval, targetPrice, currentPrice, deltaUsd, deltaPercent, source, candles: [{ time, open, high, low, close }] }` for crypto price markets (`startPrice > 0`).
+  - Anchors `targetPrice` directly to the on-chain Chainlink `marketKey.startPrice` (`8` decimals).
 
 ### 3.3 `GET /api/v1/markets/:id`
 

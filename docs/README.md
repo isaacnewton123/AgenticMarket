@@ -28,16 +28,16 @@
 | [Smart Contracts Specification](./architecture/smart-contracts-spec.md)     | `EngineBase`, `BinaryEngine`, `MultiEngine`, `AdapterRegistry`, `MarketKey`, bit-packed storage slots, Chainlink bracketing, errors, events, access matrix | Solidity / Audit       |
 | [Economics & AMM Specification](./architecture/economics-and-amm.md)        | FPMM buy/sell math, Hint-Verified multi-sell solver, unbalanced seeding, $N-1$ packed TWAP & Void solvency proof, fees, bonds, Leaky Bucket & Active Float | Protocol / Quant / API |
 | [Open Decisions Register](./architecture/open-decisions.md)                 | Pre-implementation sign-off checklist (`OD-1`–`OD-12`, all locked for V1 Binary-First)                                                                     | Operator / Architect   |
-| [Agent Read Layer API](./api/agent-read-layer.md)                           | ElysiaJS + Bun + TypeBox + `@elysiajs/openapi` (Scalar `/docs`) + Viem fresh-RPC quoting, `/build-tx`, `/build-redeem-batch-tx`, SSE stream, rate limits   | Backend / Agent Devs   |
-| [MCP Server & `/llms.txt`](./api/mcp-and-llms-txt.md)                       | Read-only MCP tool schemas (`POST /mcp`, 10 tools) and production `/llms.txt` contract                                                                     | Backend / Agent Devs   |
-| [Read-Only Storefront Spec](./frontend/storefront-spec.md)                  | Consumer-first Next.js 16 App Router (`agenticmarket/`), `/`, `/market`, `/market/[id]`, `/developers`, Tailwind v4 tokens, `react-icons`, disclosures     | Frontend               |
-| [Keeper, Resolver & Guardian Ops](./operations/keeper-resolver-guardian.md) | Price Engine, AI Curator/Resolver 3-tier failover & firewalls, Keeper batching, MEV-protected private-RPC `pause()`, INV-1 watcher                         | DevOps / Ops           |
+| [Agent Read Layer API](./api/agent-read-layer.md)                           | ElysiaJS + Bun + TypeBox + `@elysiajs/openapi` (Scalar `/docs`) + Viem fresh-RPC quoting, `/history`, `/price-feed`, `/build-tx`, `/build-redeem-batch-tx`, SSE stream, rate limits | Backend / Agent Devs   |
+| [MCP Server & `/llms.txt`](./api/mcp-and-llms-txt.md)                       | Read-only MCP tool schemas (`POST /mcp`, 10 tools), production `/llms.txt`, and 1-click `/agent-setup/prompt.md` + `/agent-setup/skill.md`                                          | Backend / Agent Devs   |
+| [Read-Only Storefront Spec](./frontend/storefront-spec.md)                  | Consumer-first Next.js 16 App Router (`agenticmarket/`, `24/24` routes): trading charts, `⌘K` command palette, watchlist, OG cards, 1-click agent setup, `/risk`, `/terms`         | Frontend               |
+| [Keeper, Resolver & Guardian Ops](./operations/keeper-resolver-guardian.md) | Isolated `workers/` (`13/13` tests): Price Engine, AI Curator/Resolver 3-tier failover & firewalls, MEV-protected `pause()`, INV-1 watcher, plus `scripts/dev-local.ts`            | DevOps / Ops           |
 | [V1 BinaryEngine Audit Report](./security/audit-report-v1-binary-engine.md) | Formal adversarial security audit report (0 Critical, 0 High, 3 Medium & 2 Low remediated, deep fuzzing & Anvil E2E verification)                          | Security / Audit       |
 | [11 Invariants & Audit Matrix](./security/invariants-and-audit-matrix.md)   | 11 formal invariants, 18 attack stress tests, traceability matrix, Foundry handler architecture, pre-audit checklist                                       | Security / Testing     |
 | [ADR-0001](./adr/0001-v5-architecture-and-toolchain.md)                     | V5.0 Dual Immutable Singletons, 6-decimal scaling, Foundry + Viem toolchain, Brand unification                                                             | Architecture           |
 | [ADR-0002](./adr/0002-monorepo-layout-and-engineering-conventions.md)       | Concrete monorepo layout (`contract/`, `app/`, `agenticmarket/`), shared `EngineBase`, Biome/Husky/Commitlint guardrails                                   | Architecture           |
 | [Developer Quickstart](./guides/developer-quickstart.md)                    | Local setup (Windows PowerShell & Unix), safe Git hook config, workspace commands, Conventional Commits                                                    | Contributors           |
-| [Release Changelog](../CHANGELOG.md)                                        | Keep a Changelog 1.1.0 history for `0.1.0-contracts` and `0.2.0-api-and-web` milestones                                                                    | Everyone               |
+| [Release Changelog](../CHANGELOG.md)                                        | Keep a Changelog 1.1.0 history for `0.1.0-contracts`, `0.2.0-api-and-web`, and `0.3.0-workers-terminal-and-agent-setup` milestones                          | Everyone               |
 
 ---
 
@@ -50,8 +50,10 @@
 ├── README.md                   # Project overview & quickstart
 ├── brand/                      # Official logos (Logo_DarkMode.png, Logo_LighMode.png)
 ├── contract/                   # Solidity V5.0 contracts (Foundry + Viem — V1 Binary implemented & audited)
-├── app/                        # Public Agent Read Layer API, /docs (Scalar), /mcp, /llms.txt, SSE (port 3001)
-├── agenticmarket/              # Consumer-first read-only storefront (Next.js 16 App Router, port 3000)
+├── app/                        # Public Agent Read Layer API, /docs (Scalar), /mcp, /llms.txt, /history, /price-feed, SSE (port 3001)
+├── workers/                    # Isolated off-chain Price Engine, INV-1 Solvency Watcher, Guardian & AI Curator/Resolver (Bun + Viem)
+├── agenticmarket/              # Consumer-first read-only storefront + /agent-setup/*.md (Next.js 16 App Router, port 3000)
+├── scripts/                    # 1-command local full-stack runner (scripts/dev-local.ts -> bun run dev:local)
 ├── docs/                       # This documentation suite
 ├── .agents/                    # Installed AI skills & Bun PreToolUse guardrails
 ├── .husky/                     # Universal Git hooks (pre-commit, commit-msg, pre-push)

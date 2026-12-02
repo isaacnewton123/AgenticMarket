@@ -41,6 +41,10 @@ describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", ()
     expect(text).toContain("/docs");
     expect(text).toContain("/openapi.json");
     expect(text).toContain("/mcp");
+    expect(text).toContain("/agent-setup/prompt.md");
+    expect(text).toContain("/agent-setup/skill.md");
+    expect(text).toContain("/history");
+    expect(text).toContain("/price-feed");
     const legacyNameA = ["Agent", "Predict"].join("");
     const legacyNameB = ["Agentic", " Predict"].join("");
     expect(text).not.toContain(legacyNameA);
@@ -67,6 +71,8 @@ describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", ()
     expect(spec.openapi.startsWith("3.1")).toBe(true);
     expect(spec.info.title).toContain("Agentic Market");
     expect(spec.paths["/api/v1/markets"]).toBeDefined();
+    expect(spec.paths["/api/v1/markets/{id}/history"]).toBeDefined();
+    expect(spec.paths["/api/v1/markets/{id}/price-feed"]).toBeDefined();
     expect(spec.paths["/api/v1/markets/{id}/quote"]).toBeDefined();
     expect(spec.paths["/api/v1/markets/{id}/build-tx"]).toBeDefined();
     expect(spec.paths["/api/v1/build-approve-tx"]).toBeDefined();

@@ -3,11 +3,14 @@ import {
   LuCpu,
   LuExternalLink,
   LuFileCode2,
+  LuFileText,
   LuShieldCheck,
+  LuSparkles,
   LuTerminal,
 } from "react-icons/lu";
 import { CopyButton } from "../../components/ui/CopyButton";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { buildAgentSetupPrompt } from "../../lib/agent-setup";
 import { API_BASE_URL } from "../../lib/api";
 
 export default function DevelopersPage() {
@@ -15,6 +18,7 @@ export default function DevelopersPage() {
   const mcpUrl = `${API_BASE_URL}/mcp`;
   const openapiUrl = `${API_BASE_URL}/openapi.json`;
   const docsUrl = `${API_BASE_URL}/docs`;
+  const oneClickPrompt = buildAgentSetupPrompt();
 
   const curlQuickstart = `# 1. Discover live markets
 curl "${API_BASE_URL}/api/v1/markets?status=active&engine=binary"
@@ -47,6 +51,56 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
           </a>
         }
       />
+
+      {/* 1-Click Agent Auto-Setup Card */}
+      <section className="surface-card rounded-xl border-accent/30 p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-sm font-bold text-ink">
+              <LuSparkles className="h-4 w-4 text-accent" />
+              <span>1-Click Agent Auto-Setup</span>
+            </div>
+            <p className="max-w-2xl text-xs leading-relaxed text-ink-muted">
+              Paste this single sentence into Claude, Cursor, Codex, OpenClaw, or any autonomous AI
+              agent to automatically discover live contracts, connect our read-only MCP server, and
+              install the Agentic Market skill.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <CopyButton
+              text={oneClickPrompt}
+              label="Copy Setup Prompt"
+              copiedLabel="Copied Prompt"
+              toastMessage="Setup prompt copied! Paste it into your AI Agent."
+              variant="accent"
+            />
+            <a
+              href="/agent-setup/prompt.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-md border border-hairline bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/60 hover:text-accent"
+            >
+              <LuFileText className="h-3.5 w-3.5" />
+              <span>prompt.md</span>
+              <LuExternalLink className="h-3 w-3 opacity-70" />
+            </a>
+            <a
+              href="/agent-setup/skill.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-md border border-hairline bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/60 hover:text-accent"
+            >
+              <LuFileCode2 className="h-3.5 w-3.5" />
+              <span>skill.md</span>
+              <LuExternalLink className="h-3 w-3 opacity-70" />
+            </a>
+          </div>
+        </div>
+
+        <div className="mt-4 overflow-x-auto rounded-lg border border-hairline bg-canvas px-3.5 py-3 font-mono text-xs text-ink-secondary">
+          {oneClickPrompt}
+        </div>
+      </section>
 
       {/* Machine Interfaces Grid */}
       <section className="grid gap-4 md:grid-cols-2">

@@ -24,11 +24,15 @@ export function renderLlmsTxt(config: AppConfig): string {
 - OpenAPI 3.1 Spec: ${config.publicBaseUrl}/openapi.json
 - Read-Only MCP Server (Streamable HTTP JSON-RPC 2.0): ${config.publicBaseUrl}/mcp
 - Live SSE Stream: ${config.publicBaseUrl}/api/v1/stream
+- 1-Click AI Agent Setup Instructions: https://agenticmarket.fun/agent-setup/prompt.md
+- Installable Agent Skill (SKILL.md): https://agenticmarket.fun/agent-setup/skill.md
 
 ## Core REST Endpoints
 
-- List markets: GET /api/v1/markets?status=active&engine=binary
+- List markets (with iconKey, sparkline): GET /api/v1/markets?status=active&engine=binary
 - Market detail + MarketKey + JSON rules: GET /api/v1/markets/{marketId}
+- Odds history & recent trades: GET /api/v1/markets/{marketId}/history?timeframe=1h|6h|24h|all&limit=50
+- Live OHLC price feed & target delta (crypto price markets): GET /api/v1/markets/{marketId}/price-feed?interval=1m|5m|15m&limit=60
 - Fresh-RPC trade quote: GET /api/v1/markets/{marketId}/quote?action=buy|sell&side=0&amount=10000000&address=0x...
 - Unsigned trade tx: GET /api/v1/markets/{marketId}/build-tx?action=buy|sell&side=0&amount=10000000&slippageBps=100&address=0x...
 - Unsigned single redeem: GET /api/v1/markets/{marketId}/build-redeem-tx?address=0x...

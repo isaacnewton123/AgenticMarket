@@ -92,6 +92,8 @@ function buildElysiaApp(deps: {
               "- **Zero Custody / Zero Auth:** No login, no sessions, no cookies, no server-side signing.",
               "- **Fresh-RPC Quoting:** `/quote` and `/build-*` always query live RPC state directly (`Cache-Control: no-store`).",
               '- **6-Decimal Integer Strings:** All USDT amounts, shares, reserves, and fees are serialized as base-10 integer strings (`"1000000"` = 1 USDT).',
+              "- **Charts & Trading Feeds:** Includes probability history + trade tape (`/api/v1/markets/:id/history`) and live OHLC candles + Chainlink target delta (`/api/v1/markets/:id/price-feed`).",
+              "- **1-Click AI Agent Setup:** Bootstrap MCP + Agent Skill automatically via [`/agent-setup/prompt.md`](https://agenticmarket.fun/agent-setup/prompt.md) and [`/agent-setup/skill.md`](https://agenticmarket.fun/agent-setup/skill.md).",
               "",
               `> **Disclosure:** ${RISK_AND_GOVERNANCE_DISCLOSURE}`,
             ].join("\n"),
@@ -99,7 +101,8 @@ function buildElysiaApp(deps: {
           tags: [
             {
               name: "Markets",
-              description: "Market catalog, canonical MarketKey, rules & resolved history",
+              description:
+                "Market catalog, canonical MarketKey, rules, odds history, live OHLC price feeds & resolved history",
             },
             {
               name: "Quote & Tx Builder",

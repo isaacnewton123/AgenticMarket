@@ -41,12 +41,13 @@
 
 ## Repository Structure & Milestone Status
 
-| Workspace / Path | Stack                                                         | Status                                | Description                                                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contract/`      | Solidity `0.8.28`, Foundry (`cancun`, `via_ir`), Solady, Viem | **Implemented & Audited (V1 Binary)** | `AdapterRegistry` (`2,380 B`), `EngineBase` + `BinaryEngine` (`24,072 B`), 58 unit/gas/attack/regression tests + 4 stateful 11-invariant suites, Anvil E2E, typed ABI exporter        |
-| `app/`           | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, Viem             | **Implemented (`15/15` tests)**       | Public Agent Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp` (10 tools), SSE `/api/v1/stream`, fresh-RPC quoting & unsigned calldata builders |
-| `agenticmarket/` | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4   | **Implemented (`17/17` routes)**      | Consumer-first read-only storefront (port `3000`): `/` Landing Page, `/market`, `/market/[id]`, `/resolved`, `/leaderboard`, `/portfolio`, `/agents/[address]`, `/developers`         |
-| `workers/`       | Bun, Viem                                                     | **Planned (Next)**                    | Off-chain Price Engine, AI Curator/Resolver, Keeper batcher, MEV-protected Guardian, and Solvency Watcher                                                                             |
+| Workspace / Path     | Stack                                                         | Status                                | Description                                                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `contract/`          | Solidity `0.8.28`, Foundry (`cancun`, `via_ir`), Solady, Viem | **Implemented & Audited (V1 Binary)** | `AdapterRegistry` (`2,380 B`), `EngineBase` + `BinaryEngine` (`24,072 B`), 58 unit/gas/attack/regression tests + 4 stateful 11-invariant suites, Anvil E2E, typed ABI exporter                               |
+| `app/`               | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, Viem             | **Implemented (`18/18` tests)**       | Public Agent Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp` (10 tools), `/history` & `/price-feed` chart APIs, SSE `/api/v1/stream`, fresh-RPC quoting & tx builder |
+| `workers/`           | Bun, Viem                                                     | **Implemented (`13/13` tests)**       | Isolated least-privilege Price Engine & Keeper, live `INV-1` Solvency Watcher, MEV-protected Guardian (`pause()`), and firewalled AI Curator/Resolver                                                        |
+| `agenticmarket/`     | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4   | **Implemented (`24/24` routes, `19/19` tests)** | Read-only trading-terminal storefront (port `3000`): `lightweight-charts`, `⌘K` command palette, `localStorage` watchlist, dynamic OG cards, `/risk` & `/terms`, and 1-click `/agent-setup/prompt.md` + `skill.md` |
+| `scripts/dev-local.ts` | Bun, Anvil, Viem                                            | **Implemented (`bun run dev:local`)** | Single-command local full-stack demo booting Cancun Anvil, deploying contracts, seeding live/resolved markets + trades, verifying `INV-1`, and starting `app/` (`:3001`) + `agenticmarket/` (`:3000`)        |
 
 ```text
 .
@@ -54,8 +55,10 @@
 ├── CHANGELOG.md            # Keep a Changelog release & milestone history
 ├── brand/                  # Official logos (Logo_DarkMode.png, Logo_LighMode.png)
 ├── contract/               # Solidity V5.0 smart contracts (Foundry + Viem)
-├── app/                    # Agent Read Layer API, /docs, /mcp, /llms.txt, SSE (port 3001)
-├── agenticmarket/          # Consumer-first read-only storefront (Next.js 16, port 3000)
+├── app/                    # Agent Read Layer API, /docs, /mcp, /llms.txt, /history, /price-feed, SSE (port 3001)
+├── workers/                # Isolated off-chain Price Engine, Solvency Watcher, Guardian & AI Curator/Resolver
+├── agenticmarket/          # Consumer-first read-only storefront + /agent-setup/*.md (Next.js 16, port 3000)
+├── scripts/                # 1-command local full-stack runner (dev-local.ts)
 ├── docs/                   # Complete V5.0 technical documentation suite, ADRs & audit report
 ├── .agents/                # Installed AI skills (.agents/skills/) & Bun guardrails
 ├── .husky/                 # Git hooks (pre-commit, commit-msg, pre-push)
@@ -83,7 +86,15 @@ git config core.hooksPath .husky
 
 _(Never run `bunx husky init` — it overwrites `.husky/pre-commit`. See [Developer Quickstart](./docs/guides/developer-quickstart.md) for full Windows PowerShell & Unix instructions.)_
 
-### 2. Verify & Run Workspaces
+### 2. One-Command Local Full-Stack Demo
+
+Boot Cancun Anvil, deploy contracts, seed live + resolved markets & trades, run the `INV-1` Solvency Watcher check, and start both `app/` (`:3001`) and `agenticmarket/` (`:3000`):
+
+```bash
+bun run dev:local
+```
+
+### 3. Verify & Run Individual Workspaces
 
 ```bash
 # Smart contracts (contract/)
@@ -96,33 +107,43 @@ bun scripts/export-abis.ts
 cd ../app
 bun install
 cp env.example .env
-bun test              # 15/15 unit + live Cancun Anvil E2E tests
+bun test              # 18/18 unit, charts/feed & live Cancun Anvil E2E tests
 bunx tsc --noEmit
 bun run dev           # http://localhost:3001
+
+# Off-Chain Operational Workers (workers/)
+cd ../workers
+bun install
+cp env.example .env
+bun test              # 13/13 Chainlink, firewall & Anvil INV-1 tests
+bunx tsc --noEmit
 
 # Read-Only Storefront (agenticmarket/, port 3000)
 cd ../agenticmarket
 bun install
 cp env.example .env.local
-bun test              # 6/6 unit tests
+bun test              # 19/19 unit & route-handler tests
 bun run lint
 bunx tsc --noEmit
-bun run build         # 17/17 Static + Partial Prerender routes
+bun run build         # 24/24 Static, PPR & Dynamic routes
 bun run dev           # http://localhost:3000
 ```
 
 ### Local Development URLs
 
-| Surface                                   | URL                                  |
-| ----------------------------------------- | ------------------------------------ |
-| **Storefront Landing Page**               | `http://localhost:3000`              |
-| **Markets Explorer**                      | `http://localhost:3000/market`       |
-| **Developer Hub**                         | `http://localhost:3000/developers`   |
-| **Interactive API Reference (Scalar UI)** | `http://localhost:3001/docs`         |
-| **OpenAPI 3.1 Schema**                    | `http://localhost:3001/openapi.json` |
-| **LLM Quickstart (`/llms.txt`)**          | `http://localhost:3001/llms.txt`     |
-| **Read-Only MCP Endpoint**                | `POST http://localhost:3001/mcp`     |
-| **Health & Indexer Lag**                  | `http://localhost:3001/health`       |
+| Surface                                   | URL                                                |
+| ----------------------------------------- | -------------------------------------------------- |
+| **Storefront Landing Page**               | `http://localhost:3000`                            |
+| **Markets Explorer**                      | `http://localhost:3000/market`                     |
+| **Developer Hub**                         | `http://localhost:3000/developers`                 |
+| **1-Click AI Agent Setup Prompt**         | `http://localhost:3000/agent-setup/prompt.md`      |
+| **Installable Agent Skill (`SKILL.md`)**  | `http://localhost:3000/agent-setup/skill.md`       |
+| **Risk & Legal Pages**                    | `http://localhost:3000/risk` · `/terms`            |
+| **Interactive API Reference (Scalar UI)** | `http://localhost:3001/docs`                       |
+| **OpenAPI 3.1 Schema**                    | `http://localhost:3001/openapi.json`               |
+| **LLM Quickstart (`/llms.txt`)**          | `http://localhost:3001/llms.txt`                   |
+| **Read-Only MCP Endpoint**                | `POST http://localhost:3001/mcp`                   |
+| **Health & Indexer Lag**                  | `http://localhost:3001/health`                     |
 
 ---
 
