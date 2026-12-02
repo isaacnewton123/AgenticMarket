@@ -1,16 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { LuSearch, LuTrendingUp } from "react-icons/lu";
+import { LuLayers, LuSearch, LuStar, LuTrendingUp } from "react-icons/lu";
 import { API_BASE_URL } from "../../lib/api";
+import { formatCompactUsdt } from "../../lib/format";
 import type { MarketCategory, MarketSummary } from "../../lib/types";
+import { useWatchlist } from "../../lib/watchlist";
+import { LiveStreamBadge, type StreamState } from "../ui/LiveStreamBadge";
 import { MarketCard } from "./MarketCard";
 
-type CategoryFilter = "all" | MarketCategory;
+type CategoryFilter = "all" | "watchlist" | MarketCategory;
 type SortMode = "live" | "endingSoon" | "highestVolume" | "newest";
 
 const CATEGORIES: Array<{ id: CategoryFilter; label: string }> = [
   { id: "all", label: "All" },
+  { id: "watchlist", label: "Watchlist" },
   { id: "crypto", label: "Crypto" },
   { id: "sports", label: "Sports" },
   { id: "esports", label: "Esports" },
@@ -29,6 +33,8 @@ export function MarketDirectory({
   const [sortMode, setSortMode] = useState<SortMode>("live");
   const [query, setQuery] = useState("");
   const [nowSec, setNowSec] = useState<number | null>(null);
+  const [streamState, setStreamState] = useState<StreamState>("idle");
+  const { has: isSaved, count: watchlistCount } = useWatchlist();
 
   useEffect(() => {
     const tick = () => setNowSec(Math.floor(Date.now() / 1000));
@@ -51,6 +57,7 @@ export function MarketDirectory({
         source = new EventSource(`${API_BASE_URL}/api/v1/stream?engine=binary`);
         source.onopen = () => {
           delayMs = 1000;
+          setStreamState("connected");
         };
         source.addEventListener("price.updated", (ev) => {
           try {
@@ -121,6 +128,7 @@ export function MarketDirectory({
         source.onerror = () => {
           source?.close();
           if (disposed) return;
+          setStreamState("reconnecting");
           reconnectTimer = setTimeout(connect, delayMs);
           delayMs = Math.min(delayMs * 2, 30_000);
         };
@@ -137,11 +145,35 @@ export function MarketDirectory({
     };
   }, [apiOffline]);
 
+  const stats = useMemo(() => {
+    let activeCount = 0;
+    let totalVolumeUnits = 0n;
+    let totalLiquidityUnits = 0n;
+
+    for (const m of markets) {
+      if (m.status === "active") activeCount += 1;
+      totalVolumeUnits += BigInt(m.volume24hUnits);
+      totalLiquidityUnits += BigInt(m.collateralUnits);
+    }
+
+    return {
+      activeCount,
+      totalVolumeUnits: totalVolumeUnits.toString(),
+      totalLiquidityUnits: totalLiquidityUnits.toString(),
+    };
+  }, [markets]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = markets.filter((m) => {
-      if (category !== "all" && m.category !== category) return false;
-      if (sortMode === "live" && m.status !== "active") return false;
+      if (category === "watchlist") {
+        if (!isSaved(m.marketId)) return false;
+      } else if (category !== "all" && m.category !== category) {
+        return false;
+      }
+      if (sortMode === "live" && category !== "watchlist" && m.status !== "active") {
+        return false;
+      }
       if (q && !m.title.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -156,10 +188,36 @@ export function MarketDirectory({
       });
     }
     return list;
-  }, [markets, category, sortMode, query]);
+  }, [markets, category, sortMode, query, isSaved]);
 
   return (
     <section className="space-y-5">
+      {/* Compact Live Market Stats Strip */}
+      {!apiOffline && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface px-4 py-2.5 text-xs tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ink-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <LuTrendingUp className="h-3.5 w-3.5 text-accent" />
+              Active Markets: <strong className="font-mono text-ink">{stats.activeCount}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              24h Volume:{" "}
+              <strong className="font-mono text-ink">
+                {formatCompactUsdt(stats.totalVolumeUnits)}
+              </strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <LuLayers className="h-3.5 w-3.5 text-ink-muted" />
+              Liquidity:{" "}
+              <strong className="font-mono text-ink">
+                {formatCompactUsdt(stats.totalLiquidityUnits)}
+              </strong>
+            </span>
+          </div>
+          <LiveStreamBadge state={streamState} />
+        </div>
+      )}
+
       {/* Clean Polymarket-style Search, Category Pills & Sort Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -168,13 +226,29 @@ export function MarketDirectory({
               key={cat.id}
               type="button"
               onClick={() => setCategory(cat.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 category === cat.id
                   ? "bg-accent text-on-accent"
                   : "border border-hairline bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
               }`}
             >
-              {cat.label}
+              {cat.id === "watchlist" && (
+                <LuStar
+                  className={`h-3 w-3 ${category === "watchlist" ? "fill-current" : "text-accent"}`}
+                />
+              )}
+              <span>{cat.label}</span>
+              {cat.id === "watchlist" && watchlistCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.25 font-mono text-[10px] ${
+                    category === "watchlist"
+                      ? "bg-on-accent/15 text-on-accent"
+                      : "bg-elevated text-ink-secondary"
+                  }`}
+                >
+                  {watchlistCount}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -216,10 +290,13 @@ export function MarketDirectory({
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-xl border border-hairline bg-surface p-10 text-center">
-          <h3 className="text-sm font-semibold text-ink">No matching markets right now</h3>
+          <h3 className="text-sm font-semibold text-ink">
+            {category === "watchlist" ? "Your watchlist is empty" : "No matching markets right now"}
+          </h3>
           <p className="mt-1 text-xs text-ink-muted">
-            Try switching categories, clearing your search, or selecting &quot;All &amp;
-            Newest&quot;.
+            {category === "watchlist"
+              ? "Tap the star icon on any market card to bookmark it locally in this browser."
+              : 'Try switching categories, clearing your search, or selecting "All & Newest".'}
           </p>
         </div>
       ) : (

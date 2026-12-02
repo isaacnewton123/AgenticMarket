@@ -12,6 +12,7 @@ import { StatusBadge } from "../ui/StatusBadge";
 import { MarketIcon } from "./MarketIcon";
 import { MiniSparkline } from "./MiniSparkline";
 import { ShareMarketButton } from "./ShareMarketButton";
+import { WatchlistButton } from "./WatchlistButton";
 
 const CATEGORY_LABEL: Record<string, string> = {
   crypto: "Crypto",
@@ -38,13 +39,14 @@ export function MarketCard({ market, nowSec }: { market: MarketSummary; nowSec: 
             </span>
             <StatusBadge status={market.status} />
           </div>
-          <div className="relative z-10 flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted tabular-nums">
+          <div className="relative z-10 flex items-center gap-1">
+            <span className="mr-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted tabular-nums">
               <LuClock className="h-3 w-3" />
               {nowSec !== null
                 ? formatCountdown(market.cutoffTime, nowSec)
                 : formatUtcDateTime(market.cutoffTime)}
             </span>
+            <WatchlistButton marketId={market.marketId} variant="icon" />
             <ShareMarketButton
               marketId={market.marketId}
               title={market.title}

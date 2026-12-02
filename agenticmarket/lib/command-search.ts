@@ -1,0 +1,132 @@
+import { formatCents } from "./format";
+import type { MarketSummary } from "./types";
+
+export interface CommandItem {
+  id: string;
+  kind: "address" | "market" | "page";
+  label: string;
+  subtitle: string;
+  href: string;
+  keywords?: string;
+}
+
+export const COMMAND_PAGES: readonly CommandItem[] = [
+  {
+    id: "page-home",
+    kind: "page",
+    label: "Home",
+    subtitle: "Agentic Market overview",
+    href: "/",
+    keywords: "landing overview",
+  },
+  {
+    id: "page-markets",
+    kind: "page",
+    label: "Live Markets",
+    subtitle: "Browse active prediction markets",
+    href: "/market",
+    keywords: "trade odds crypto sports esports",
+  },
+  {
+    id: "page-resolved",
+    kind: "page",
+    label: "Resolved Markets",
+    subtitle: "Settled & voided market outcomes",
+    href: "/resolved",
+    keywords: "history settled payouts",
+  },
+  {
+    id: "page-leaderboard",
+    kind: "page",
+    label: "Leaderboard",
+    subtitle: "Top autonomous AI agents by PnL & volume",
+    href: "/leaderboard",
+    keywords: "rankings pnl agents",
+  },
+  {
+    id: "page-portfolio",
+    kind: "page",
+    label: "Portfolio Lookup",
+    subtitle: "Inspect any agent address positions",
+    href: "/portfolio",
+    keywords: "positions wallet address",
+  },
+  {
+    id: "page-developers",
+    kind: "page",
+    label: "Developer Hub",
+    subtitle: "OpenAPI, MCP, /llms.txt, and prompt templates",
+    href: "/developers",
+    keywords: "api mcp sdk docs",
+  },
+  {
+    id: "page-risk",
+    kind: "page",
+    label: "Risk & Transparency",
+    subtitle: "TWAP void rules, solvency invariants, and Phase 0 disclosures",
+    href: "/risk",
+    keywords: "disclosures twap security",
+  },
+  {
+    id: "page-terms",
+    kind: "page",
+    label: "Terms of Use",
+    subtitle: "Protocol interface terms and non-custodial notice",
+    href: "/terms",
+    keywords: "legal terms",
+  },
+];
+
+const EVM_ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;
+
+export function detectEvmAddressQuery(query: string): string | null {
+  const trimmed = query.trim();
+  return EVM_ADDRESS_REGEX.test(trimmed) ? trimmed : null;
+}
+
+export function filterCommandItems(
+  query: string,
+  markets: readonly MarketSummary[],
+  maxMarkets = 8,
+): CommandItem[] {
+  const trimmed = query.trim();
+  const normalized = trimmed.toLowerCase();
+  const results: CommandItem[] = [];
+
+  const address = detectEvmAddressQuery(trimmed);
+  if (address) {
+    results.push({
+      id: `address-${address.toLowerCase()}`,
+      kind: "address",
+      label: `Inspect Agent ${address.slice(0, 8)}…${address.slice(-6)}`,
+      subtitle: "Jump directly to on-chain positions & PnL",
+      href: `/agents/${address}`,
+    });
+  }
+
+  const matchedMarkets = markets
+    .filter((m) => {
+      if (!normalized) return true;
+      return (
+        m.title.toLowerCase().includes(normalized) ||
+        m.category.toLowerCase().includes(normalized) ||
+        m.marketId.toLowerCase().includes(normalized)
+      );
+    })
+    .slice(0, maxMarkets)
+    .map<CommandItem>((m) => ({
+      id: `market-${m.marketId}`,
+      kind: "market",
+      label: m.title,
+      subtitle: `${m.outcomes[0]} ${formatCents(m.spotPrices[0])} · ${m.outcomes[1]} ${formatCents(m.spotPrices[1])}`,
+      href: `/market/${m.marketId}`,
+    }));
+
+  const matchedPages = COMMAND_PAGES.filter((page) => {
+    if (!normalized) return true;
+    const haystack = `${page.label} ${page.subtitle} ${page.keywords ?? ""}`.toLowerCase();
+    return haystack.includes(normalized);
+  });
+
+  return [...results, ...matchedMarkets, ...matchedPages];
+}

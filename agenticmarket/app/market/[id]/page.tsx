@@ -2,15 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LuArrowLeft, LuClock, LuLayers, LuTrendingUp } from "react-icons/lu";
-import { MarketCharts } from "../../../components/markets/MarketCharts";
+import { MarketChartsDynamic } from "../../../components/markets/MarketChartsDynamic";
 import { MarketIcon } from "../../../components/markets/MarketIcon";
 import {
   ResolutionRulesCard,
   TechnicalProofDrawer,
 } from "../../../components/markets/MarketKeyInspector";
+import { MobileTradeBar } from "../../../components/markets/MobileTradeBar";
 import { QuoteAndPromptPanel } from "../../../components/markets/QuoteAndPromptPanel";
 import { RecentActivity } from "../../../components/markets/RecentActivity";
 import { ShareMarketButton } from "../../../components/markets/ShareMarketButton";
+import { WatchlistButton } from "../../../components/markets/WatchlistButton";
 import { StatusBadge } from "../../../components/ui/StatusBadge";
 import { fetchMarketDetail, fetchMarketHistory, fetchMarketPriceFeed } from "../../../lib/api";
 import {
@@ -98,8 +100,8 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
   const initialPriceFeed = priceFeedRes?.ok ? priceFeedRes.data : null;
 
   return (
-    <div className="space-y-6">
-      {/* Breadcrumb, Status & Share */}
+    <div className="space-y-6 pb-20 lg:pb-0">
+      {/* Breadcrumb, Status, Watch & Share */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
           <Link href="/market" className="hover:text-accent">
@@ -109,8 +111,9 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
           <span className="font-medium text-ink-secondary">{categoryLabel}</span>
         </nav>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <StatusBadge status={market.status} />
+          <WatchlistButton marketId={market.marketId} variant="button" />
           <ShareMarketButton
             marketId={market.marketId}
             title={market.title}
@@ -177,7 +180,7 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
           </section>
 
           {/* Trading-Grade Interactive Charts (Live BTC/USD + Market Odds) */}
-          <MarketCharts
+          <MarketChartsDynamic
             market={market}
             initialHistory={initialHistory}
             initialPriceFeed={initialPriceFeed}
@@ -196,10 +199,12 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
         </div>
 
         {/* Right Column: Sticky Trade Preview & Agent Prompt Handoff */}
-        <div className="lg:col-span-5 xl:col-span-4">
+        <div id="trade-panel" className="scroll-mt-20 lg:col-span-5 xl:col-span-4">
           <QuoteAndPromptPanel market={market} />
         </div>
       </div>
+
+      <MobileTradeBar market={market} />
     </div>
   );
 }
