@@ -245,6 +245,13 @@
       "source": "openzeppelin/openzeppelin-contracts",
       "sourceType": "github"
     },
+    "tailwind-design-system": {
+      "commit": "c96b5f6552dba32e4492307493ee613581430715",
+      "computedHash": "c807f0c9619e8c389879f55846c2e395956f1073ab6d01a93fbb30b340015ab1",
+      "skillPath": "plugins/frontend-mobile-development/skills/tailwind-design-system/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
     "technical-writing": {
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
       "computedHash": "b11a3fc8b32b1f6eb7478d9d4baff76e88a23a2d585099de39865bf7dd72a6a2",
@@ -299,6 +306,13 @@
       "computedHash": "94e994e6b21b06d0cae320fe559f052ecb2e7f48c7a50831f9fbdebcb6c9a46d",
       "skillPath": "skills/upgrade-stylus-contracts/SKILL.md",
       "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
+    },
+    "vercel-composition-patterns": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "f711ed8b16162eaa712abbcdbbae6c926f86c57e60127735fecc3ad0dd85b3fa",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     },
     "vercel-react-best-practices": {
