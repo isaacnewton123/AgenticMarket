@@ -840,7 +840,10 @@ contract BinaryEngine is EngineBase, IBinaryEngine {
     }
 
     function _computeBond(uint48 collateral, uint48 feeAcc) private pure returns (uint48) {
-        uint256 colPart = uint256(collateral) / 100;
+        uint256 colPart;
+        unchecked {
+            colPart = (uint256(collateral) * MarketConstants.BOND_BPS) / MarketConstants.BPS;
+        }
         uint256 raw = feeAcc > colPart ? uint256(feeAcc) : colPart;
         if (raw < MarketConstants.BOND_FLOOR) return MarketConstants.BOND_FLOOR;
         if (raw > MarketConstants.BOND_CAP) return MarketConstants.BOND_CAP;
