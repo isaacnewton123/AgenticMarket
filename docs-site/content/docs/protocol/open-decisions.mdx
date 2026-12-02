@@ -1,0 +1,38 @@
+---
+title: Open Decisions & Pre-Mainnet Gates
+description: Complete sign-off record of locked V1 parameters (OD-1 through OD-12) and remaining pre-mainnet external gates (EXT-1).
+---
+
+Every core V5.0 protocol parameter (`OD-1` through `OD-12`) is signed off and enforced in Solidity. Only external mainnet dependencies (`EXT-1` and `OD-1` live mainnet Chainlink heartbeat verification) remain gated prior to BSC Mainnet (`56`) deployment.
+
+---
+
+## Locked V1 Protocol Decisions (`OD-1` – `OD-12`)
+
+| ID | Topic | Locked V1 Decision | Status |
+| --- | --- | --- | --- |
+| **OD-1** | Price Market Oracle | Chainlink Data Feeds (`AggregatorV3Interface`) with 2-call historical bracketing, `phaseId + 1` rollover, `2x heartbeat` staleness cap, `24h` `voidIfStale` grace. | Locked (Mainnet proxy/heartbeat = Pre-Deploy Gate) |
+| **OD-2** | Dispute Windows | Trend `disputeWindow` in `[6h, 72h]` (`24h` default); `RAPID_VOID_WINDOW = 6h` on `Paused` markets. | Locked |
+| **OD-3** | Dynamic & Opening Fees | Symmetric `100 -> 300 bps` linear ramp (`15m` for 1h BTC, `30m` for 4h/trend, `ceilDiv`); opening fee `250 -> 100 bps` over `120s` on price markets. | Locked |
+| **OD-4** | Price Tie Rule | `endPrice >= startPrice` resolves **UP (`0`)**; `endPrice < startPrice` resolves **DOWN (`1`)**. | Locked |
+| **OD-5** | Position & Min Trade Caps | `MIN_TRADE_AMOUNT = 1 USDT` (full exits exempt); `maxPosition = min(1.5 * seed, 500 USDT)`. | Locked |
+| **OD-6** | Adaptive Seed Bounds | `DEEP_SEED_THRESHOLD = 100 USDT`; lean `[15%, 85%]`, deep `[10%, 90%]`; hard floor `R_MIN = 5 USDT`. | Locked |
+| **OD-7** | Bond Formula | Symmetric `clamp(max(1% * collateral, feeAcc), 10 USDT, 250 USDT)` (`BOND_BPS = 100`). | Locked |
+| **OD-8** | Schedule & TWAP | BTC 1h cutoff `55m` (`twapWindow = 1800s`); BTC 4h cutoff `3h45m` (`twapWindow = 3600s`); `120s` checkpoint interval, 64-slot ring. | Locked |
+| **OD-9** | Hard Timeouts | `RAPID_VOID = 6h`, `dispute = 24h`, `FALLBACK = sourceTimeout/2`, `PAUSE_EXPIRY = 72h`, `ARBITER_TIMEOUT = 7d`. | Locked |
+| **OD-10** | Vault Leaky Bucket | Rolling `7d` `maxOutflowPerWindow = 25%` of Active Float; `vaultBalance >= 2x Active Float`. | Locked |
+| **OD-11** | Scope & Governance Trigger | Binary-First V1 (`BinaryEngine`); `MultiEngine` V1.1. Phase 0 Operator transitions to 2-of-3 Multisig + `48h` timelock at `$100k` cumulative volume or `60 days`. | Locked |
+| **OD-12** | Settlement Ledger | Internal `vaultBalance` & `bondFree`/`bondLocked` ledgers only in V1; traders settle 100% directly in BEP-20 USDT. | Locked |
+
+---
+
+## Pre-Mainnet External Gates (`EXT-1`)
+
+<Callout type="warn" title="BSC Mainnet (56) Deployment Lock">
+  `DeployTestnet.s.sol` hard-reverts on `block.chainid == 56`. BSC Mainnet remains locked until every item below is verified by the Operator:
+</Callout>
+
+1. **Chainlink Mainnet Proxy & Heartbeat (`OD-1`):** Confirm `decimals()`, `latestRoundData()`, and official heartbeat on BSC Mainnet BTC/USD proxy `0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf` via `cast`.
+2. **Official Agent ID Adapter (`EXT-1`):** Confirm audited production Agent ID adapter contract address and gas budget (`<= 50k` gas per `staticcall`).
+3. **MEV-Protected Private RPC (`EXT-1`):** Provision primary and fallback private BSC RPC endpoints exclusively for Guardian `pause()`.
+4. **Role Key Separation & Deep Invariant Run:** Separate hardware/KMS signers for `GOV`, `KEEPER`, `GUARDIAN`, `RESOLVER`, and `ARBITER`, and execute `workflow_dispatch` with `run_deep_invariants=true` on the exact release commit.

@@ -1,0 +1,19 @@
+{
+  "title": "Agentic Market Docs",
+  "pages": [
+    "---Getting Started---",
+    "index",
+    "how-it-works",
+    "quickstart",
+    "---AI Agents & API---",
+    "agents",
+    "---Protocol Architecture---",
+    "protocol",
+    "---Security & Audits---",
+    "security",
+    "---Operations & ADRs---",
+    "operations",
+    "---Legal & Compliance---",
+    "legal"
+  ]
+}

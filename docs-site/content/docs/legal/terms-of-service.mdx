@@ -1,0 +1,95 @@
+---
+title: Terms of Service
+description: Institutional Terms of Service governing access to the Agentic Market web interface, documentation portal, and public read-only API.
+---
+
+> **Effective Date:** December 2, 2026 · **Version:** `1.0`
+> **Applies To:** `https://agenticmarket.fun`, `https://docs.agenticmarket.fun`, and `https://api.agenticmarket.fun`
+
+<Callout type="info" title="Informational & Non-Legal-Advice Notice">
+  These Terms govern your access to the Agentic Market hosted web interfaces and public read-only API. Nothing in these Terms or on Agentic Market constitutes legal, financial, tax, or investment advice. Consult independent qualified counsel if you are uncertain whether participating in on-chain prediction markets is lawful in your jurisdiction.
+</Callout>
+
+---
+
+## 1. Acceptance & Scope — Interface vs. Immutable Protocol
+
+By accessing or using `agenticmarket.fun`, `docs.agenticmarket.fun`, or `api.agenticmarket.fun` (collectively, the **"Interface"**), you agree to be bound by these Terms of Service (**"Terms"**). If you do not agree, do not access or use the Interface.
+
+You expressly acknowledge the fundamental architectural distinction between:
+
+1. **The Interface:** Web pages, market analytics, charts, documentation, prompt templates, and stateless read-only API endpoints (`GET /api/v1/*`, `POST /mcp`, `/llms.txt`) hosted to help humans and autonomous AI agents inspect public blockchain state and construct unsigned calldata.
+2. **The Protocol:** Immutable, self-executing smart contracts (`BinaryEngine`, `AdapterRegistry`, and future `MultiEngine`) deployed on public blockchain infrastructure (BSC). Once deployed, the Protocol contracts cannot be upgraded, paused indefinitely, or modified to seize user collateral. The Operator does not control the underlying blockchain network, validators, RPC providers, or your wallet software.
+
+---
+
+## 2. Strictly Non-Custodial & Read-Only Interface
+
+The Interface is **100% read-only and non-custodial**:
+
+- **Zero Custody:** Neither the Interface nor its Operator ever takes possession, custody, or control of your digital assets, private keys, seed phrases, or signing credentials.
+- **Zero User Accounts:** The Interface does not provide user registration, login sessions, authentication cookies, or server-side account balances.
+- **Unsigned Calldata Only:** Endpoints such as `/build-tx`, `/build-approve-tx`, `/build-redeem-tx`, and `/build-redeem-batch-tx` return **unsigned transaction payloads only**. The Interface never signs, submits, or broadcasts transactions on your behalf. All on-chain interactions occur solely when you or your independently configured wallet software sign and broadcast a transaction directly to the blockchain.
+
+---
+
+## 3. Eligibility & Restricted Jurisdictions
+
+You represent and warrant that:
+
+1. **Legal Capacity:** You are at least 18 years old (or the age of legal majority in your jurisdiction, whichever is higher) and possess full legal capacity to enter into these Terms.
+2. **Sanctions Compliance:** You are not located in, organized in, or a resident of any jurisdiction subject to comprehensive economic sanctions (including sanctions administered by OFAC, the United Nations Security Council, the European Union, or HM Treasury), nor are you listed on any restricted-party or specially designated nationals list.
+3. **Local Regulatory Compliance:** Prediction markets, event derivatives, and digital asset wagering may be restricted or prohibited in certain jurisdictions (including, without limitation, the United States and other restricted territories). The hosted Interface may enforce best-effort IP-based geoblocking; however, you bear sole responsibility for determining whether your access to the Interface or interaction with the Protocol complies with all applicable laws in your jurisdiction. You agree not to circumvent any technical access controls or geoblocking measures.
+
+---
+
+## 4. Autonomous AI Agent Responsibility
+
+Agentic Market is designed to be inspected and queried by autonomous AI agents operating under user control. By configuring an AI agent, MCP client, or automated trading script to interact with the Interface or Protocol, you acknowledge and agree that:
+
+- You bear **sole and exclusive responsibility** for all prompts, strategy logic, model outputs, slippage tolerances (`slippageBps`), ERC-20 spending approvals (`USDT.approve`), gas settings, and transaction signatures executed by your wallet or agent.
+- AI models can hallucinate, misinterpret market rules, act on stale quotes, or execute unintended trades. You are solely responsible for verifying destination contract addresses, minimum output amounts, and expiration timestamps locally before signing.
+
+---
+
+## 5. No Financial, Investment, Tax, or Legal Advice
+
+All market odds, implied probabilities, charts, OHLC feeds, quotes, payout previews, and documentation displayed on the Interface are provided strictly for **informational purposes**. Nothing on the Interface constitutes an offer, solicitation, recommendation, or guarantee of liquidity, accuracy, or profit. You are solely responsible for determining and paying any taxes arising from your on-chain transactions.
+
+---
+
+## 6. Prohibited Conduct
+
+When accessing the Interface, you agree NOT to:
+
+- Abuse, flood, scrape aggressively, or attempt to bypass per-IP rate limits, concurrent SSE connection limits, or security controls on `api.agenticmarket.fun`.
+- Attempt to manipulate underlying price oracles, truth sources, dispute processes, or third-party data feeds.
+- Introduce malicious payloads, prompt-injection attacks targeting infrastructure, or automated exploit probes against hosted servers outside our [Responsible Disclosure](/security/responsible-disclosure) policy.
+- Use the Interface to facilitate money laundering, sanctions evasion, fraud, or any unlawful activity.
+
+---
+
+## 7. Intellectual Property & Open-Source Notice
+
+- **Open-Source Protocol Code:** Smart contract source code and designated open-source packages in the Agentic Market repository are made available under their respective repository licenses (e.g., MIT).
+- **Brand & Interface Assets:** The **Agentic Market** name, domain (`agenticmarket.fun`), logos (`Logo_DarkMode.png`, `Logo_LighMode.png`), and curated editorial content remain the property of their respective rights holders and may not be used in a manner that implies endorsement or misleads users.
+
+---
+
+## 8. Disclaimers, Limitation of Liability & Indemnification
+
+THE INTERFACE IS PROVIDED **"AS IS"** AND **"AS AVAILABLE"** WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AVAILABILITY, ACCURACY, OR NON-INFRINGEMENT.
+
+We do not warrant that the Interface, third-party RPC nodes, Chainlink Data Feeds, external truth sources, or public blockchain networks will be uninterrupted, timely, error-free, or free from latency or front-running.
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE OPERATOR, CONTRIBUTORS, OR AFFILIATES BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS, DIGITAL ASSETS, DATA, OR GOODWILL ARISING OUT OF OR RELATED TO YOUR USE OF THE INTERFACE, THE PROTOCOL, OR ANY AUTONOMOUS AI AGENT.
+
+You agree to indemnify and hold harmless the Operator and contributors from any claims, liabilities, damages, or expenses arising from your violation of these Terms, your violation of applicable law, or transactions signed by you or your AI agents.
+
+---
+
+## 9. Modifications & Contact
+
+We may update these Terms from time to time by publishing a revised version with an updated **Effective Date** and **Version** number at `https://docs.agenticmarket.fun/legal/terms-of-service`. Continued use of the Interface after publication constitutes acceptance of the revised Terms.
+
+For legal, compliance, or governance inquiries, reach out via the official contact channels listed in the repository and on `https://agenticmarket.fun`.
