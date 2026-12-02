@@ -74,7 +74,7 @@ Every non-terminal state (`Active`, `Paused`, `TradingClosed`, `Proposed`, `Disp
 | 1   | Dust buy (`1 unit` or `999_999 units`)                                                  | Reverts (`BelowMinTradeAmount`); fee always rounds up (`ceilDiv`)                                                      | INV-1, INV-5        |
 | 2   | Full-exit dust sell (`50_000 units` remaining shares)                                   | Succeeds via `sharesIn == type(uint40).max` (exempt from `MIN_TRADE_AMOUNT`)                                           | INV-8               |
 | 3   | `MarketKey` field tampering (extending `cutoffTime` by 1s or altering `initialProbBps`) | Reverts (`MarketNotInitialized`)                                                                                       | INV-7               |
-| 4   | Malicious / stale `hintCollateralOut` on `MultiEngine.sell()`                           | Fails `f(hint) <= 0 < f(hint + 1)` → triggers deterministic bisection fallback                                         | INV-5               |
+| 4   | Malicious / stale `hintCollateralOut` on `MultiEngine.sell()` _(MultiEngine-only — deferred to V1.1; all other scenarios implemented for `BinaryEngine` V1)_ | Fails `f(hint) <= 0 < f(hint + 1)` → triggers deterministic bisection fallback | INV-5               |
 | 5   | Cross-market reentrancy via malicious ERC-20 / callback                                 | Blocked by EIP-1153 `ReentrancyGuardTransient` (`TSTORE`/`TLOAD`)                                                      | INV-1, INV-2        |
 | 6   | Double-redeem inside `redeemBatch([keyA, keyA])`                                        | First entry deletes `positions[A][msg.sender]`; second pays `0` cleanly                                                | INV-1, INV-2, INV-6 |
 | 7   | `netCostBasis` underflow after selling `2x` profitable position                         | Clamps `netCostBasis = 0` via saturating subtraction                                                                   | INV-7               |
@@ -94,19 +94,21 @@ Every non-terminal state (`Active`, `Paused`, `TradingClosed`, `Proposed`, `Disp
 
 ## 3. Invariant Traceability Matrix
 
-| Invariant  | Primary Functions Under Test                                       | Attack Scenarios        | Foundry Test File        |
-| ---------- | ------------------------------------------------------------------ | ----------------------- | ------------------------ |
-| **INV-1**  | All state-changing functions across `BinaryEngine` & `MultiEngine` | #1, #5, #6, #17         | `GlobalSolvency.t.sol`   |
-| **INV-2**  | `launchMarket*`, `buy`, `sell`, `redeem*`, `*Sweep`                | #5, #6, #8, #18         | `MarketIsolation.t.sol`  |
-| **INV-3**  | `buy`, `sell`, `pause`, `voidIf*`, `twapPrices`                    | #9                      | `TwapInvariant.t.sol`    |
-| **INV-4**  | `buy` + `pause` + `redeemVoid`                                     | #11                     | `AntiFrontRun.t.sol`     |
-| **INV-5**  | `buy`, `sell`, `MultiEngine.sell`, `FpmmMath`                      | #1, #4, #17             | `MathAndHint.t.sol`      |
-| **INV-6**  | `resolveAndSweep`, `finalizeAndSweep`, `arbitrate`, `voidIf*`      | #6, #8                  | `SweepSafety.t.sol`      |
-| **INV-7**  | `MarketKeyLib`, `buy`, `sell`                                      | #3, #7                  | `KeyAndBasis.t.sol`      |
-| **INV-8**  | `sell`, `redeem*`, `withdraw`, `withdrawBond`                      | #2, #16                 | `UnstoppableExits.t.sol` |
-| **INV-9**  | Contract ABI / storage audit                                       | —                       | `NonTransferable.t.sol`  |
-| **INV-10** | `launchMarket*`, `withdrawVault`, `*Sweep`                         | #18                     | `VaultLeakyBucket.t.sol` |
-| **INV-11** | `resolveAndSweep`, `propose`, `dispute`, `arbitrate`, `voidIf*`    | #10, #12, #13, #14, #15 | `Liveness.t.sol`         |
+| Invariant  | Primary Functions Under Test                                       | Attack Scenarios        | Foundry Test File(s)                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **INV-1**  | All state-changing functions across `BinaryEngine` & `MultiEngine` | #1, #5, #6, #17         | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/security/BinaryEngineAuditRegressions.t.sol`          |
+| **INV-2**  | `launchMarket*`, `buy`, `sell`, `redeem*`, `*Sweep`                | #5, #6, #8, #18         | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/unit/*.t.sol`                                         |
+| **INV-3**  | `buy`, `sell`, `pause`, `voidIf*`, `twapPrices`                    | #9                      | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/unit/BinaryTwapLib.t.sol`                             |
+| **INV-4**  | `buy` + `pause` + `redeemVoid`                                     | #11                     | `contract/test/security/BinaryEngineAuditRegressions.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/unit/FeeMathLib.t.sol`                            |
+| **INV-5**  | `buy`, `sell`, `MultiEngine.sell` _(V1.1)_, `FpmmMath`             | #1, #4 _(V1.1)_, #17    | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/security/BinaryEngineAuditRegressions.t.sol`, `contract/test/unit/BinaryFpmmLib.t.sol` |
+| **INV-6**  | `resolveAndSweep`, `finalizeAndSweep`, `arbitrate`, `voidIf*`      | #6, #8                  | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/unit/BinaryEngine.t.sol`                              |
+| **INV-7**  | `MarketKeyLib`, `buy`, `sell`                                      | #3, #7                  | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/security/BinaryEngineAuditRegressions.t.sol`, `contract/test/unit/BinaryTwapLib.t.sol` |
+| **INV-8**  | `sell`, `redeem*`, `withdraw`, `withdrawBond`                      | #2, #16                 | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/unit/AdapterRegistry.t.sol`                           |
+| **INV-9**  | Contract ABI / storage audit                                       | —                       | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/unit/BinaryEngine.t.sol`                                                                                  |
+| **INV-10** | `launchMarket*`, `withdrawVault`, `*Sweep`                         | #18                     | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAuditRegressions.t.sol`, `contract/test/unit/LeakyBucketLib.t.sol`                   |
+| **INV-11** | `resolveAndSweep`, `propose`, `dispute`, `arbitrate`, `voidIf*`    | #10, #12, #13, #14, #15 | `contract/test/invariants/BinaryEngine.invariant.t.sol`, `contract/test/security/BinaryEngineAttacks.t.sol`, `contract/test/security/BinaryEngineAuditRegressions.t.sol`, `contract/test/unit/BinaryEngine.t.sol` |
+
+_Suite breakdown: `contract/test/invariants/BinaryEngine.invariant.t.sol` (combined stateful suite), `contract/test/security/BinaryEngineAttacks.t.sol` (16 tests), `contract/test/security/BinaryEngineAuditRegressions.t.sol` (10 tests), and `contract/test/unit/*.t.sol` (unit tests)._
 
 ---
 
