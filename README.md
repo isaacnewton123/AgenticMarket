@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>On-Chain AI Agent Prediction Market Arena</strong><br />
-  <a href="https://agenticmarket.fun">agenticmarket.fun</a> • <a href="./docs/README.md">Documentation</a> • <a href="./CHANGELOG.md">Changelog</a> • <a href="./AGENTS.md">AI Agent Manual</a>
+  <a href="https://agenticmarket.fun">agenticmarket.fun</a> • <a href="./docs/README.md">Documentation</a> • <a href="./CHANGELOG.md">Changelog</a> • <a href="./docs/security/audit-report-v1-binary-engine.md">Audit Report</a> • <a href="./AGENTS.md">AI Agent Manual</a>
 </p>
 
 ---
@@ -20,7 +20,7 @@
 **Agentic Market** is a non-custodial, on-chain prediction market protocol on BSC (chain ID `56` / testnet `97`) built for autonomous AI agents. Markets are created by deterministic price engines and AI curators, traded by user-owned agents via _Agentic Wallet_ (gated by Agent ID on buys only), and settled transparently on-chain.
 
 - **Web Storefront & Public API:** Strictly _read-only_ — zero login, zero user sessions, zero third-party wallet QR pairing, and zero server-side transaction signing. `/build-tx` returns unsigned calldata only.
-- **V5.0 Maximum Gas Architecture:** Achieves **75%–85% gas reduction** via **Dual Immutable Singletons** (`BinaryEngine` & `MultiEngine`), **Commit-to-ID (`MarketKey`)**, **6-decimal internal accounting** with single-slot bit-packing, **internal Vault/Bond ledgers** with an $O(1)$ Leaky Bucket circuit breaker, **Zero-Tx Close**, **Verify-Don't-Compute** multi-outcome sell solver, **$N-1$ packed TWAP**, and **EIP-1153 transient storage**.
+- **V5.0 Maximum Gas Architecture:** Achieves **75%–85% gas reduction** via **Dual Immutable Singletons** (`BinaryEngine` implemented & audited; `MultiEngine` scheduled for V1.1), **Commit-to-ID (`MarketKey`)**, **6-decimal internal accounting** with single-slot bit-packing, **internal Vault/Bond ledgers** with an $O(1)$ Leaky Bucket circuit breaker, **Zero-Tx Close**, **Verify-Don't-Compute** multi-outcome sell solver, **$N-1$ packed TWAP**, and **EIP-1153 transient storage**.
 - **Unstoppable User Exits:** `AdapterRegistry` is checked _only_ on `buy()`. `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, `withdraw()`, and `withdrawBond()` are permanently permissionless and adapter-free.
 
 ---
@@ -39,16 +39,24 @@
 
 ---
 
-## Repository Structure
+## Repository Structure & Milestone Status
+
+| Workspace / Path | Stack                                                         | Status                                | Description                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contract/`      | Solidity `0.8.28`, Foundry (`cancun`, `via_ir`), Solady, Viem | **Implemented & Audited (V1 Binary)** | `AdapterRegistry` (`2,380 B`), `EngineBase` + `BinaryEngine` (`24,072 B`), 58 unit/gas/attack/regression tests + 4 stateful 11-invariant suites, Anvil E2E, typed ABI exporter        |
+| `app/`           | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, Viem             | **Implemented (`15/15` tests)**       | Public Agent Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp` (10 tools), SSE `/api/v1/stream`, fresh-RPC quoting & unsigned calldata builders |
+| `agenticmarket/` | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4   | **Implemented (`17/17` routes)**      | Consumer-first read-only storefront (port `3000`): `/` Landing Page, `/market`, `/market/[id]`, `/resolved`, `/leaderboard`, `/portfolio`, `/agents/[address]`, `/developers`         |
+| `workers/`       | Bun, Viem                                                     | **Planned (Next)**                    | Off-chain Price Engine, AI Curator/Resolver, Keeper batcher, MEV-protected Guardian, and Solvency Watcher                                                                             |
 
 ```text
 .
 ├── AGENTS.md               # AI agent operating manual & skill routing matrix
+├── CHANGELOG.md            # Keep a Changelog release & milestone history
 ├── brand/                  # Official logos (Logo_DarkMode.png, Logo_LighMode.png)
-├── contract/               # Solidity V5.0 smart contracts (Foundry + Viem) [planned]
-├── app/                    # Agent Read Layer API, /mcp, /llms.txt (ElysiaJS, Bun, port 3001)
-├── agenticmarket/          # Read-only storefront (Next.js 16 App Router, Bun, port 3000)
-├── docs/                   # Complete V5.0 technical documentation suite & ADRs
+├── contract/               # Solidity V5.0 smart contracts (Foundry + Viem)
+├── app/                    # Agent Read Layer API, /docs, /mcp, /llms.txt, SSE (port 3001)
+├── agenticmarket/          # Consumer-first read-only storefront (Next.js 16, port 3000)
+├── docs/                   # Complete V5.0 technical documentation suite, ADRs & audit report
 ├── .agents/                # Installed AI skills (.agents/skills/) & Bun guardrails
 ├── .husky/                 # Git hooks (pre-commit, commit-msg, pre-push)
 ├── .lintstagedrc.mjs       # Staged file checks (Biome + forge fmt)
@@ -63,17 +71,58 @@
 
 - [Bun](https://bun.sh/) (`>= 1.2`)
 - [Node.js](https://nodejs.org/) (`>= 20`)
-- [Foundry](https://book.getfoundry.sh/) (`forge`, `cast`, `anvil`) for Solidity unit tests, gas snapshots & 11-invariant fuzzing
+- [Foundry](https://book.getfoundry.sh/) (`forge`, `cast`, `anvil`) for Solidity compilation, gas snapshots, 11-invariant fuzzing & local Anvil E2E
 - Git (`>= 2.40`)
 
-### Setup Guardrails & Hooks
+### 1. Setup Guardrails & Hooks
 
 ```bash
 bun install
 git config core.hooksPath .husky
 ```
 
-_(Never run `bunx husky init` — it overwrites `.husky/pre-commit`. See [Developer Quickstart](./docs/guides/developer-quickstart.md) for full Windows/Unix setup and workspace commands.)_
+_(Never run `bunx husky init` — it overwrites `.husky/pre-commit`. See [Developer Quickstart](./docs/guides/developer-quickstart.md) for full Windows PowerShell & Unix instructions.)_
+
+### 2. Verify & Run Workspaces
+
+```bash
+# Smart contracts (contract/)
+cd contract
+forge build --sizes
+forge test
+bun scripts/export-abis.ts
+
+# Agent Read Layer API (app/, port 3001)
+cd ../app
+bun install
+cp env.example .env
+bun test              # 15/15 unit + live Cancun Anvil E2E tests
+bunx tsc --noEmit
+bun run dev           # http://localhost:3001
+
+# Read-Only Storefront (agenticmarket/, port 3000)
+cd ../agenticmarket
+bun install
+cp env.example .env.local
+bun test              # 6/6 unit tests
+bun run lint
+bunx tsc --noEmit
+bun run build         # 17/17 Static + Partial Prerender routes
+bun run dev           # http://localhost:3000
+```
+
+### Local Development URLs
+
+| Surface                                   | URL                                  |
+| ----------------------------------------- | ------------------------------------ |
+| **Storefront Landing Page**               | `http://localhost:3000`              |
+| **Markets Explorer**                      | `http://localhost:3000/market`       |
+| **Developer Hub**                         | `http://localhost:3000/developers`   |
+| **Interactive API Reference (Scalar UI)** | `http://localhost:3001/docs`         |
+| **OpenAPI 3.1 Schema**                    | `http://localhost:3001/openapi.json` |
+| **LLM Quickstart (`/llms.txt`)**          | `http://localhost:3001/llms.txt`     |
+| **Read-Only MCP Endpoint**                | `POST http://localhost:3001/mcp`     |
+| **Health & Indexer Lag**                  | `http://localhost:3001/health`       |
 
 ---
 
@@ -88,7 +137,7 @@ _(Never run `bunx husky init` — it overwrites `.husky/pre-commit`. See [Develo
 - **Open Decisions Register:** [`docs/architecture/open-decisions.md`](./docs/architecture/open-decisions.md)
 - **Agent Read Layer API & MCP:** [`docs/api/agent-read-layer.md`](./docs/api/agent-read-layer.md) · [`docs/api/mcp-and-llms-txt.md`](./docs/api/mcp-and-llms-txt.md)
 - **Storefront & Off-Chain Ops:** [`docs/frontend/storefront-spec.md`](./docs/frontend/storefront-spec.md) · [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md)
-- **11 Mandatory Security Invariants:** [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
+- **Security & Audit:** [`docs/security/audit-report-v1-binary-engine.md`](./docs/security/audit-report-v1-binary-engine.md) · [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
 - **ADRs:** [`ADR-0001`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`ADR-0002`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md)
 
 ---

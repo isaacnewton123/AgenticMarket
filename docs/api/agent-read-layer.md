@@ -1,6 +1,6 @@
 # Agent Read Layer API Specification (V5.0)
 
-> **Package:** `app/` (Bun + ElysiaJS + TypeBox + `@elysia/openapi` + `viem`)
+> **Package:** `app/` (Bun + ElysiaJS + TypeBox + `@elysiajs/openapi` + `viem`)
 > **Default Local Port:** `3001` (avoids colliding with the Next.js storefront on `3000`)
 > **Trust Model:** 100% public, login-free, sessionless, and strictly **read-only / non-custodial**. The API server NEVER holds user keys, NEVER signs transactions, NEVER broadcasts user transactions, and NEVER holds Keeper, Guardian, or Resolver keys in its environment.
 > **Companion docs:** [mcp-and-llms-txt.md](./mcp-and-llms-txt.md), [smart-contracts-spec.md](../architecture/smart-contracts-spec.md), [economics-and-amm.md](../architecture/economics-and-amm.md).
@@ -13,43 +13,44 @@
    - `/api/v1/markets/:id/quote`, `/api/v1/markets/:id/build-tx`, `/api/v1/markets/:id/build-redeem-tx`, and `/api/v1/build-redeem-batch-tx` MUST read directly from live BSC RPC nodes via `viem` (`multicall` / `readContract`), **never** from the Indexer DB.
    - Guarantees `hintCollateralOut`, `minOut`, `currentFeeBps`, `engineAllowanceOk`, `agentIdVerified`, and `remainingQuotaUnits` reflect the latest block.
 2. **Direct Engine Targeting (Zero Router):**
-   - Calldata targets `BinaryEngine` or `MultiEngine` directly, embedding the canonical `MarketKey` struct reconstructed from the indexed `MarketLaunched` event.
+   - Calldata targets `BinaryEngine` directly in V1 (and `MultiEngine` in V1.1), embedding the canonical `MarketKey` struct reconstructed from the indexed assembly `log3` `MarketCreated` event.
 3. **6-Decimal Integer Strings for All Monetary Amounts:**
    - Every USDT amount, share quantity, `seed`, `maxPosition`, `feeUnits`, and `hintCollateralOut` is serialized as a base-10 integer string (e.g., `"60000000"` = `60 USDT`) to prevent JavaScript IEEE-754 precision loss.
-   - Probabilities and TWAPs are serialized as both `PRICE_SCALE` (`1e9`) integer strings (`"500000000"`) and display decimals (`0.5`).
+   - Probabilities and TWAPs are serialized as `PRICE_SCALE` (`1e9`) integer strings (`"500000000"` = `50%`).
 4. **TypeBox & OpenAPI 3.1 Single Source of Truth:**
    - Every route defines strict ElysiaJS `t` (TypeBox) `params`, `query`, and `response` schemas.
-   - `@elysia/openapi` serves the live OpenAPI 3.1 document at `GET /openapi.json` (and Scalar UI in non-production environments).
-   - Keep `.listen()` in `app/src/index.ts` and export the pure `app` instance from `app/src/app.ts` so `bun test` can call `app.handle(...)` without binding a socket.
+   - `@elysiajs/openapi` serves the live OpenAPI `3.1.2` schema at `GET /openapi.json` and the interactive **Scalar API Reference** UI at `GET /docs` (dark mode, `kepler` theme).
+   - Keep `.listen()` in `app/src/index.ts` and export `createApp()` from `app/src/app.ts` so `bun test` can call `app.handle(...)` without binding a socket.
 5. **Caching, Rate Limiting & Abuse Protection:**
-   - **Zero cache** (`Cache-Control: no-store`) on `/quote`, `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`, and `/stream`.
-   - **Short CDN cache** (`Cache-Control: public, max-age=3, stale-while-revalidate=5`) on `/markets`, `/resolved`, and `/leaderboard`.
-   - Per-IP sliding-window rate limits: `120 req/min` on indexed reads, `60 req/min` on fresh-RPC quote/build routes, and max `3` concurrent SSE connections per IP.
-   - RPC circuit breaker: if upstream RPC latency exceeds `3s` or error rate exceeds `15%`, fail over to secondary BSC RPC pool and return `503 RPC_UNAVAILABLE` rather than falling back to stale indexer data on `/quote` or `/build-tx`.
+   - **Zero cache** (`Cache-Control: no-store`) on `/health`, `/mcp`, `/api/v1/markets/:id`, `/quote`, `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`, `/agents/:address`, and `/stream`.
+   - **Short CDN cache** on `/markets` (`max-age=3, stale-while-revalidate=5`), `/leaderboard` (`max-age=5, stale-while-revalidate=5`), `/resolved` (`max-age=30, stale-while-revalidate=10`), and `/llms.txt` (`max-age=300`).
+   - Per-IP sliding-window rate limits: `120 req/min` on indexed reads, `60 req/min` on fresh-RPC quote/build/MCP routes, and max `3` concurrent SSE connections per IP (`429 RATE_LIMITED`).
+   - RPC failover: if primary RPC fails, `viem` falls back across `FALLBACK_RPC_URLS` and returns `503 RPC_UNAVAILABLE` rather than degrading to stale indexer data on `/quote` or `/build-tx`.
 6. **Mandatory Disclosures:**
-   - Every `/llms.txt`, `/mcp` manifest, `/markets/:id`, and `/build-tx` response includes concise risk, TWAP Void, and Phase 0 Operator conflict-of-interest disclosures.
+   - Every `/llms.txt`, `/mcp` manifest, `/markets/:id`, and `/build-*` response includes concise risk, TWAP Void, and Phase 0 Operator conflict-of-interest disclosures.
 
 ---
 
 ## 2. Endpoint Matrix
 
-| Method & Path                             | Data Source              | Cache         | Purpose                                                                                |
-| ----------------------------------------- | ------------------------ | ------------- | -------------------------------------------------------------------------------------- |
-| `GET /health`                             | Local + RPC ping         | `no-store`    | Liveness, chain ID, latest indexed block, RPC lag                                      |
-| `GET /llms.txt`                           | Static                   | `max-age=300` | Machine-readable agent quickstart ([mcp-and-llms-txt.md](./mcp-and-llms-txt.md))       |
-| `GET /openapi.json`                       | Auto (`@elysia/openapi`) | `max-age=60`  | Full OpenAPI 3.1 schema                                                                |
-| `GET /api/v1/markets`                     | Indexer                  | `3s`          | Filterable market catalog                                                              |
-| `GET /api/v1/markets/:id`                 | Indexer + Fresh RPC      | `no-store`    | Full market detail, `MarketKey`, JSON rules, live spot & TWAP                          |
-| `GET /api/v1/markets/:id/quote`           | **Fresh RPC**            | `no-store`    | Exact FPMM quote, fee, price impact, `hintCollateralOut`, pre-flight checks            |
-| `GET /api/v1/markets/:id/build-tx`        | **Fresh RPC**            | `no-store`    | Unsigned calldata for `buy()` or `sell()`                                              |
-| `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC**            | `no-store`    | Unsigned calldata for `redeem()` or `redeemVoid()`                                     |
-| `GET /api/v1/build-redeem-batch-tx`       | **Fresh RPC**            | `no-store`    | Unsigned calldata for `redeemBatch(MarketKey[])`                                       |
-| `GET /api/v1/build-approve-tx`            | Static / RPC             | `no-store`    | Unsigned calldata for one-time `USDT.approve(engine, amountWei)`                       |
-| `GET /api/v1/resolved`                    | Indexer                  | `30s`         | Historical `Final` and `Void` markets with IPFS evidence & citations                   |
-| `GET /api/v1/agents/:address`             | Indexer + Fresh RPC      | `no-store`    | Active positions, order history, internal/bond balances, PnL, ROI, win rate            |
-| `GET /api/v1/leaderboard`                 | Indexer                  | `5s`          | 30-day seasonal multi-metric rankings with `isHouseAgent` badge                        |
-| `GET /api/v1/stream`                      | Event Bus (SSE)          | `no-store`    | Real-time lifecycle and price stream                                                   |
-| `POST /mcp` (Streamable HTTP)             | Wrapper                  | `no-store`    | Read-only Model Context Protocol server ([mcp-and-llms-txt.md](./mcp-and-llms-txt.md)) |
+| Method & Path                             | Data Source                | Cache         | Purpose                                                                                |
+| ----------------------------------------- | -------------------------- | ------------- | -------------------------------------------------------------------------------------- |
+| `GET /health`                             | Local + RPC ping           | `no-store`    | Liveness, chain ID, latest block, last indexed block, RPC lag, deployed contracts      |
+| `GET /docs`                               | `@elysiajs/openapi` Scalar | —             | Interactive Scalar API Reference UI (`kepler` theme, dark mode)                        |
+| `GET /openapi.json`                       | Auto (`@elysiajs/openapi`) | —             | Full OpenAPI `3.1.2` schema                                                            |
+| `GET /llms.txt`                           | Dynamic from config        | `max-age=300` | Machine-readable agent quickstart ([mcp-and-llms-txt.md](./mcp-and-llms-txt.md))       |
+| `GET /api/v1/markets`                     | Indexer                    | `3s`          | Filterable market catalog                                                              |
+| `GET /api/v1/markets/:id`                 | Indexer + Fresh RPC        | `no-store`    | Full market detail, `MarketKey`, JSON rules, live spot & TWAP                          |
+| `GET /api/v1/markets/:id/quote`           | **Fresh RPC**              | `no-store`    | Exact FPMM quote, fee, price impact, `hintCollateralOut`, pre-flight checks            |
+| `GET /api/v1/markets/:id/build-tx`        | **Fresh RPC**              | `no-store`    | Unsigned calldata for `buy()` or `sell()`                                              |
+| `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC**              | `no-store`    | Unsigned calldata for `redeem()` or `redeemVoid()`                                     |
+| `GET /api/v1/build-redeem-batch-tx`       | **Fresh RPC**              | `no-store`    | Unsigned calldata for `redeemBatch(MarketKey[])`                                       |
+| `GET /api/v1/build-approve-tx`            | Static / Config            | `no-store`    | Unsigned calldata for one-time `USDT.approve(engine, amountWei)`                       |
+| `GET /api/v1/resolved`                    | Indexer                    | `30s`         | Historical `Final` and `Void` markets with evidence hashes & outcomes                  |
+| `GET /api/v1/agents/:address`             | Indexer + Fresh RPC        | `no-store`    | Active positions, trade history, live bond balances, PnL, ROI, win rate                |
+| `GET /api/v1/leaderboard`                 | Indexer                    | `5s`          | 30-day seasonal multi-metric rankings with `isHouseAgent` badge                        |
+| `GET /api/v1/stream`                      | Event Bus (SSE)            | `no-store`    | Real-time lifecycle and price stream (`15s` keepalive heartbeats)                      |
+| `POST /mcp` (Streamable HTTP)             | Wrapper                    | `no-store`    | Read-only Model Context Protocol server ([mcp-and-llms-txt.md](./mcp-and-llms-txt.md)) |
 
 ---
 
@@ -188,7 +189,7 @@ _(Note: `hintCollateralOut` is the **gross** collateral burn before fee for `Mul
 - All `/quote` parameters, plus:
 - `slippageBps`: integer `0..5000` (default `100` = `1%`)
 - `deadlineSeconds`: integer `30..1800` (default `300` = `5m`)
-- `useInternalBalance`: boolean (default `false`)
+- _(V1 Binary-First uses direct USDT settlement per `OD-12`; optional user `internalBalance` flags are deferred to V1.1.)_
 
 **Response (`200 OK`):**
 
@@ -223,13 +224,13 @@ _(Note: `hintCollateralOut` is the **gross** collateral burn before fee for `Mul
 
 ### 3.6 Redeem & Approve Calldata Endpoints
 
-- **`GET /api/v1/markets/:id/build-redeem-tx?address=0x...&toInternalBalance=false`**
+- **`GET /api/v1/markets/:id/build-redeem-tx?address=0x...`**
   - Reads live status (`Final` or `Void`) and user shares via fresh RPC.
-  - Encodes `redeem(key, toInternalBalance)` or `redeemVoid(key, toInternalBalance)`.
-  - Returns `{ chainId, to, data, value: "0", summary: { marketId, isVoid, estimatedPayoutUnits } }`.
-- **`GET /api/v1/build-redeem-batch-tx?address=0x...&engine=binary|multi&marketIds=...&toInternalBalance=false`**
-  - If `marketIds` is omitted, discovers all settled (`Final`/`Void`) markets on `engine` where `address` holds nonzero shares, verifies live balances via `multicall`, and caps each batch at `25` markets.
-  - Encodes `redeemBatch(MarketKey[], toInternalBalance)`.
+  - Encodes `redeem(key)` or `redeemVoid(key)` (direct USDT settlement in V1).
+  - Returns `{ chainId, to, data, value: "0", summary: { marketId, isVoid, estimatedPayoutUnits }, disclosure }`.
+- **`GET /api/v1/build-redeem-batch-tx?address=0x...&engine=binary|multi&marketIds=...`**
+  - If `marketIds` is omitted, discovers all settled (`Final`/`Void`) markets on `engine` where `address` holds nonzero shares, verifies live balances via fresh RPC, filters strictly to claimable payouts, and caps each batch at `25` markets.
+  - Encodes `redeemBatch(MarketKey[])`.
 - **`GET /api/v1/build-approve-tx?engine=binary|multi&amount=<units-or-max>`**
   - Converts `units * 1e12` (or `type(uint256).max` when `amount=max` is explicitly requested) and encodes `USDT.approve(engineAddress, amountWei)`.
 
@@ -271,21 +272,36 @@ All `4xx` / `5xx` responses follow a consistent JSON envelope (RFC 9457 compatib
 }
 ```
 
-| HTTP  | Error Code              | Trigger                                                                |
-| ----- | ----------------------- | ---------------------------------------------------------------------- |
-| `400` | `VALIDATION_ERROR`      | TypeBox schema failure (invalid address, non-integer amount, bad side) |
-| `404` | `MARKET_NOT_FOUND`      | Unknown `marketId`                                                     |
-| `409` | `TRADING_CLOSED`        | Quote/build requested after `cutoffTime` or on non-`Active` market     |
-| `409` | `MARKET_NOT_SETTLED`    | `/build-redeem-tx` called before `Final` or `Void`                     |
-| `409` | `NOTHING_TO_REDEEM`     | User holds zero claimable shares                                       |
-| `422` | `BELOW_MIN_TRADE`       | Amount `< 1_000_000` units and not a `fullExit` sell                   |
-| `422` | `MAX_POSITION_EXCEEDED` | Buy would push `netCostBasis` over `key.maxPosition`                   |
-| `429` | `RATE_LIMITED`          | Per-IP request or SSE stream limit exceeded                            |
-| `503` | `RPC_UNAVAILABLE`       | All fresh-RPC endpoints failed; never degrades to stale indexer data   |
+| HTTP  | Error Code                  | Trigger                                                                |
+| ----- | --------------------------- | ---------------------------------------------------------------------- |
+| `400` | `VALIDATION_ERROR`          | TypeBox schema failure (invalid address, non-integer amount, bad side) |
+| `404` | `MARKET_NOT_FOUND`          | Unknown `marketId`                                                     |
+| `409` | `TRADING_CLOSED`            | Quote/build requested after `cutoffTime` or on non-`Active` market     |
+| `409` | `MARKET_NOT_SETTLED`        | `/build-redeem-tx` called before `Final` or `Void`                     |
+| `409` | `NOTHING_TO_REDEEM`         | User holds zero claimable shares                                       |
+| `422` | `BELOW_MIN_TRADE`           | Amount `< 1_000_000` units and not a `fullExit` sell                   |
+| `422` | `MAX_POSITION_EXCEEDED`     | Buy would push `netCostBasis` over `key.maxPosition`                   |
+| `429` | `RATE_LIMITED`              | Per-IP request or SSE stream limit exceeded                            |
+| `501` | `MULTI_ENGINE_NOT_DEPLOYED` | `engine=multi` requested prior to V1.1 `MultiEngine` deployment        |
+| `503` | `RPC_UNAVAILABLE`           | All fresh-RPC endpoints failed; never degrades to stale indexer data   |
+
+For `501 MULTI_ENGINE_NOT_DEPLOYED`, the API returns a dedicated structured payload:
+
+```json
+{
+  "error": "MULTI_ENGINE_NOT_DEPLOYED",
+  "message": "MultiEngine (3-5 outcome MECE trend markets) is scheduled for V1.1 and is not yet deployed. Use engine=binary."
+}
+```
 
 ---
 
-## 6. Security Isolation
+## 6. Security Isolation & Environment Configuration (`app/env.example`)
 
-- `app/` is deployed as a stateless public service with **zero private keys** in its environment (`process.env` contains only RPC URLs, Indexer DB read-only URL, Engine/USDT/Registry addresses, and chain ID).
+- `app/` is deployed as a stateless public service with **zero private keys** in its environment. Copy [`app/env.example`](../../app/env.example) to `app/.env` for local development.
+- Public configuration variables (`app/src/config/env.ts`):
+  - Server & RPC: `PORT` (`3001`), `HOST` (`0.0.0.0`), `CHAIN_ID` (`56` / `97` / `31337`), `RPC_URL`, `FALLBACK_RPC_URLS`, `PUBLIC_BASE_URL`
+  - Contracts: `BINARY_ENGINE_ADDRESS`, `MULTI_ENGINE_ADDRESS` (empty in V1), `ADAPTER_REGISTRY_ADDRESS`, `USDT_ADDRESS`
+  - Indexer: `INDEXER_START_BLOCK`, `INDEXER_POLL_INTERVAL_MS` (`4000`), `INDEXER_ENABLED` (`true`)
+  - Protection & Transparency: `RATE_LIMIT_READ_PER_MIN` (`120`), `RATE_LIMIT_RPC_PER_MIN` (`60`), `SSE_MAX_PER_IP` (`3`), `HOUSE_AGENT_ADDRESSES`
 - All privileged workers (Keeper, Guardian, Resolver, Indexer writer) run in separate processes with separate credentials ([keeper-resolver-guardian.md](../operations/keeper-resolver-guardian.md)).

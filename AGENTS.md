@@ -24,13 +24,14 @@
 ```text
 .
 ├── AGENTS.md                         # This file (root AI & contributor rules)
+├── CHANGELOG.md                      # Keep a Changelog release & milestone history
 ├── README.md                         # Project overview & quickstart
 ├── brand/                            # Official brand assets
 │   ├── Logo_DarkMode.png             # White minimalist mark on black
 │   └── Logo_LighMode.png             # Black minimalist mark on white (exact filename)
-├── contract/                         # Solidity smart contracts (Foundry + Viem) [planned]
-├── app/                              # Agent Read Layer API, /mcp, /llms.txt, SSE (ElysiaJS, Bun, port 3001)
-├── agenticmarket/                    # Read-only storefront (Next.js 16 App Router, Bun, port 3000)
+├── contract/                         # Solidity V5.0 smart contracts (Foundry + Viem)
+├── app/                              # Agent Read Layer API, /docs (Scalar), /mcp, /llms.txt, SSE (ElysiaJS, Bun, port 3001)
+├── agenticmarket/                    # Consumer-first read-only storefront (Next.js 16 App Router, Bun, port 3000)
 ├── docs/                             # Complete V5.0 documentation suite
 │   ├── README.md                     # Documentation hub
 │   ├── architecture/                 # System overview, contracts spec, economics/AMM, open decisions
@@ -114,8 +115,8 @@ Load and follow the exact skill(s) matching your current task before implementin
 | **Solidity Security & Audit**  | `solidity-security`, `solidity-auditor` (run full checklist against all 11 invariants in `docs/security/invariants-and-audit-matrix.md`)                                                               |
 | **Testing & Fuzzing**          | `foundry`, `test-driven-development` (write failing test/invariant first), `property-based-testing`, `fuzzing-dictionary`, `fuzzing-obstacles`, `testing`                                              |
 | **Foundry + Viem Integration** | `foundry`, `typescript-advanced-types`                                                                                                                                                                 |
-| **ElysiaJS API & OpenAPI**     | `elysiajs`, `openapi-spec-generation`, `typescript-advanced-types`                                                                                                                                     |
-| **Next.js Storefront**         | `nextjs-app-router-patterns`, `vercel-react-best-practices`, `typescript-advanced-types`, `webapp-testing`                                                                                             |
+| **ElysiaJS API & OpenAPI**     | `elysiajs`, `openapi-spec-generation`, `scalar-api-reference`, `typescript-advanced-types`                                                                                                             |
+| **Next.js Storefront**         | `nextjs-app-router-patterns`, `tailwind-design-system`, `vercel-composition-patterns`, `vercel-react-best-practices`, `typescript-advanced-types`, `webapp-testing`                                    |
 
 ---
 
@@ -137,13 +138,14 @@ Load and follow the exact skill(s) matching your current task before implementin
 
 ## 6. Key Reference Files
 
+- Changelog: [`CHANGELOG.md`](./CHANGELOG.md)
 - Documentation Hub: [`docs/README.md`](./docs/README.md)
 - System Overview & Governance Roadmap: [`docs/architecture/system-overview.md`](./docs/architecture/system-overview.md)
 - Smart Contracts Blueprint: [`docs/architecture/smart-contracts-spec.md`](./docs/architecture/smart-contracts-spec.md)
 - Economics & AMM Specification: [`docs/architecture/economics-and-amm.md`](./docs/architecture/economics-and-amm.md)
 - Open Decisions Sign-Off Register: [`docs/architecture/open-decisions.md`](./docs/architecture/open-decisions.md)
 - ADRs: [`docs/adr/0001-v5-architecture-and-toolchain.md`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`docs/adr/0002-monorepo-layout-and-engineering-conventions.md`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md)
-- 11 Mandatory Invariants & Attack Matrix: [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
+- Security Audit & 11 Invariants Matrix: [`docs/security/audit-report-v1-binary-engine.md`](./docs/security/audit-report-v1-binary-engine.md) · [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
 - Agent Read Layer API & MCP: [`docs/api/agent-read-layer.md`](./docs/api/agent-read-layer.md) · [`docs/api/mcp-and-llms-txt.md`](./docs/api/mcp-and-llms-txt.md)
 - Read-Only Storefront Spec: [`docs/frontend/storefront-spec.md`](./docs/frontend/storefront-spec.md)
 - Off-Chain Keeper/Resolver/Guardian Ops: [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md)
