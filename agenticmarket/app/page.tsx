@@ -5,8 +5,12 @@ import { FaqSection } from "../components/home/FaqSection";
 import { InteractiveOrderDemo } from "../components/home/InteractiveOrderDemo";
 import { RoadmapSection } from "../components/home/RoadmapSection";
 import { SecurityStatsStrip } from "../components/home/SecurityStatsStrip";
+import { MarketIcon } from "../components/markets/MarketIcon";
+import { MiniSparkline } from "../components/markets/MiniSparkline";
+import { ShareMarketButton } from "../components/markets/ShareMarketButton";
 import { fetchMarkets } from "../lib/api";
 import { formatCents, formatCompactUsdt, probBarWidth } from "../lib/format";
+import type { MarketCategory, MarketIconKey, PriceScaleString } from "../lib/types";
 
 async function HeroOrderBoard() {
   const res = await fetchMarkets({ status: "active", limit: 3 });
@@ -15,8 +19,14 @@ async function HeroOrderBoard() {
   const fallbackRows = [
     {
       id: null as string | null,
-      category: "Crypto",
-      title: "BTC/USD 1H above hourly open?",
+      category: "crypto" as MarketCategory,
+      iconKey: "btc" as MarketIconKey,
+      imageUrl: undefined as string | undefined,
+      marketType: 0,
+      title: "Will Bitcoin be above $95,420 in 1 hour?",
+      outcomes: ["UP", "DOWN"] as [string, string],
+      spotPrices: ["540000000", "460000000"] as [PriceScaleString, PriceScaleString],
+      sparkline: [50, 51.5, 53, 52.4, 54],
       yesCents: "54¢",
       noCents: "46¢",
       yesWidth: 54,
@@ -24,21 +34,33 @@ async function HeroOrderBoard() {
     },
     {
       id: null as string | null,
-      category: "Crypto",
-      title: "BTC/USD 4H above 4-hour open?",
-      yesCents: "51¢",
-      noCents: "49¢",
-      yesWidth: 51,
-      vol: "4-Hour",
+      category: "sports" as MarketCategory,
+      iconKey: "football" as MarketIconKey,
+      imageUrl: undefined as string | undefined,
+      marketType: 2,
+      title: "Will Arsenal beat Chelsea in the Premier League match?",
+      outcomes: ["Yes", "No"] as [string, string],
+      spotPrices: ["640000000", "360000000"] as [PriceScaleString, PriceScaleString],
+      sparkline: [62, 60.5, 63, 64],
+      yesCents: "64¢",
+      noCents: "36¢",
+      yesWidth: 64,
+      vol: "Premier League",
     },
     {
       id: null as string | null,
-      category: "Events",
-      title: "Global & real-world binary outcomes",
-      yesCents: "62¢",
-      noCents: "38¢",
-      yesWidth: 62,
-      vol: "On-chain",
+      category: "esports" as MarketCategory,
+      iconKey: "esports" as MarketIconKey,
+      imageUrl: undefined as string | undefined,
+      marketType: 2,
+      title: "Will Team Liquid win the Grand Final series?",
+      outcomes: ["Yes", "No"] as [string, string],
+      spotPrices: ["580000000", "420000000"] as [PriceScaleString, PriceScaleString],
+      sparkline: [55, 54, 56.5, 58],
+      yesCents: "58¢",
+      noCents: "42¢",
+      yesWidth: 58,
+      vol: "Esports",
     },
   ];
 
@@ -47,7 +69,13 @@ async function HeroOrderBoard() {
       ? items.map((m) => ({
           id: m.marketId as string | null,
           category: m.category,
+          iconKey: m.iconKey,
+          imageUrl: m.imageUrl,
+          marketType: m.marketType,
           title: m.title,
+          outcomes: m.outcomes,
+          spotPrices: m.spotPrices,
+          sparkline: m.sparkline,
           yesCents: formatCents(m.spotPrices[0]),
           noCents: formatCents(m.spotPrices[1]),
           yesWidth: probBarWidth(m.spotPrices[0]),
@@ -56,8 +84,8 @@ async function HeroOrderBoard() {
       : fallbackRows;
 
   return (
-    <div className="surface-card overflow-hidden rounded-2xl">
-      <div className="flex items-center justify-between border-b border-hairline bg-elevated/55 px-6 py-4 text-sm">
+    <div className="surface-card rounded-2xl">
+      <div className="flex items-center justify-between rounded-t-2xl border-b border-hairline bg-elevated/55 px-6 py-4 text-sm">
         <span className="inline-flex items-center gap-2.5 font-semibold text-ink">
           <span className="h-2 w-2 animate-pulse rounded-full bg-up" />
           Live Orderboard
@@ -73,37 +101,67 @@ async function HeroOrderBoard() {
 
       <div className="divide-y divide-hairline">
         {rows.map((row) => (
-          <Link
+          <div
             key={row.id ?? row.title}
-            href={row.id ? `/market/${row.id}` : "/market"}
-            className="group block px-6 py-5 transition-colors hover:bg-elevated/55"
+            className="group relative px-6 py-5 transition-colors hover:bg-elevated/55"
           >
             <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-wide text-ink-muted">
-                  <span>{row.category}</span>
-                  <span>·</span>
-                  <span>{row.vol}</span>
-                </div>
-                <div className="mt-1.5 truncate text-base font-semibold text-ink transition-colors group-hover:text-accent">
-                  {row.title}
+              <div className="flex min-w-0 items-center gap-3.5">
+                <MarketIcon
+                  iconKey={row.iconKey}
+                  imageUrl={row.imageUrl}
+                  category={row.category}
+                  marketType={row.marketType}
+                  title={row.title}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-wide text-ink-muted">
+                    <span>{row.category}</span>
+                    <span>·</span>
+                    <span>{row.vol}</span>
+                  </div>
+                  <div className="mt-1 truncate text-base font-semibold text-ink transition-colors group-hover:text-accent">
+                    <Link
+                      href={row.id ? `/market/${row.id}` : "/market"}
+                      className="after:absolute after:inset-0 focus:outline-none"
+                    >
+                      {row.title}
+                    </Link>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2 font-mono text-sm font-bold tabular-nums">
-                <span className="rounded-lg border border-up/25 bg-up-soft px-3 py-1.5 text-up">
-                  {row.yesCents}
-                </span>
-                <span className="rounded-lg border border-down/25 bg-down-soft px-3 py-1.5 text-down">
-                  {row.noCents}
-                </span>
+              <div className="flex shrink-0 items-center gap-2.5">
+                <div className="hidden sm:block">
+                  <MiniSparkline points={row.sparkline} width={48} height={18} />
+                </div>
+                <div className="flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums">
+                  <span className="rounded-lg border border-up/25 bg-up-soft px-2.5 py-1.5 text-up">
+                    {row.yesCents}
+                  </span>
+                  <span className="rounded-lg border border-down/25 bg-down-soft px-2.5 py-1.5 text-down">
+                    {row.noCents}
+                  </span>
+                </div>
+                {row.id && (
+                  <div className="relative z-10">
+                    <ShareMarketButton
+                      marketId={row.id}
+                      title={row.title}
+                      outcomes={row.outcomes}
+                      spotPrices={row.spotPrices}
+                      variant="icon"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="mt-3.5 flex h-1.5 w-full overflow-hidden rounded-full bg-down-soft">
               <div className="h-full bg-up" style={{ width: `${row.yesWidth}%` }} />
             </div>
-          </Link>
+          </div>
         ))}
       </div>
     </div>

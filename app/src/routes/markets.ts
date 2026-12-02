@@ -88,6 +88,64 @@ export function createMarketsRoutes(service: ReadLayerService) {
       },
     )
     .get(
+      "/api/v1/markets/:id/history",
+      ({ params, query, set }) => {
+        set.headers["cache-control"] = "no-store";
+        try {
+          return service.getMarketHistory({
+            marketId: params.id,
+            timeframe: query.timeframe,
+            limit: query.limit,
+          });
+        } catch (err) {
+          return handleRouteError(err, set);
+        }
+      },
+      {
+        params: t.Object({ id: HexBytes32Schema }),
+        query: t.Object({
+          timeframe: t.Optional(
+            t.Union([t.Literal("1h"), t.Literal("6h"), t.Literal("24h"), t.Literal("all")]),
+          ),
+          limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
+        }),
+        detail: {
+          tags: ["Markets"],
+          summary: "Get market Yes/No probability history & recent trades",
+          description:
+            "Returns chronological Yes/No probability points (0..10000 bps) reconstructed from MarketCreated + Trade logs, plus newest-first recent trades.",
+        },
+      },
+    )
+    .get(
+      "/api/v1/markets/:id/price-feed",
+      async ({ params, query, set }) => {
+        set.headers["cache-control"] = "no-store";
+        try {
+          return await service.getMarketPriceFeed({
+            marketId: params.id,
+            interval: query.interval,
+            limit: query.limit,
+          });
+        } catch (err) {
+          return handleRouteError(err, set);
+        }
+      },
+      {
+        params: t.Object({ id: HexBytes32Schema }),
+        query: t.Object({
+          interval: t.Optional(t.Union([t.Literal("1m"), t.Literal("5m"), t.Literal("15m")])),
+          limit: t.Optional(t.Numeric({ minimum: 10, maximum: 120 })),
+        }),
+        detail: {
+          tags: ["Markets"],
+          summary: "Get live OHLC candles & target-price delta for crypto price markets",
+          description:
+            "Returns strictly-increasing OHLC candles, on-chain Chainlink targetPrice, live currentPrice, and deltaUsd/deltaPercent.",
+        },
+      },
+    )
+    .get(
       "/api/v1/resolved",
       ({ query, set }) => {
         set.headers["cache-control"] = "public, max-age=30, stale-while-revalidate=10";

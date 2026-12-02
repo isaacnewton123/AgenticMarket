@@ -8,8 +8,10 @@ import type { EventBus } from "./event-bus.ts";
 import {
   buildDefaultTitleAndRules,
   calcInitialSeedReserves,
+  defaultIconKeyForCategory,
   type IndexedMarket,
   type MarketCategory,
+  type MarketIconKey,
   type MarketRulesJson,
   type MarketStore,
 } from "./store.ts";
@@ -17,6 +19,9 @@ import {
 interface MarketMetadataOverride {
   title: string;
   category: MarketCategory;
+  iconKey?: MarketIconKey;
+  imageUrl?: string;
+  assetSymbol?: string;
   outcomes: [string, string];
   rules: MarketRulesJson;
 }
@@ -94,6 +99,21 @@ export class BinaryEngineIndexer {
         return this.store.getLastIndexedBlock();
       }
 
+      const blockTimestampCache = new Map<bigint, number>();
+      const resolveBlockTime = async (blockNumber: bigint | null): Promise<number> => {
+        if (blockNumber === null) return Math.floor(Date.now() / 1000);
+        const cached = blockTimestampCache.get(blockNumber);
+        if (cached !== undefined) return cached;
+        try {
+          const blk = await this.client.getBlock({ blockNumber });
+          const ts = Number(blk.timestamp);
+          blockTimestampCache.set(blockNumber, ts);
+          return ts;
+        } catch {
+          return Math.floor(Date.now() / 1000);
+        }
+      };
+
       // Process in chunks of up to 2,000 blocks to stay well within BSC RPC log limits
       let cursor = this.nextFromBlock;
       while (cursor <= latestBlock) {
@@ -105,7 +125,8 @@ export class BinaryEngineIndexer {
         });
 
         for (const log of logs) {
-          this.processLog(log);
+          const logTs = await resolveBlockTime(log.blockNumber);
+          this.processLog(log, logTs);
         }
 
         this.store.setLastIndexedBlock(toBlock);
@@ -119,12 +140,15 @@ export class BinaryEngineIndexer {
     }
   }
 
-  private processLog(log: {
-    data: Hex;
-    topics: readonly Hex[];
-    blockNumber: bigint | null;
-    transactionHash: Hex | null;
-  }): void {
+  private processLog(
+    log: {
+      data: Hex;
+      topics: readonly Hex[];
+      blockNumber: bigint | null;
+      transactionHash: Hex | null;
+    },
+    eventTimestamp?: number,
+  ): void {
     if (log.topics.length === 0) return;
 
     let decoded: ReturnType<typeof decodeEventLog<typeof BinaryEngineAbi>>;
@@ -140,15 +164,22 @@ export class BinaryEngineIndexer {
 
     const blockNumber = log.blockNumber ?? 0n;
     const txHash = log.transactionHash ?? ("0x" as Hex);
-    const nowSec = Math.floor(Date.now() / 1000);
+    const nowSec = eventTimestamp ?? Math.floor(Date.now() / 1000);
 
     switch (decoded.eventName) {
       case "MarketCreated": {
         const { marketId, marketType, key } = decoded.args;
         const marketKey = fromMarketKeyTuple(key);
         const override = this.metadataCatalog.get(marketKey.rulesHash.toLowerCase());
-        const { title, category, outcomes, rules } =
-          override ?? buildDefaultTitleAndRules(marketKey);
+        const defaults = buildDefaultTitleAndRules(marketKey);
+        const title = override?.title ?? defaults.title;
+        const category = override?.category ?? defaults.category;
+        const outcomes = override?.outcomes ?? defaults.outcomes;
+        const rules = override?.rules ?? defaults.rules;
+        const iconKey =
+          override?.iconKey ?? defaultIconKeyForCategory(category, Number(marketType));
+        const imageUrl = override?.imageUrl ?? defaults.imageUrl;
+        const assetSymbol = override?.assetSymbol ?? defaults.assetSymbol;
         const { r0, r1, v0, v1, spot } = calcInitialSeedReserves(marketKey);
 
         const market: IndexedMarket = {
@@ -158,6 +189,9 @@ export class BinaryEngineIndexer {
           marketType: Number(marketType),
           title,
           category,
+          iconKey,
+          imageUrl,
+          assetSymbol,
           outcomes,
           marketKey,
           statusCode: 1,

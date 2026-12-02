@@ -2,11 +2,15 @@ import type {
   AddressString,
   AgentPortfolioResponse,
   ApiResult,
+  CandleInterval,
   HealthResponse,
   HexString,
+  HistoryTimeframe,
   LeaderboardEntry,
   MarketCategory,
   MarketDetail,
+  MarketHistoryResponse,
+  MarketPriceFeedResponse,
   MarketStatus,
   MarketSummary,
   ResolvedMarketItem,
@@ -84,6 +88,28 @@ export async function fetchMarkets(params?: {
 
 export async function fetchMarketDetail(marketId: string): Promise<ApiResult<MarketDetail>> {
   return requestJson(`/api/v1/markets/${marketId}`);
+}
+
+export async function fetchMarketHistory(
+  marketId: string,
+  params?: { timeframe?: HistoryTimeframe; limit?: number },
+): Promise<ApiResult<MarketHistoryResponse>> {
+  const qs = new URLSearchParams();
+  if (params?.timeframe) qs.set("timeframe", params.timeframe);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson(`/api/v1/markets/${marketId}/history${suffix}`);
+}
+
+export async function fetchMarketPriceFeed(
+  marketId: string,
+  params?: { interval?: CandleInterval; limit?: number },
+): Promise<ApiResult<MarketPriceFeedResponse>> {
+  const qs = new URLSearchParams();
+  if (params?.interval) qs.set("interval", params.interval);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson(`/api/v1/markets/${marketId}/price-feed${suffix}`);
 }
 
 export async function fetchQuote(params: {

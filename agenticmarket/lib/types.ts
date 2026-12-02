@@ -10,6 +10,17 @@ export type PriceScaleString = string; // Base-10 integer string (PRICE_SCALE = 
 
 export type EngineKind = "binary" | "multi";
 export type MarketCategory = "crypto" | "sports" | "esports" | "culture" | "macro";
+export type MarketIconKey =
+  | "btc"
+  | "eth"
+  | "crypto"
+  | "football"
+  | "sports"
+  | "esports"
+  | "culture"
+  | "default";
+export type HistoryTimeframe = "1h" | "6h" | "24h" | "all";
+export type CandleInterval = "1m" | "5m" | "15m";
 export type MarketStatus =
   | "active"
   | "closed"
@@ -42,10 +53,14 @@ export interface MarketSummary {
   marketType: number;
   title: string;
   category: MarketCategory;
+  iconKey?: MarketIconKey;
+  imageUrl?: string;
+  assetSymbol?: string;
   status: MarketStatus;
   outcomes: [string, string];
   spotPrices: [PriceScaleString, PriceScaleString];
   twapPrices: [PriceScaleString, PriceScaleString];
+  sparkline?: number[];
   collateralUnits: UnitString;
   volume24hUnits: UnitString;
   currentFeeBps: number;
@@ -135,6 +150,10 @@ export interface ResolvedMarketItem {
   engine: EngineKind;
   marketType: number;
   title: string;
+  category?: MarketCategory;
+  iconKey?: MarketIconKey;
+  imageUrl?: string;
+  assetSymbol?: string;
   status: "final" | "void";
   outcomes: [string, string];
   outcome: number | null;
@@ -242,6 +261,52 @@ export type MarketStreamEvent =
         frozenTwap: [PriceScaleString, PriceScaleString];
       };
     };
+
+export interface ProbabilityPoint {
+  time: number;
+  yesBps: number;
+  noBps: number;
+}
+
+export interface MarketHistoryTrade {
+  txHash: HexString;
+  trader: AddressString;
+  action: "buy" | "sell";
+  side: 0 | 1;
+  collateralUnits: UnitString;
+  sharesUnits: UnitString;
+  priceBps: number;
+  timestamp: number;
+}
+
+export interface MarketHistoryResponse {
+  marketId: HexString;
+  engine: EngineKind;
+  timeframe: HistoryTimeframe;
+  outcomes: [string, string];
+  points: ProbabilityPoint[];
+  recentTrades: MarketHistoryTrade[];
+}
+
+export interface OhlcCandle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+export interface MarketPriceFeedResponse {
+  marketId: HexString;
+  symbol: string;
+  interval: CandleInterval;
+  targetPrice: number;
+  currentPrice: number;
+  deltaUsd: number;
+  deltaPercent: number;
+  source: "live-market" | "chainlink-sim";
+  candles: OhlcCandle[];
+}
 
 export type ApiResult<T> =
   | { ok: true; data: T }
