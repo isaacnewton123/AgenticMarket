@@ -187,7 +187,7 @@ contract BinaryEngine is EngineBase, IBinaryEngine {
             newBasis = uint256(pos.netCostBasis) + uint256(collateralIn);
         }
         if (newBasis > key.maxPosition) {
-            revert EngineErrors.MaxPositionExceeded(uint40(newBasis), key.maxPosition);
+            revert EngineErrors.MaxPositionExceeded(newBasis, key.maxPosition);
         }
 
         _updateTwap(id, key.startTime, key.cutoffTime, p.reserve0, p.reserve1);
@@ -490,6 +490,9 @@ contract BinaryEngine is EngineBase, IBinaryEngine {
         bool fromPaused = (st == uint8(MarketStatus.Paused));
         if (!fromPaused) {
             if (st != uint8(MarketStatus.Active)) revert EngineErrors.MarketNotActive(st);
+        }
+        // Non-VOID outcomes are only valid for trend markets at/after cutoffTime (fixes M-01 & M-02)
+        if (proposedOutcome != MarketConstants.VOID_OUTCOME || !fromPaused) {
             if (key.marketType != MarketConstants.MARKET_TYPE_TREND_BINARY) {
                 revert EngineErrors.InvalidMarketType();
             }
@@ -538,6 +541,7 @@ contract BinaryEngine is EngineBase, IBinaryEngine {
         if (st != uint8(MarketStatus.Proposed)) revert EngineErrors.MarketNotActive(st);
 
         Resolution storage res = _resolutions[id];
+        if (msg.sender == res.proposer) revert EngineErrors.AlreadyProposed();
         if (block.timestamp > _disputeDeadline(key, p.flags, res.proposalTime)) {
             revert EngineErrors.DisputeWindowClosed();
         }

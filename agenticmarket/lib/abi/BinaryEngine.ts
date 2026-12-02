@@ -3563,6 +3563,11 @@ export const BinaryEngineAbi = [
   },
   {
     type: "error",
+    name: "AlreadyProposed",
+    inputs: [],
+  },
+  {
+    type: "error",
     name: "BelowMinTradeAmount",
     inputs: [
       {
@@ -3739,8 +3744,8 @@ export const BinaryEngineAbi = [
     inputs: [
       {
         name: "newBasis",
-        type: "uint40",
-        internalType: "uint40",
+        type: "uint256",
+        internalType: "uint256",
       },
       {
         name: "cap",

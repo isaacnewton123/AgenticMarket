@@ -198,7 +198,8 @@ abstract contract EngineBase is ReentrancyGuardTransient, IEngineBase {
     {
         if (maxSeedPerMarket_ > type(uint40).max) revert EngineErrors.InvalidSeed();
         VaultState memory v = _vault;
-        v.bucketLevel = LeakyBucketLib.previewLevel(v, block.timestamp);
+        uint48 lvl = LeakyBucketLib.previewLevel(v, block.timestamp);
+        v.bucketLevel = lvl > maxOutflowPerWindow_ ? maxOutflowPerWindow_ : lvl;
         v.lastLeakTime = uint40(block.timestamp);
         v.maxOutflowPerWindow = maxOutflowPerWindow_;
         v.maxSeedPerMarket = maxSeedPerMarket_;

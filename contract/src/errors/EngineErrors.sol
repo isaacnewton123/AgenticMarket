@@ -27,7 +27,7 @@ library EngineErrors {
     // ---- Trading ----
     error DeadlineExpired();
     error BelowMinTradeAmount(uint48 amount);
-    error MaxPositionExceeded(uint40 newBasis, uint40 cap);
+    error MaxPositionExceeded(uint256 newBasis, uint40 cap);
     error SlippageExceeded(uint256 actualOut, uint256 minOut);
     error InsufficientShares();
     error NotVerifiedAgent(address account);

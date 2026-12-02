@@ -98,8 +98,13 @@ contract BinaryEngineInvariantTest is Test {
         }
 
         uint256 engineUsdt = usdt.balanceOf(address(engine));
-        assertGe(engineUsdt, totalAccounted * MarketConstants.WEI_PER_UNIT, "INV-1 solvency breach");
-        assertEq(engineUsdt % MarketConstants.WEI_PER_UNIT, 0, "INV-5 1-wei drift");
+        uint256 donated = handler.ghostDonatedWei();
+        assertGe(engineUsdt, donated, "INV-1 donation underflow");
+        uint256 protocolUsdt = engineUsdt - donated;
+        assertGe(
+            protocolUsdt, totalAccounted * MarketConstants.WEI_PER_UNIT, "INV-1 solvency breach"
+        );
+        assertEq(protocolUsdt % MarketConstants.WEI_PER_UNIT, 0, "INV-5 1-wei drift");
     }
 
     /// @notice INV-2 (Per-Market Complete-Set Conservation & Redemption Solvency) + INV-6 (Sweep Non-Interference)
