@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "dev:local": "bun scripts/dev-local.ts"
+  },
   "dependencies": {},
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

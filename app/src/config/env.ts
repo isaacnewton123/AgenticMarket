@@ -18,6 +18,7 @@ export interface AppConfig {
   rateLimitRpcPerMin: number;
   sseMaxPerIp: number;
   houseAgentAddresses: Set<string>;
+  marketMetadataPath: string | null;
 }
 
 const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
@@ -86,5 +87,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     rateLimitRpcPerMin: parseIntEnv(env.RATE_LIMIT_RPC_PER_MIN, 60, 1),
     sseMaxPerIp: parseIntEnv(env.SSE_MAX_PER_IP, 3, 1),
     houseAgentAddresses: houseAddresses,
+    marketMetadataPath: env.MARKET_METADATA_PATH?.trim() || null,
   };
 }

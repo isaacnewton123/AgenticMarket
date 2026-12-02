@@ -1,0 +1,21 @@
+{
+  "name": "agentic-market-workers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit",
+    "keeper": "bun run src/index.ts --mode=keeper",
+    "watcher": "bun run src/index.ts --mode=watcher",
+    "guardian": "bun run src/index.ts --mode=guardian",
+    "curator": "bun run src/index.ts --mode=curator"
+  },
+  "dependencies": {
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^5"
+  }
+}
