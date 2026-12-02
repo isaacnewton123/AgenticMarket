@@ -385,6 +385,16 @@ async function main() {
       {
         title: string;
         category: "crypto" | "sports" | "esports" | "culture" | "macro";
+        iconKey:
+          | "btc"
+          | "eth"
+          | "crypto"
+          | "football"
+          | "sports"
+          | "esports"
+          | "culture"
+          | "default";
+        assetSymbol?: string;
         outcomes: [string, string];
         rules: CanonicalMarketRules;
       }
@@ -393,11 +403,20 @@ async function main() {
     const registerMetadata = (
       title: string,
       category: "crypto" | "sports" | "esports" | "culture" | "macro",
+      iconKey: "btc" | "eth" | "crypto" | "football" | "sports" | "esports" | "culture" | "default",
       outcomes: [string, string],
       rules: CanonicalMarketRules,
+      assetSymbol?: string,
     ): Hex => {
       const hash = computeRulesHash(rules);
-      metadataCatalog[hash.toLowerCase()] = { title, category, outcomes, rules };
+      metadataCatalog[hash.toLowerCase()] = {
+        title,
+        category,
+        iconKey,
+        assetSymbol,
+        outcomes,
+        rules,
+      };
       return hash;
     };
 
@@ -414,7 +433,7 @@ async function main() {
       tieRule: "Exact tie resolves Yes (UP).",
       voidConditions: ["Chainlink feed unavailable past 24 hours."],
     };
-    registerMetadata(histRules.question, "crypto", ["UP", "DOWN"], histRules);
+    registerMetadata(histRules.question, "crypto", "btc", ["UP", "DOWN"], histRules, "BTC");
 
     await testClient.setNextBlockTimestamp({ timestamp: BigInt(histStart) });
     await waitTx(
@@ -538,7 +557,7 @@ async function main() {
       tieRule: "Exact tie ($95,420.00) resolves UP.",
       voidConditions: ["Chainlink BTC/USD feed remains stale past 24 hours."],
     };
-    registerMetadata(btc1hRules.question, "crypto", ["UP", "DOWN"], btc1hRules);
+    registerMetadata(btc1hRules.question, "crypto", "btc", ["UP", "DOWN"], btc1hRules, "BTC");
     const btc1hKey = buildPriceMarketKey({
       horizon: "1h",
       startTime: liveNow,
@@ -557,7 +576,7 @@ async function main() {
       tieRule: "Exact tie ($95,420.00) resolves UP.",
       voidConditions: ["Chainlink BTC/USD feed remains stale past 24 hours."],
     };
-    registerMetadata(btc4hRules.question, "crypto", ["UP", "DOWN"], btc4hRules);
+    registerMetadata(btc4hRules.question, "crypto", "btc", ["UP", "DOWN"], btc4hRules, "BTC");
     const btc4hKey = buildPriceMarketKey({
       horizon: "4h",
       startTime: liveNow,
@@ -592,7 +611,7 @@ async function main() {
         "Match abandoned without an official Premier League result",
       ],
     };
-    registerMetadata(sportsRules.question, "sports", ["Yes", "No"], sportsRules);
+    registerMetadata(sportsRules.question, "sports", "football", ["Yes", "No"], sportsRules);
     const sportsKey = buildTrendMarketKey({
       startTime: liveNow,
       cutoffTime: liveNow + 18 * 3600,
@@ -614,7 +633,7 @@ async function main() {
       tieRule: "Grand Final series plays to a winner; walkover follows official organizer ruling.",
       voidConditions: ["Series canceled or forfeited without an official winner."],
     };
-    registerMetadata(esportsRules.question, "esports", ["Yes", "No"], esportsRules);
+    registerMetadata(esportsRules.question, "esports", "esports", ["Yes", "No"], esportsRules);
     const esportsKey = buildTrendMarketKey({
       startTime: liveNow,
       cutoffTime: liveNow + 28 * 3600,
@@ -637,14 +656,22 @@ async function main() {
     // Write local metadata catalog JSON for `app/` indexer
     writeFileSync(metadataPath, JSON.stringify(metadataCatalog, null, 2), "utf8");
 
-    // Execute realistic trades across all 4 live markets so odds shift naturally & volume populates
+    // Execute realistic multi-step interleaved trades across all 4 live markets
+    // advancing Anvil timestamps between trades so odds charts & sparklines show rich curves!
     const tradeDeadline = liveNow + 3000;
+    let tradeCursor = liveNow + 60;
+    const stepBlockTime = async (deltaSec = 90) => {
+      tradeCursor += deltaSec;
+      await testClient.setNextBlockTimestamp({ timestamp: BigInt(tradeCursor) });
+    };
+
+    await stepBlockTime(60);
     const buyReceipt = await waitTx(
       await alphaWallet.writeContract({
         address: engineAddr,
         abi: BinaryEngineAbi,
         functionName: "buy",
-        args: [btc1hKey, 0, 18_000_000, 1, tradeDeadline],
+        args: [btc1hKey, 0, 12_000_000, 1, tradeDeadline],
       }),
     );
     const alphaBuyEv = buyReceipt.logs
@@ -652,10 +679,31 @@ async function main() {
       .map((l) => decodeEventLog({ abi: BinaryEngineAbi, data: l.data, topics: l.topics }))
       .find((e) => e.eventName === "Trade");
 
-    // Partial sell by Alpha on BTC 1h to populate realistic two-way volume
+    await stepBlockTime(120);
+    await waitTx(
+      await houseWallet.writeContract({
+        address: engineAddr,
+        abi: BinaryEngineAbi,
+        functionName: "buy",
+        args: [btc1hKey, 1, 7_000_000, 1, tradeDeadline],
+      }),
+    );
+
+    await stepBlockTime(120);
+    await waitTx(
+      await betaWallet.writeContract({
+        address: engineAddr,
+        abi: BinaryEngineAbi,
+        functionName: "buy",
+        args: [btc1hKey, 0, 14_000_000, 1, tradeDeadline],
+      }),
+    );
+
+    // Partial sell by Alpha on BTC 1h to populate realistic two-way activity & odds movement
     if (alphaBuyEv?.eventName === "Trade") {
-      const sellShares = Math.floor(Number(alphaBuyEv.args.shares) / 4);
+      const sellShares = Math.floor(Number(alphaBuyEv.args.shares) / 3);
       if (sellShares > 2_000_000) {
+        await stepBlockTime(120);
         await waitTx(
           await alphaWallet.writeContract({
             address: engineAddr,
@@ -667,14 +715,17 @@ async function main() {
       }
     }
 
+    await stepBlockTime(90);
     await waitTx(
-      await houseWallet.writeContract({
+      await gammaWallet.writeContract({
         address: engineAddr,
         abi: BinaryEngineAbi,
         functionName: "buy",
-        args: [btc1hKey, 1, 5_000_000, 1, tradeDeadline],
+        args: [btc1hKey, 0, 9_000_000, 1, tradeDeadline],
       }),
     );
+
+    await stepBlockTime(90);
     await waitTx(
       await betaWallet.writeContract({
         address: engineAddr,
@@ -683,22 +734,35 @@ async function main() {
         args: [btc4hKey, 0, 14_000_000, 1, tradeDeadline],
       }),
     );
+    await stepBlockTime(120);
     await waitTx(
       await gammaWallet.writeContract({
         address: engineAddr,
         abi: BinaryEngineAbi,
         functionName: "buy",
-        args: [btc4hKey, 1, 9_000_000, 1, tradeDeadline],
+        args: [btc4hKey, 1, 11_000_000, 1, tradeDeadline],
       }),
     );
+    await stepBlockTime(90);
     await waitTx(
       await alphaWallet.writeContract({
         address: engineAddr,
         abi: BinaryEngineAbi,
         functionName: "buy",
-        args: [sportsKey, 0, 25_000_000, 1, tradeDeadline],
+        args: [btc4hKey, 0, 8_000_000, 1, tradeDeadline],
       }),
     );
+
+    await stepBlockTime(90);
+    await waitTx(
+      await alphaWallet.writeContract({
+        address: engineAddr,
+        abi: BinaryEngineAbi,
+        functionName: "buy",
+        args: [sportsKey, 0, 18_000_000, 1, tradeDeadline],
+      }),
+    );
+    await stepBlockTime(120);
     await waitTx(
       await gammaWallet.writeContract({
         address: engineAddr,
@@ -707,20 +771,41 @@ async function main() {
         args: [sportsKey, 1, 15_000_000, 1, tradeDeadline],
       }),
     );
-    await waitTx(
-      await houseWallet.writeContract({
-        address: engineAddr,
-        abi: BinaryEngineAbi,
-        functionName: "buy",
-        args: [esportsKey, 0, 20_000_000, 1, tradeDeadline],
-      }),
-    );
+    await stepBlockTime(90);
     await waitTx(
       await betaWallet.writeContract({
         address: engineAddr,
         abi: BinaryEngineAbi,
         functionName: "buy",
-        args: [esportsKey, 1, 10_000_000, 1, tradeDeadline],
+        args: [sportsKey, 0, 14_000_000, 1, tradeDeadline],
+      }),
+    );
+
+    await stepBlockTime(90);
+    await waitTx(
+      await houseWallet.writeContract({
+        address: engineAddr,
+        abi: BinaryEngineAbi,
+        functionName: "buy",
+        args: [esportsKey, 0, 16_000_000, 1, tradeDeadline],
+      }),
+    );
+    await stepBlockTime(120);
+    await waitTx(
+      await betaWallet.writeContract({
+        address: engineAddr,
+        abi: BinaryEngineAbi,
+        functionName: "buy",
+        args: [esportsKey, 1, 12_000_000, 1, tradeDeadline],
+      }),
+    );
+    await stepBlockTime(90);
+    await waitTx(
+      await gammaWallet.writeContract({
+        address: engineAddr,
+        abi: BinaryEngineAbi,
+        functionName: "buy",
+        args: [esportsKey, 0, 11_000_000, 1, tradeDeadline],
       }),
     );
 
@@ -823,10 +908,46 @@ async function main() {
       if (healthRes.status !== 200) throw new Error(`/health returned ${healthRes.status}`);
 
       const marketsJson = (await (await fetch(`${apiUrl}/api/v1/markets`)).json()) as {
-        items: unknown[];
+        items: Array<{
+          marketId: string;
+          marketType: number;
+          sparkline?: number[];
+          iconKey?: string;
+        }>;
       };
       if (marketsJson.items.length < 4) {
         throw new Error(`Expected >= 4 markets, got ${marketsJson.items.length}`);
+      }
+
+      const priceMarket = marketsJson.items.find((m) => m.marketType <= 1);
+      if (!priceMarket) {
+        throw new Error("Expected at least 1 BTC price market in /api/v1/markets.");
+      }
+
+      const historyRes = await fetch(`${apiUrl}/api/v1/markets/${priceMarket.marketId}/history`);
+      if (historyRes.status !== 200) {
+        throw new Error(`/history returned HTTP ${historyRes.status}`);
+      }
+      const historyJson = (await historyRes.json()) as {
+        points: unknown[];
+        recentTrades: unknown[];
+      };
+      if (historyJson.points.length < 2) {
+        throw new Error(`Expected >= 2 probability points, got ${historyJson.points.length}`);
+      }
+
+      const feedRes = await fetch(
+        `${apiUrl}/api/v1/markets/${priceMarket.marketId}/price-feed?interval=1m&limit=60`,
+      );
+      if (feedRes.status !== 200) {
+        throw new Error(`/price-feed returned HTTP ${feedRes.status}`);
+      }
+      const feedJson = (await feedRes.json()) as {
+        targetPrice: number;
+        candles: Array<{ time: number }>;
+      };
+      if (feedJson.candles.length < 10 || feedJson.targetPrice <= 0) {
+        throw new Error("Invalid price-feed response payload.");
       }
 
       const resolvedJson = (await (await fetch(`${apiUrl}/api/v1/resolved`)).json()) as {
@@ -846,7 +967,7 @@ async function main() {
       const docsRes = await fetch(`${apiUrl}/docs`);
       if (docsRes.status !== 200) throw new Error(`/docs returned ${docsRes.status}`);
 
-      for (const route of ["/", "/market", "/developers"]) {
+      for (const route of ["/", "/market", `/market/${priceMarket.marketId}`, "/developers"]) {
         const res = await fetch(`${webUrl}${route}`);
         if (res.status !== 200) {
           throw new Error(`Storefront ${route} returned HTTP ${res.status}`);
@@ -859,10 +980,16 @@ async function main() {
       console.log(
         `  - /api/v1/markets: ${marketsJson.items.length} markets (${activeCount} active)`,
       );
+      console.log(
+        `  - /api/v1/markets/:id/history: 200 OK (${historyJson.points.length} pts, ${historyJson.recentTrades.length} trades)`,
+      );
+      console.log(
+        `  - /api/v1/markets/:id/price-feed: 200 OK (${feedJson.candles.length} candles, target=$${feedJson.targetPrice})`,
+      );
       console.log(`  - /api/v1/resolved: ${resolvedJson.items.length} settled market(s)`);
       console.log(`  - /api/v1/leaderboard: ${lbJson.items.length} ranked agents`);
       console.log(`  - /docs (Scalar UI): 200 OK`);
-      console.log(`  - Storefront /, /market, /developers: 200 OK`);
+      console.log(`  - Storefront /, /market, /market/[id], /developers: 200 OK`);
       cleanup();
       process.exit(0);
     }

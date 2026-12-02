@@ -2,6 +2,7 @@ import type { Address, Hex, PublicClient } from "viem";
 import type { AppConfig } from "../config/env.ts";
 import {
   deriveStatusLabel,
+  type HistoryTimeframe,
   type IndexedMarket,
   type MarketCategory,
   type MarketStatusLabel,
@@ -25,6 +26,7 @@ import {
   spotPricesBinary,
   WEI_PER_UNIT,
 } from "../lib/math.ts";
+import { type CandleInterval, fetchMarketPriceFeed } from "../lib/price-feed.ts";
 import { fetchLiveBinarySnapshot, fetchLiveBondAccount } from "../lib/viem.ts";
 
 export class ReadLayerError extends Error {
@@ -610,6 +612,10 @@ export class ReadLayerService {
         engine: m.engine,
         marketType: m.marketType,
         title: m.title,
+        category: m.category,
+        iconKey: m.iconKey,
+        imageUrl: m.imageUrl,
+        assetSymbol: m.assetSymbol,
         status: m.statusCode === 5 ? "final" : "void",
         outcomes: m.outcomes,
         outcome: m.outcome,
@@ -698,6 +704,49 @@ export class ReadLayerService {
         txHash: t.txHash,
       })),
     };
+  }
+
+  getMarketHistory(params: { marketId: string; timeframe?: HistoryTimeframe; limit?: number }) {
+    const market = this.requireMarket(params.marketId);
+    const timeframe = params.timeframe ?? "all";
+    const limit = params.limit ?? 50;
+    const { points, recentTrades } = this.store.getMarketHistory(market, timeframe, limit);
+    return {
+      marketId: market.marketId,
+      engine: market.engine,
+      timeframe,
+      outcomes: market.outcomes,
+      points,
+      recentTrades,
+    };
+  }
+
+  async getMarketPriceFeed(params: {
+    marketId: string;
+    interval?: CandleInterval;
+    limit?: number;
+  }) {
+    const market = this.requireMarket(params.marketId);
+    const startPriceRaw = BigInt(market.marketKey.startPrice);
+    if (market.marketType > 1 || startPriceRaw <= 0n) {
+      throw new ReadLayerError(
+        400,
+        "NOT_A_PRICE_MARKET",
+        "Live token OHLC price feed is only available for crypto price markets.",
+        { marketId: market.marketId, marketType: market.marketType },
+      );
+    }
+
+    const targetPrice = Number(startPriceRaw) / 1e8;
+    const symbol = market.assetSymbol ? `${market.assetSymbol}/USD` : "BTC/USD";
+    return fetchMarketPriceFeed({
+      chainId: this.config.chainId,
+      marketId: market.marketId,
+      symbol,
+      targetPrice,
+      interval: params.interval ?? "1m",
+      limit: params.limit ?? 60,
+    });
   }
 
   getLeaderboard(query: {

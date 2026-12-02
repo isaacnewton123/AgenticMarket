@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { MarketIcon } from "../../components/markets/MarketIcon";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { fetchResolvedMarkets } from "../../lib/api";
@@ -37,21 +38,31 @@ async function ResolvedList() {
           className="surface-card rounded-xl p-4.5 transition-colors hover:border-border-strong"
         >
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <StatusBadge status={item.status} />
-                {item.settledAt && (
-                  <span className="font-mono text-[11px] text-ink-muted">
-                    Settled {formatUtcDateTime(item.settledAt)}
-                  </span>
-                )}
+            <div className="flex items-start gap-3">
+              <MarketIcon
+                iconKey={item.iconKey}
+                imageUrl={item.imageUrl}
+                category={item.category}
+                marketType={item.marketType}
+                title={item.title}
+                size="sm"
+              />
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={item.status} />
+                  {item.settledAt && (
+                    <span className="font-mono text-[11px] text-ink-muted">
+                      Settled {formatUtcDateTime(item.settledAt)}
+                    </span>
+                  )}
+                </div>
+                <Link
+                  href={`/market/${item.marketId}`}
+                  className="block text-[15px] font-semibold tracking-[-0.01em] text-ink transition-colors hover:text-accent"
+                >
+                  {item.title}
+                </Link>
               </div>
-              <Link
-                href={`/market/${item.marketId}`}
-                className="block text-[15px] font-semibold tracking-[-0.01em] text-ink transition-colors hover:text-accent"
-              >
-                {item.title}
-              </Link>
             </div>
 
             <div className="flex flex-wrap items-center gap-5 text-xs tabular-nums">

@@ -19,6 +19,34 @@ export type MarketStatusLabel =
   | "void";
 
 export type MarketCategory = "crypto" | "sports" | "esports" | "culture" | "macro";
+export type MarketIconKey =
+  | "btc"
+  | "eth"
+  | "crypto"
+  | "football"
+  | "sports"
+  | "esports"
+  | "culture"
+  | "default";
+
+export type HistoryTimeframe = "1h" | "6h" | "24h" | "all";
+
+export interface ProbabilityPoint {
+  time: number;
+  yesBps: number;
+  noBps: number;
+}
+
+export interface MarketHistoryTrade {
+  txHash: Hex;
+  trader: Address;
+  action: "buy" | "sell";
+  side: 0 | 1;
+  collateralUnits: string;
+  sharesUnits: string;
+  priceBps: number;
+  timestamp: number;
+}
 
 export interface IndexedResolution {
   status: string;
@@ -51,6 +79,9 @@ export interface IndexedMarket {
   marketType: number;
   title: string;
   category: MarketCategory;
+  iconKey: MarketIconKey;
+  imageUrl?: string;
+  assetSymbol?: string;
   outcomes: [string, string];
   marketKey: MarketKeyJson;
   statusCode: number; // 1=Active, 2=Paused, 3=Proposed, 4=Disputed, 5=Final, 6=Void
@@ -138,9 +169,33 @@ function formatPrice8(price: bigint): string {
   return `$${whole.toLocaleString("en-US")}.${frac}`;
 }
 
+export function defaultIconKeyForCategory(
+  category: MarketCategory,
+  marketType: number,
+): MarketIconKey {
+  if (marketType === MARKET_TYPE_PRICE_BTC_1H || marketType === MARKET_TYPE_PRICE_BTC_4H) {
+    return "btc";
+  }
+  switch (category) {
+    case "crypto":
+      return "crypto";
+    case "sports":
+      return "football";
+    case "esports":
+      return "esports";
+    case "culture":
+      return "culture";
+    default:
+      return "default";
+  }
+}
+
 export function buildDefaultTitleAndRules(key: MarketKeyJson): {
   title: string;
   category: MarketCategory;
+  iconKey: MarketIconKey;
+  imageUrl?: string;
+  assetSymbol?: string;
   outcomes: [string, string];
   rules: MarketRulesJson;
 } {
@@ -152,6 +207,8 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
     return {
       title,
       category: "crypto",
+      iconKey: "btc",
+      assetSymbol: "BTC",
       outcomes: ["UP", "DOWN"],
       rules: {
         version: "1.0",
@@ -172,6 +229,7 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
   return {
     title,
     category: "culture",
+    iconKey: "culture",
     outcomes: ["YES", "NO"],
     rules: {
       version: "1.0",
@@ -459,6 +517,110 @@ export class MarketStore {
     }));
   }
 
+  getMarketHistory(
+    market: IndexedMarket,
+    timeframe: HistoryTimeframe = "all",
+    tradeLimit = 50,
+    nowSec = Math.floor(Date.now() / 1000),
+  ): {
+    points: ProbabilityPoint[];
+    recentTrades: MarketHistoryTrade[];
+  } {
+    const idLower = market.marketId.toLowerCase();
+    const marketTrades = this.trades
+      .filter((tr) => tr.marketId.toLowerCase() === idLower)
+      .sort((a, b) =>
+        a.timestamp !== b.timestamp
+          ? a.timestamp - b.timestamp
+          : Number(a.blockNumber - b.blockNumber),
+      );
+
+    const launchYesBps = Math.min(Math.max(market.marketKey.initialProbBps[0] ?? 5000, 100), 9900);
+    const currentYesBps = Number((market.spotPrices[0] * 10_000n) / PRICE_SCALE);
+
+    // Ensure launch point is strictly earlier than trades/now so chart always has a clean span
+    const firstTradeTs = marketTrades[0]?.timestamp;
+    const rawLaunchTs = market.createdAt > 0 ? market.createdAt : nowSec - 600;
+    const launchTs =
+      firstTradeTs !== undefined
+        ? Math.min(rawLaunchTs, firstTradeTs - 60)
+        : Math.min(rawLaunchTs, nowSec - 60);
+
+    const rawPoints: ProbabilityPoint[] = [
+      { time: launchTs, yesBps: launchYesBps, noBps: 10_000 - launchYesBps },
+    ];
+
+    for (const tr of marketTrades) {
+      const yesBps = Number((tr.price0After * 10_000n) / PRICE_SCALE);
+      const last = rawPoints[rawPoints.length - 1];
+      const nextTime = last && tr.timestamp <= last.time ? last.time + 1 : tr.timestamp;
+      rawPoints.push({
+        time: nextTime,
+        yesBps,
+        noBps: 10_000 - yesBps,
+      });
+    }
+
+    const lastPt = rawPoints[rawPoints.length - 1];
+    const endTime = Math.max(nowSec, (lastPt?.time ?? nowSec) + 1);
+    rawPoints.push({
+      time: endTime,
+      yesBps: currentYesBps,
+      noBps: 10_000 - currentYesBps,
+    });
+
+    const windowSec =
+      timeframe === "1h" ? 3600 : timeframe === "6h" ? 21_600 : timeframe === "24h" ? 86_400 : 0;
+    let points = rawPoints;
+    if (windowSec > 0) {
+      const cutoff = endTime - windowSec;
+      const inWindow = rawPoints.filter((p) => p.time >= cutoff);
+      if (inWindow.length >= 2) {
+        points = inWindow;
+      } else {
+        points = rawPoints.slice(-2);
+      }
+    }
+
+    const clampedLimit = Math.min(Math.max(tradeLimit, 1), 100);
+    const recentTrades: MarketHistoryTrade[] = [...marketTrades]
+      .reverse()
+      .slice(0, clampedLimit)
+      .map((tr) => ({
+        txHash: tr.txHash,
+        trader: tr.trader,
+        action: tr.isBuy ? "buy" : "sell",
+        side: tr.outcome === 0 ? 0 : 1,
+        collateralUnits: tr.collateralUnits.toString(),
+        sharesUnits: tr.sharesUnits.toString(),
+        priceBps: Number((tr.price0After * 10_000n) / PRICE_SCALE),
+        timestamp: tr.timestamp,
+      }));
+
+    return { points, recentTrades };
+  }
+
+  getMarketSparkline(
+    market: IndexedMarket,
+    maxPoints = 16,
+    nowSec = Math.floor(Date.now() / 1000),
+  ): number[] {
+    const { points } = this.getMarketHistory(market, "all", 50, nowSec);
+    if (points.length <= maxPoints) {
+      return points.map((p) => Math.round(p.yesBps / 10) / 10);
+    }
+    const sampled: number[] = [];
+    for (let i = 0; i < maxPoints; i++) {
+      const idx = Math.min(
+        points.length - 1,
+        Math.round((i * (points.length - 1)) / (maxPoints - 1)),
+      );
+      const pt = points[idx];
+      if (pt) sampled.push(Math.round(pt.yesBps / 10) / 10);
+    }
+    return sampled;
+  }
+
   formatMarketSummary(market: IndexedMarket, nowSec = Math.floor(Date.now() / 1000)) {
     const currentFee = feeBps(
       market.marketType,
@@ -473,10 +635,14 @@ export class MarketStore {
       marketType: market.marketType,
       title: market.title,
       category: market.category,
+      iconKey: market.iconKey,
+      imageUrl: market.imageUrl,
+      assetSymbol: market.assetSymbol,
       status: deriveStatusLabel(market, nowSec),
       outcomes: market.outcomes,
       spotPrices: [market.spotPrices[0].toString(), market.spotPrices[1].toString()],
       twapPrices: [market.twapPrices[0].toString(), market.twapPrices[1].toString()],
+      sparkline: this.getMarketSparkline(market, 16, nowSec),
       collateralUnits: market.collateralUnits.toString(),
       volume24hUnits: market.volume24hUnits.toString(),
       currentFeeBps: Number(currentFee),

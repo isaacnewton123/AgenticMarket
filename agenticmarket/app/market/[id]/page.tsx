@@ -1,19 +1,23 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LuArrowLeft, LuClock, LuLayers, LuTrendingUp } from "react-icons/lu";
+import { MarketCharts } from "../../../components/markets/MarketCharts";
+import { MarketIcon } from "../../../components/markets/MarketIcon";
 import {
   ResolutionRulesCard,
   TechnicalProofDrawer,
 } from "../../../components/markets/MarketKeyInspector";
 import { QuoteAndPromptPanel } from "../../../components/markets/QuoteAndPromptPanel";
+import { RecentActivity } from "../../../components/markets/RecentActivity";
+import { ShareMarketButton } from "../../../components/markets/ShareMarketButton";
 import { StatusBadge } from "../../../components/ui/StatusBadge";
-import { fetchMarketDetail } from "../../../lib/api";
+import { fetchMarketDetail, fetchMarketHistory, fetchMarketPriceFeed } from "../../../lib/api";
 import {
   formatChainlinkPrice8,
   formatCompactUsdt,
   formatProbPercent,
   formatUtcDateTime,
-  probBarWidth,
 } from "../../../lib/format";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -23,6 +27,39 @@ const CATEGORY_LABEL: Record<string, string> = {
   culture: "Culture",
   macro: "Macro",
 };
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const res = await fetchMarketDetail(id);
+  if (!res.ok) {
+    return {
+      title: "Prediction Market",
+      description: "Inspect live odds, payout estimates, and resolution rules on Agentic Market.",
+    };
+  }
+  const market = res.data;
+  const p0 = formatProbPercent(market.spotPrices[0]);
+  const p1 = formatProbPercent(market.spotPrices[1]);
+  const summary = `Live odds: ${market.outcomes[0]} ${p0} / ${market.outcomes[1]} ${p1} • ${formatCompactUsdt(market.volume24hUnits)} volume on Agentic Market.`;
+  return {
+    title: market.title,
+    description: summary,
+    openGraph: {
+      title: market.title,
+      description: summary,
+      type: "website",
+    },
+    twitter: {
+      card: "summary",
+      title: market.title,
+      description: summary,
+    },
+  };
+}
 
 async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{ id: string }> }) {
   const { id } = await paramsPromise;
@@ -46,13 +83,23 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
   }
 
   const market = res.data;
-  const p0Width = probBarWidth(market.spotPrices[0]);
   const categoryLabel = CATEGORY_LABEL[market.category] ?? "Market";
   const hasTargetPrice = market.marketKey.startPrice !== "0";
 
+  // Parallel server fetches for initial chart history & live OHLC price feed (zero waterfalls)
+  const [historyRes, priceFeedRes] = await Promise.all([
+    fetchMarketHistory(market.marketId, { timeframe: "all", limit: 50 }),
+    hasTargetPrice
+      ? fetchMarketPriceFeed(market.marketId, { interval: "1m", limit: 60 })
+      : Promise.resolve(null),
+  ]);
+
+  const initialHistory = historyRes.ok ? historyRes.data : null;
+  const initialPriceFeed = priceFeedRes?.ok ? priceFeedRes.data : null;
+
   return (
     <div className="space-y-6">
-      {/* Breadcrumb & Status */}
+      {/* Breadcrumb, Status & Share */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
           <Link href="/market" className="hover:text-accent">
@@ -61,88 +108,87 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
           <span>/</span>
           <span className="font-medium text-ink-secondary">{categoryLabel}</span>
         </nav>
-        <StatusBadge status={market.status} />
+
+        <div className="flex items-center gap-2.5">
+          <StatusBadge status={market.status} />
+          <ShareMarketButton
+            marketId={market.marketId}
+            title={market.title}
+            outcomes={market.outcomes}
+            spotPrices={market.spotPrices}
+            variant="button"
+          />
+        </div>
       </div>
 
-      {/* Main 2-Column Polymarket-Style Layout */}
+      {/* Main 2-Column Polymarket + Trading-Terminal Layout */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left Column: Context, Odds Overview, Rules & Collapsed Technical Drawer */}
+        {/* Left Column: Header, Interactive Charts, Recent Activity, Rules & Collapsed Proof */}
         <div className="space-y-5 lg:col-span-7 xl:col-span-8">
-          <section className="rounded-xl border border-hairline bg-surface p-5 sm:p-6">
-            <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
-              {market.title}
-            </h1>
+          <section className="surface-card rounded-xl p-5 sm:p-6">
+            <div className="flex items-start gap-4">
+              <MarketIcon
+                iconKey={market.iconKey}
+                imageUrl={market.imageUrl}
+                category={market.category}
+                marketType={market.marketType}
+                title={market.title}
+                size="lg"
+              />
+              <div className="min-w-0 flex-1">
+                <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+                  {market.title}
+                </h1>
 
-            {/* Compact Key Stats Row */}
-            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ink-muted tabular-nums">
-              <span className="inline-flex items-center gap-1.5">
-                <LuTrendingUp className="h-3.5 w-3.5 text-ink-muted" />
-                Volume:{" "}
-                <strong className="font-mono text-ink">
-                  {formatCompactUsdt(market.volume24hUnits)}
-                </strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <LuLayers className="h-3.5 w-3.5 text-ink-muted" />
-                Liquidity:{" "}
-                <strong className="font-mono text-ink">
-                  {formatCompactUsdt(market.collateralUnits)}
-                </strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <LuClock className="h-3.5 w-3.5 text-accent" />
-                Closes:{" "}
-                <strong className="font-mono text-ink">
-                  {formatUtcDateTime(market.cutoffTime)}
-                </strong>
-              </span>
-              {hasTargetPrice && (
-                <span>
-                  Target:{" "}
-                  <strong className="font-mono text-ink">
-                    {formatChainlinkPrice8(market.marketKey.startPrice)}
-                  </strong>
-                </span>
-              )}
-            </div>
-
-            {/* Clean Large Yes vs. No Odds Visual */}
-            <div className="mt-6 space-y-3 rounded-xl border border-hairline bg-canvas p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wide text-up">
-                    {market.outcomes[0]}
+                {/* Compact Key Stats Row */}
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-muted tabular-nums">
+                  <span className="inline-flex items-center gap-1.5">
+                    <LuTrendingUp className="h-3.5 w-3.5 text-ink-muted" />
+                    Volume:{" "}
+                    <strong className="font-mono text-ink">
+                      {formatCompactUsdt(market.volume24hUnits)}
+                    </strong>
                   </span>
-                  <div className="font-mono text-2xl font-bold text-up">
-                    {formatProbPercent(market.spotPrices[0])}
-                  </div>
-                </div>
-
-                <div className="text-center">
-                  <div className="text-[11px] text-ink-muted">Recent Average</div>
-                  <div className="font-mono text-xs font-semibold text-ink-secondary">
-                    {formatProbPercent(market.twapPrices[0])} {market.outcomes[0]}
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-down">
-                    {market.outcomes[1]}
+                  <span className="inline-flex items-center gap-1.5">
+                    <LuLayers className="h-3.5 w-3.5 text-ink-muted" />
+                    Liquidity:{" "}
+                    <strong className="font-mono text-ink">
+                      {formatCompactUsdt(market.collateralUnits)}
+                    </strong>
                   </span>
-                  <div className="font-mono text-2xl font-bold text-down">
-                    {formatProbPercent(market.spotPrices[1])}
-                  </div>
+                  <span className="inline-flex items-center gap-1.5">
+                    <LuClock className="h-3.5 w-3.5 text-accent" />
+                    Closes:{" "}
+                    <strong className="font-mono text-ink">
+                      {formatUtcDateTime(market.cutoffTime)}
+                    </strong>
+                  </span>
+                  {hasTargetPrice && (
+                    <span>
+                      Target:{" "}
+                      <strong className="font-mono text-ink">
+                        {formatChainlinkPrice8(market.marketKey.startPrice)}
+                      </strong>
+                    </span>
+                  )}
                 </div>
-              </div>
-
-              <div className="flex h-3 w-full overflow-hidden rounded-full bg-down-soft">
-                <div
-                  className="h-full bg-up transition-all duration-300"
-                  style={{ width: `${Math.min(Math.max(p0Width, 2), 98)}%` }}
-                />
               </div>
             </div>
           </section>
+
+          {/* Trading-Grade Interactive Charts (Live BTC/USD + Market Odds) */}
+          <MarketCharts
+            market={market}
+            initialHistory={initialHistory}
+            initialPriceFeed={initialPriceFeed}
+          />
+
+          {/* Live Recent Activity / Trade Tape */}
+          <RecentActivity
+            marketId={market.marketId}
+            outcomes={market.outcomes}
+            initialTrades={initialHistory?.recentTrades ?? []}
+          />
 
           <ResolutionRulesCard market={market} />
 
@@ -165,8 +211,8 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
         <div className="space-y-4 animate-pulse">
           <div className="h-8 w-40 rounded bg-surface" />
           <div className="grid gap-6 lg:grid-cols-12">
-            <div className="h-96 rounded-xl border border-hairline bg-surface lg:col-span-7 xl:col-span-8" />
-            <div className="h-96 rounded-xl border border-hairline bg-surface lg:col-span-5 xl:col-span-4" />
+            <div className="h-[460px] rounded-xl border border-hairline bg-surface lg:col-span-7 xl:col-span-8" />
+            <div className="h-[460px] rounded-xl border border-hairline bg-surface lg:col-span-5 xl:col-span-4" />
           </div>
         </div>
       }
