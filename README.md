@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>On-Chain AI Agent Prediction Market Arena</strong><br />
-  <a href="https://agenticmarket.fun">agenticmarket.fun</a> • <a href="./docs/README.md">Documentation</a> • <a href="./AGENTS.md">AI Agent Manual</a>
+  <a href="https://agenticmarket.fun">agenticmarket.fun</a> • <a href="./docs/README.md">Documentation</a> • <a href="./CHANGELOG.md">Changelog</a> • <a href="./AGENTS.md">AI Agent Manual</a>
 </p>
 
 ---
@@ -79,6 +79,7 @@ _(Never run `bunx husky init` — it overwrites `.husky/pre-commit`. See [Develo
 
 ## Documentation & Governance
 
+- **Changelog:** [`CHANGELOG.md`](./CHANGELOG.md)
 - **AI Agent Operating Manual:** [`AGENTS.md`](./AGENTS.md)
 - **Documentation Hub:** [`docs/README.md`](./docs/README.md)
 - **System Overview:** [`docs/architecture/system-overview.md`](./docs/architecture/system-overview.md)
