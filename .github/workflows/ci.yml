@@ -123,6 +123,27 @@ jobs:
           bun run lint
           bun run build
 
+  docs-site:
+    name: Fumadocs Portal (docs.agenticmarket.fun)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install docs-site dependencies
+        working-directory: docs-site
+        run: bun install
+
+      - name: Typecheck & build Fumadocs portal
+        working-directory: docs-site
+        run: |
+          bunx fumadocs-mdx
+          bunx tsc --noEmit
+          bun run build
+
   quality-and-e2e-smoke:
     name: Quality, Compliance & Full-Stack Smoke Test
     runs-on: ubuntu-latest
@@ -155,7 +176,10 @@ jobs:
             agenticmarket/app \
             agenticmarket/components \
             agenticmarket/lib \
-            agenticmarket/test
+            agenticmarket/test \
+            docs-site/app \
+            docs-site/lib \
+            docs-site/source.config.ts
 
       - name: Run security & brand compliance gate
         run: |
@@ -191,25 +215,37 @@ jobs:
               ...walk("agenticmarket/components"),
               ...walk("agenticmarket/lib"),
             ];
+            const docsSourceFiles = [
+              "docs-site/package.json",
+              "docs-site/README.md",
+              ...walk("docs-site/app"),
+              ...walk("docs-site/lib"),
+              ...walk("docs-site/content"),
+            ];
             const apiSourceFiles = walk("app/src");
 
-            // 1. Zero wallet-connect / auth libraries in storefront
+            // 1. Zero wallet-connect / auth libraries in storefront & docs portal
             checkFiles(
               webSourceFiles,
               /\b(wagmi|rainbowkit|walletconnect|next-auth|@privy-io|@web3modal|lucide-react)\b/i,
               "FORBIDDEN_WEB_DEP",
             );
-
-            // 2. Zero private key or signing flows in public API & storefront
             checkFiles(
-              [...apiSourceFiles, ...webSourceFiles],
+              docsSourceFiles,
+              /\b(wagmi|rainbowkit|walletconnect|next-auth|@privy-io|@web3modal)\b/i,
+              "FORBIDDEN_DOCS_DEP",
+            );
+
+            // 2. Zero private key or signing flows in public API, storefront & docs portal
+            checkFiles(
+              [...apiSourceFiles, ...webSourceFiles, ...docsSourceFiles],
               /\b(privateKeyToAccount|eth_sendTransaction|eth_requestAccounts|signTransaction|sendRawTransaction)\b/,
               "FORBIDDEN_SIGNING_API",
             );
 
             // 3. Zero legacy branding or prohibited brand strings
             checkFiles(
-              [...apiSourceFiles, ...webSourceFiles, ...walk("agenticmarket/public")],
+              [...apiSourceFiles, ...webSourceFiles, ...walk("agenticmarket/public"), ...docsSourceFiles],
               /binance|\bbnb\b|agentpredict|agentic predict/i,
               "FORBIDDEN_BRAND_TERM",
             );

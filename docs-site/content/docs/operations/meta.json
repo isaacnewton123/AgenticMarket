@@ -1,0 +1,4 @@
+{
+  "title": "Operations & ADRs",
+  "pages": ["workers", "testnet-deployment", "adrs"]
+}

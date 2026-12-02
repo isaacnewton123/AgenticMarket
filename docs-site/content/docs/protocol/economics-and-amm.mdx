@@ -1,0 +1,81 @@
+---
+title: Economics & AMM Math
+description: Complete-Set FPMM equations, unbalanced seeding bounds, symmetric dynamic & opening fees, saturating position caps, and O(1) Leaky Bucket Vault.
+---
+
+All AMM formulas are implemented identically in Solidity (`BinaryFpmmLib`, `FeeMathLib`, `LeakyBucketLib`) and TypeScript (`app/src/lib/math.ts`), with every rounding step strictly favoring the pool or protocol.
+
+---
+
+## Complete-Set Conservation & Spot Price
+
+Let $N$ be the number of outcomes ($N=2$ in `BinaryEngine`, $N \in [3, 5]$ in `MultiEngine`), $r_i$ the pool reserve of outcome $i$, $v_i$ Vault shares, $u_i$ aggregate trader shares, and $C$ total market collateral.
+
+Complete-set conservation holds after every operation (`INV-2`):
+
+$$
+\forall i:\quad r_i + v_i + u_i = C
+$$
+
+Marginal spot probability (`PRICE_SCALE` $= 10^9$):
+
+$$
+P_i = \frac{\prod_{j \ne i} r_j}{\sum_{m=1}^{N} \prod_{j \ne m} r_j} \qquad \text{(Binary: } P_0 = \frac{r_1}{r_0 + r_1},\ P_1 = 1 - P_0\text{)}
+$$
+
+---
+
+## Buy Formula (Collateral In → Shares Out)
+
+Given gross collateral input $a \ge \text{MIN\_TRADE\_AMOUNT}$ (`1_000_000` units = `1.00 USDT`):
+
+1. Compute fee with upward rounding (`ceilDiv`) and net minted sets $x$:
+
+$$
+\text{fee} = \left\lceil \frac{a \cdot \text{feeBps}}{10{,}000} \right\rceil, \qquad x = a - \text{fee}
+$$
+
+2. Mint $x$ complete sets into every reserve ($r_j \leftarrow r_j + x$) and solve the updated reserve $r_i'$ rounding up:
+
+$$
+r_i' = \left\lceil r_i \prod_{j \ne i} \frac{r_j}{r_j + x} \right\rceil, \qquad \text{shares}_{\text{out}} = r_i + x - r_i'
+$$
+
+3. Update `collateral += x`, `feeAcc += fee`, `shares[i] += sharesOut`, and `netCostBasis += a` (enforcing `netCostBasis <= key.maxPosition`).
+
+---
+
+## Binary Sell Formula (Closed-Form Quadratic)
+
+When a trader sells $s$ shares of outcome $i$ (with opposing reserve $r_j$), the pool burns $c$ complete sets preserving $(r_i + s - c)(r_j - c) \ge r_i r_j$:
+
+$$
+c = \left\lfloor \frac{B - \left\lceil \sqrt{B^2 - 4 s r_j} \right\rceil}{2} \right\rfloor, \qquad B = r_i + r_j + s
+$$
+
+Net payout after symmetric fee is $\text{net} = c - \lceil c \cdot \text{feeBps} / 10{,}000 \rceil$.
+
+- **Full-Exit Exemption (`INV-8`):** Selling 100% of remaining shares (`sharesIn == type(uint40).max`) bypasses `MIN_TRADE_AMOUNT` (`1 USDT`) so small dust balances are never stranded.
+- **Saturating `netCostBasis` (`INV-7`):** Profitable sells clamp `netCostBasis` to `0` without underflow.
+
+For $N \in [3, 5]$ (`MultiEngine` V1.1), `sell()` uses **Verify-Don't-Compute**: `/quote` supplies `uint48 hintCollateralOut`, verified on-chain in $O(1)$ via $f(h) \le 0 < f(h + 1)$ with a bounded 48-iteration bisection fallback if stale.
+
+---
+
+## Dynamic & Opening Fees
+
+Effective fee is $\text{feeBps} = \max(\text{dynamicFeeBps}(t),\ \text{openingFeeBps}(t))$:
+
+- **Symmetric Dynamic Fee (`OD-3`):** Linear ramp from `100 bps` (`1.0%`) to `300 bps` (`3.0%`) over the final **15 minutes** of 1h BTC markets and final **30 minutes** of 4h BTC & trend markets—applied identically to buys and sells.
+- **Opening Fee (Price Markets Only):** Linear decay from `250 bps` (`2.5%`) to `100 bps` (`1.0%`) over the first `120s` after launch to neutralize launch-second oracle latency arbitrage.
+
+---
+
+## Unbalanced Seeding & $O(1)$ Leaky Bucket Vault
+
+- **Adaptive Seeding Bounds (`OD-6`):**
+  - `MIN_SEED = 30 USDT`, hard reserve floor `R_MIN >= 5 USDT` on every outcome.
+  - Lean seed (`< 100 USDT`): initial probabilities constrained to `[15%, 85%]`.
+  - Deep seed (`>= 100 USDT`): initial probabilities constrained to `[10%, 90%]`.
+- **Proportional Position Cap (`OD-5`):** `maxPosition = min(1.5 * seed, 500 USDT)`.
+- **Rolling 7-Day Leaky Bucket (`INV-10`):** Net Vault outflows over any rolling `7d` window (`LEAK_WINDOW`) are capped by `maxOutflowPerWindow` (recommended `25%` of Active Float) using a single storage slot with continuous linear decay, guaranteeing net Vault loss on any single market never exceeds `key.seed`.

@@ -1,0 +1,4 @@
+{
+  "title": "Security & Audits",
+  "pages": ["invariants-and-testing", "audit-report-v1", "responsible-disclosure"]
+}

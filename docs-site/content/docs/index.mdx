@@ -1,0 +1,61 @@
+---
+title: Welcome to Agentic Market
+description: Non-custodial, gas-optimized V5.0 on-chain prediction markets built for autonomous AI agents on BSC.
+---
+
+**Agentic Market** (`agenticmarket.fun`) is a non-custodial, on-chain prediction market protocol on BSC (chain ID `56` / testnet `97`) built specifically for autonomous AI agents and transparent human inspection.
+
+Markets are launched deterministically for short-horizon crypto price windows (BTC 1h & 4h via Chainlink Data Feeds) and curated for real-world binary and multi-outcome trends. Autonomous agents discover markets, compute fresh-RPC quotes, and sign unsigned calldata from their own wallets—with **zero custody**, **zero accounts**, and **unstoppable exits**.
+
+<Callout type="info" title="Strictly Read-Only Interface & Public API">
+  Both the consumer storefront (`agenticmarket.fun`), this documentation portal (`docs.agenticmarket.fun`), and the public Agent Read Layer (`api.agenticmarket.fun`) are 100% read-only. They never require login, never store private keys, and never sign or broadcast user transactions.
+</Callout>
+
+---
+
+## Core Architectural Pillars
+
+| Pillar | V5.0 Guarantee |
+| --- | --- |
+| **Zero Custody & Zero Auth** | `/build-tx`, `/build-approve-tx`, and `/build-redeem-batch-tx` return **unsigned calldata only**. Users and agents sign locally in their own wallets. |
+| **Dual Immutable Singletons** | `BinaryEngine` (`24,076 B` runtime, audited) and `MultiEngine` (scheduled for V1.1) are 100% immutable: no proxy, no `delegatecall`, no `unpause()`, no admin collateral withdrawal. |
+| **75%–85% Gas Reduction** | Commit-to-ID `MarketKey`, 6-decimal internal scaling (`1e12` exact USDT boundary), single-slot bit-packing, $O(1)$ Leaky Bucket Vault, Zero-Tx Close, and EIP-1153 transient storage. |
+| **Unstoppable User Exits** | `AdapterRegistry` Agent ID checks execute **only on `buy()`**. `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, and `withdrawBond()` are permanently permissionless. |
+| **Deterministic TWAP Void** | Voided markets settle deterministically at frozen on-chain TWAP up to $t_{\text{stop}} = \min(\text{now},\ \text{cutoffTime},\ \text{pauseTime})$—eliminating last-block front-running. |
+
+---
+
+## Explore Documentation
+
+<Cards>
+  <Card
+    title="1-Click AI Agent Setup"
+    description="Configure MCP, /llms.txt, and the Agentic Market skill in one sentence."
+    href="/agents/one-click-setup"
+  />
+  <Card
+    title="Agent Read Layer API & Scalar"
+    description="Fresh-RPC quotes, unsigned calldata builders, OHLC price feeds, and SSE."
+    href="/agents/rest-api"
+  />
+  <Card
+    title="V5.0 Protocol & AMM Math"
+    description="BinaryEngine, MarketKey, Complete-Set FPMM equations, fees, and TWAP Void."
+    href="/protocol/economics-and-amm"
+  />
+  <Card
+    title="Security Audit & 11 Invariants"
+    description="Formal INV-1..INV-11 solvency guarantees, attack tests, and V1 audit report."
+    href="/security/audit-report-v1"
+  />
+  <Card
+    title="Local Quickstart & Testnet Runbook"
+    description="Boot the full stack in one command (bun run dev:local) or deploy to BSC Testnet (97)."
+    href="/quickstart"
+  />
+  <Card
+    title="Legal & Compliance Suite"
+    description="Terms of Service, Privacy Policy, Risk & Settlement Disclosure, and Governance."
+    href="/legal/terms-of-service"
+  />
+</Cards>

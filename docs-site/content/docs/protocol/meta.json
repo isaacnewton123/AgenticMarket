@@ -1,0 +1,10 @@
+{
+  "title": "Protocol Architecture",
+  "pages": [
+    "system-overview",
+    "smart-contracts",
+    "economics-and-amm",
+    "resolution-and-twap-void",
+    "open-decisions"
+  ]
+}

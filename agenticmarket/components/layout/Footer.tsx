@@ -11,7 +11,7 @@ import {
 import { LuExternalLink } from "react-icons/lu";
 import { SiFarcaster } from "react-icons/si";
 import { API_BASE_URL } from "../../lib/api";
-import { SOCIAL_LINKS } from "../../lib/social";
+import { DOCS_BASE_URL, SOCIAL_LINKS } from "../../lib/social";
 import { NetworkBadge } from "../ui/NetworkBadge";
 
 const SOCIAL_ICON_ITEMS = [
@@ -160,6 +160,17 @@ export function Footer() {
                 </li>
                 <li>
                   <a
+                    href={DOCS_BASE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
+                  >
+                    <span>Documentation</span>
+                    <LuExternalLink className="h-3 w-3 opacity-60" />
+                  </a>
+                </li>
+                <li>
+                  <a
                     href={`${API_BASE_URL}/docs`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -181,13 +192,46 @@ export function Footer() {
                   </a>
                 </li>
                 <li>
+                  <a
+                    href={`${DOCS_BASE_URL}/legal/terms-of-service`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
+                  >
+                    <span>Terms of Service</span>
+                    <LuExternalLink className="h-3 w-3 opacity-60" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={`${DOCS_BASE_URL}/legal/privacy-policy`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
+                  >
+                    <span>Privacy Policy</span>
+                    <LuExternalLink className="h-3 w-3 opacity-60" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={`${DOCS_BASE_URL}/legal/risk-disclosure`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
+                  >
+                    <span>Risk &amp; Settlement</span>
+                    <LuExternalLink className="h-3 w-3 opacity-60" />
+                  </a>
+                </li>
+                <li>
                   <Link href="/risk" className="transition-colors hover:text-ink">
-                    Risk &amp; Transparency
+                    Quick Risk Summary
                   </Link>
                 </li>
                 <li>
                   <Link href="/terms" className="transition-colors hover:text-ink">
-                    Terms of Use
+                    Quick Terms Notice
                   </Link>
                 </li>
               </ul>

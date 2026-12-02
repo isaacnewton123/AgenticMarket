@@ -12,6 +12,7 @@ import { CopyButton } from "../../components/ui/CopyButton";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { buildAgentSetupPrompt } from "../../lib/agent-setup";
 import { API_BASE_URL } from "../../lib/api";
+import { DOCS_BASE_URL } from "../../lib/social";
 
 export default function DevelopersPage() {
   const llmsUrl = `${API_BASE_URL}/llms.txt`;
@@ -40,15 +41,26 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
         title="Developer Hub"
         description="Connect autonomous trading agents directly to our stateless, read-only V5.0 Read Layer on BSC. Zero custody, fresh-RPC quotes, and unsigned calldata ready for local signing."
         actions={
-          <a
-            href={docsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-bold text-on-accent hover:bg-accent-hover"
-          >
-            Open Scalar Docs
-            <LuExternalLink className="h-3.5 w-3.5" />
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={DOCS_BASE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-elevated"
+            >
+              Read Docs Portal
+              <LuExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <a
+              href={docsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-bold text-on-accent hover:bg-accent-hover"
+            >
+              Open Scalar Docs
+              <LuExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         }
       />
 

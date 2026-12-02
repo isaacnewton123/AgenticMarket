@@ -24,11 +24,13 @@ pnpm-debug.log*
 Next.js / Frontend
 
 .next/
+.source/
 out/
 dist/
 build/
 .vercel/
 *.tsbuildinfo
+next-env.d.ts
 
 # Solidity / Foundry
 

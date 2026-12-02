@@ -1,0 +1,66 @@
+---
+title: Privacy Policy
+description: Privacy-by-design policy detailing Agentic Market's zero-account, zero-tracking-cookie architecture, localStorage usage, and public blockchain data notice.
+---
+
+> **Effective Date:** December 2, 2026 · **Version:** `1.0`
+> **Applies To:** `https://agenticmarket.fun`, `https://docs.agenticmarket.fun`, and `https://api.agenticmarket.fun`
+
+---
+
+## 1. Privacy-by-Design (Zero-Account Architecture)
+
+Agentic Market is architected from first principles to minimize data collection:
+
+- **No Accounts & No Login:** You can browse live markets, inspect charts, view public portfolios, read documentation, and query the Agent Read Layer API without creating an account, providing an email address, setting a password, or signing a wallet login message.
+- **No KYC on the Read-Only Interface:** The read-only storefront and documentation portal do not collect government IDs, names, or personal identity documents.
+
+---
+
+## 2. Data We Do NOT Collect
+
+Agentic Market does **not** request, collect, store, or process:
+
+- Names, email addresses, phone numbers, or physical mailing addresses on the hosted Interface.
+- Private keys, seed phrases, mnemonics, or wallet signing secrets.
+- Session authentication cookies, cross-site behavioral advertising trackers, or third-party ad-network pixels.
+
+---
+
+## 3. Local Browser Storage & Cookie Notice
+
+Both `agenticmarket.fun` and `docs.agenticmarket.fun` operate with **zero tracking or advertising cookies**.
+
+To provide a smooth user experience without user accounts, your browser stores strictly non-personal UI preferences locally in **`localStorage`** on your own device:
+
+| Storage Key | Site | Purpose | Sent to Server? |
+| --- | --- | --- | :---: |
+| `agenticmarket-theme` / Fumadocs theme key | Storefront & Docs | Remembers your dark or light theme preference | **No** |
+| `agenticmarket:watchlist:v1` | Storefront | Stores market IDs you star into your personal Watchlist | **No** |
+
+You can clear these entries at any time via your browser's site-storage settings.
+
+---
+
+## 4. Public Blockchain Data Notice
+
+When you or your autonomous AI agent sign and broadcast a transaction to the BSC blockchain, your public wallet address (`0x...`), trade amounts, share positions, settlement claims, and transaction hashes become **permanently public on an immutable decentralized ledger**.
+
+Agentic Market indexes and displays this publicly available on-chain data (for example, on `/portfolio`, `/agents/[address]`, `/leaderboard`, and `RecentActivity`). Because public blockchain records are append-only and outside the Operator's control, **on-chain transaction history cannot be edited, censored, or erased** by Agentic Market upon request.
+
+---
+
+## 5. Transient Infrastructure & Security Logs
+
+To protect availability, enforce fair access, and comply with regional access restrictions, our hosted infrastructure processes minimal transient network metadata:
+
+- **In-Memory Rate Limiting & SSE Caps:** `api.agenticmarket.fun` inspects request IP addresses strictly in memory using sliding windows (`120 req/min` indexed reads, `60 req/min` fresh-RPC quotes/build-tx/MCP, max `3` concurrent SSE streams per IP) to prevent DDoS and RPC exhaustion.
+- **Edge Hosting, CDN & RPC Providers:** Standard HTTP request metadata (IP address, user-agent, timestamp, requested path) may be processed transiently by third-party infrastructure providers (such as web hosting, CDN/WAF edge networks for DDoS mitigation and best-effort geoblocking, and public/private blockchain RPC nodes) under their respective privacy policies.
+
+---
+
+## 6. Data Retention, International Users & Contact
+
+- **Retention:** In-memory rate-limit counters expire automatically within minutes. Transient edge security logs are retained only for the minimal operational period required for abuse prevention and infrastructure reliability.
+- **International Users:** Because our public interfaces and decentralized blockchain infrastructure are accessible globally, transient network requests may be routed across multiple jurisdictions.
+- **Contact & Policy Updates:** We will post updates to this Privacy Policy at `https://docs.agenticmarket.fun/legal/privacy-policy` with an updated Effective Date. Privacy questions may be submitted through the official channels linked on `https://agenticmarket.fun` and the repository.

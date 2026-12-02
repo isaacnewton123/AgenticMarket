@@ -1,3 +1,7 @@
+export const DOCS_BASE_URL = (
+  process.env.NEXT_PUBLIC_DOCS_URL ?? "https://docs.agenticmarket.fun"
+).replace(/\/+$/, "");
+
 /**
  * Public community, social media, and forum URLs for Agentic Market.
  * Override any link via NEXT_PUBLIC_SOCIAL_* environment variables.
