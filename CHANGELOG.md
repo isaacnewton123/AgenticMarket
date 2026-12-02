@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Production Agent ID Adapter & BSC Mainnet Deployment Script (`contract/`):**
+  - Added immutable [`contract/src/AgentIdAdapter.sol`](contract/src/AgentIdAdapter.sol) implementing `IAgentIdAdapter` for the verified BSC Mainnet (`56`) SPACE ID `.ai` ERC-721 registry (`0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F`, `balanceOf(account) > 0`), without modifying any existing frozen file in `contract/src/`.
+  - Added [`contract/test/mocks/MockERC721Registry.sol`](contract/test/mocks/MockERC721Registry.sol) and [`contract/test/AgentIdAdapter.t.sol`](contract/test/AgentIdAdapter.t.sol) covering holder, multi-token, non-holder, zero-address revert, immutable `registry()`, fuzz parity, `AdapterRegistry` constructor integration + fail-closed revert handling, and `DeployMainnet` chain/dry-run guards.
+  - Added dry-run-by-default [`contract/script/DeployMainnet.s.sol`](contract/script/DeployMainnet.s.sol) enforcing `block.chainid == 56`, requiring `CONFIRM_MAINNET_BROADCAST=true` + explicit `GOVERNANCE_ADDRESS` to broadcast, deploying `AgentIdAdapter` -> `AdapterRegistry(gov, [adapter])` (bypassing the 48-hour timelock) -> `BinaryEngine` with canonical BSC Mainnet USDT (`0x55d398326f99059fF775485246999027B3197955`) and Chainlink BTC/USD (`0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf`).
+
 ### Fixed
 
 - **Storefront Agent Prompt Templates (`agenticmarket/lib/prompt-templates.ts`):**
@@ -15,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 
 - Live BSC Testnet (`97`) Operator broadcast and BscScan verification (addresses tracked in `docs/adr/0003-network-deployments.md`).
-- Pre-Mainnet `EXT-1` / `OD-1` external verification gates (Chainlink Mainnet proxy/heartbeat, official Agent ID adapter, MEV-protected private Guardian RPC, hardware/multisig role separation).
+- Pre-Mainnet `EXT-1` / `OD-1` external verification gates (`AgentIdAdapter` verified; remaining before broadcast: mainnet-fork test suite against live SPACE ID `.ai` registry, Chainlink Mainnet proxy/heartbeat check via `cast`, MEV-protected private Guardian RPC, hardware/multisig role separation).
 - `contract/`: `MultiEngine` V1.1 multi-outcome trend markets ($N \in [3, 5]$) with Verify-Don't-Compute sell hint solver.
 
 ## [0.3.0-release-candidate] - 2026-12-02

@@ -69,7 +69,7 @@ Spawned fresh on demand by `bun run dev:local` (`scripts/dev-local.ts`, `anvil -
 | --- | --- | --- |
 | **`USDT` (BEP-20 Mainnet)** | `0x55d398326f99059fF775485246999027B3197955` | Canonical BSC USDT (`18` decimals) — re-verify prior to broadcast |
 | **`BTC/USD` Chainlink Proxy** | `0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf` | `OD-1`: verify live `decimals()`, `latestRoundData()`, and heartbeat via `cast` |
-| **Official Agent ID Adapter** | `LOCKED — Pending EXT-1` | Confirm audited production adapter address & gas budget |
+| **Official Agent ID Adapter** | `contract/src/AgentIdAdapter.sol` (`0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F`) | `EXT-1 VERIFIED` (SPACE ID `.ai` ERC-721); installed at construction via `DeployMainnet.s.sol` — pending mainnet-fork test & operator broadcast |
 | **`AdapterRegistry`** | `LOCKED — Pending EXT-1` | Requires `48h` timelock governance & verified source |
 | **`BinaryEngine` (V5.0)** | `LOCKED — Pending EXT-1` | Requires release-tag deep invariant run (`>= 100,000` calls) |
 | **`MultiEngine` (V1.1)** | `Deferred to V1.1` | Planned post-V1 |

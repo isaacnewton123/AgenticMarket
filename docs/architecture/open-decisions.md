@@ -2,7 +2,7 @@
 
 > **Purpose:** Authoritative record of all V5.0 protocol parameters, design trade-offs, and external deployment dependencies signed off prior to `contract/` implementation.
 >
-> **Status Legend:** `Locked (V1)` (signed off and enforced in Solidity) · `Pending External Verification (Pre-Deploy Gate)` (requires live on-chain/RPC confirmation before testnet/mainnet broadcast) · `Deferred (Phase 2)`.
+> **Status Legend:** `Locked (V1)` (signed off and enforced in Solidity) · `VERIFIED` (address and implementation verified) · `Pending External Verification (Pre-Deploy Gate)` (requires live on-chain/RPC confirmation before testnet/mainnet broadcast) · `Deferred (Phase 2)`.
 
 ---
 
@@ -22,7 +22,7 @@
 | **OD-10** | Vault Leaky Bucket & Active Float                      | Rolling 7-day `maxOutflowPerWindow` = `25%` of Active Float via 1-slot $O(1)$ linear Leaky Bucket; `maxSeedPerMarket` governance-capped; `vaultBalance >= 2 × Active Float`.                                                                                                                                                                                                                                                         | `Locked (V1 Default)`                              |
 | **OD-11** | V1 Launch Scope & Governance Trigger                   | **Dual Immutable Singleton — Binary-First V1** (`AdapterRegistry` + `EngineBase` + `BinaryEngine` first, with modular libraries ready for `MultiEngine` in V1.1). Phase 0 Operator EOA transitions to 2-of-3 Multisig + `48h` `TimelockController` at `$100k` TVL/volume or `60 days` post-launch.                                                                                                                                   | `Locked (V1)`                                      |
 | **OD-12** | Internal Trader Ledger                                 | **Vault (`vaultBalance`) & Bond (`bondFree`/`bondLocked`) internal ledgers only in V1.** Traders settle 100% directly from wallet USDT (one-time `USDT.approve(BinaryEngine)`). Simplifies agent UX and tightens V1 Global Solvency surface.                                                                                                                                                                                         | `Locked (V1)`                                      |
-| **EXT-1** | External Agent ID Adapter & Private MEV RPC            | Official Agent ID contract address on BSC Testnet (`97`) / Mainnet (`56`) and production private MEV-protected BSC RPC endpoint for Guardian `pause()`.                                                                                                                                                                                                                                                                              | `Pending External Verification (Pre-Deploy Gate)`  |
+| **EXT-1** | External Agent ID Adapter & Private MEV RPC            | Official BSC Mainnet (`56`) Agent ID registry is SPACE ID `.ai` ERC-721 at `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` (`balanceOf(account) > 0`), implemented by immutable `contract/src/AgentIdAdapter.sol` and installed in `AdapterRegistry` at construction by `contract/script/DeployMainnet.s.sol`. BSC Testnet (`97`) has no official registry and continues using `MockAgentIdAdapter`. _(Remaining pre-broadcast ops gates: mainnet-fork test against live registry + private MEV-protected BSC RPC for Guardian `pause()`.)_ | `VERIFIED` _(Adapter & Registry)_; `Pending Pre-Broadcast Ops Gate` _(MEV RPC & Fork Test)_ |
 
 ---
 
@@ -43,6 +43,14 @@
 ### OD-4: Deterministic Tie Rule
 
 - `BinaryEngine.resolveAndSweep`: if `endPrice >= key.startPrice`, winning outcome is `0` (`UP`); if `endPrice < key.startPrice`, winning outcome is `1` (`DOWN`).
+
+### EXT-1: Production Agent ID Adapter (BSC Mainnet)
+
+- **Verified Registry (BSC Mainnet `56`):** SPACE ID `.ai` ERC-721 contract at `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` (`balanceOf(account) > 0`).
+- **Implementation:** [`contract/src/AgentIdAdapter.sol`](../../contract/src/AgentIdAdapter.sol) — immutable, ownerless adapter storing `registry` as `immutable` and delegating `isAgent(account)` directly to `balanceOf(account) > 0` without `try/catch` (preserving `AdapterRegistry`'s fail-closed staticcall guarantees).
+- **Constructor Installation & Mainnet Order:** [`contract/script/DeployMainnet.s.sol`](../../contract/script/DeployMainnet.s.sol) deploys `AgentIdAdapter` first, passes it into `AdapterRegistry`'s constructor `initialAdapters` list (bypassing the 48-hour timelock on initial deployment), and then wires `BinaryEngine` (`USDT` `0x55d398326f99059fF775485246999027B3197955`, Chainlink `BTC/USD` `0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf`).
+- **Testnet Policy:** BSC Testnet (`97`) has no official SPACE ID `.ai` registry and MUST keep using `MockAgentIdAdapter` via `DeployTestnet.s.sol`.
+- **Pre-Broadcast Gate:** Run a mainnet-fork test suite against the live `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` registry and configure private MEV-protected BSC RPC endpoints for Guardian before any operator mainnet broadcast.
 
 ### OD-12: V1 Direct Wallet Settlement
 
