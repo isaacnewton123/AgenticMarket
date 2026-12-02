@@ -50,10 +50,12 @@ chmod +x .husky/pre-commit .husky/commit-msg .husky/pre-push
 
 ### 3.0 One-Command Local Full-Stack Demo (`bun run dev:local`)
 
-Spin up the entire live stack locally in one command — boots Cancun Anvil, deploys `AdapterRegistry` + `BinaryEngine` + `MockUSDT` + `MockChainlink`, seeds live & resolved markets with multi-agent trades, runs the `INV-1` Solvency Watcher check, and launches both `app/` (`:3001`) and `agenticmarket/` (`:3000`):
+Spin up the entire live stack locally in one command — boots Cancun Anvil, deploys `AdapterRegistry` + `BinaryEngine` + `MockUSDT18` + `MockAgentIdAdapter` + `MockChainlinkFeed`, seeds 5 realistic markets (4 live + 1 settled) with multi-agent trades, runs the `INV-1` Solvency Watcher check, and launches both `app/` (`:3001`) and `agenticmarket/` (`:3000`):
 
 ```bash
 bun run dev:local
+# Or run automated full-stack CI smoke test (exits 0 on pass):
+bun scripts/dev-local.ts --smoke-test
 ```
 
 ### 3.1 Smart Contracts (`contract/`)
@@ -110,7 +112,7 @@ bun run dev
 ```bash
 cd workers
 bun install
-cp env.example .env   # Populate ONLY the key(s) needed for your chosen WORKER_ROLE
+cp env.example .env   # Populate ONLY the key(s) needed for your chosen --mode
 bun test              # 13/13 Chainlink, firewall validator & live Anvil INV-1 tests (46 assertions)
 bunx tsc --noEmit     # TypeScript check
 ```

@@ -41,13 +41,14 @@
 
 ## Repository Structure & Milestone Status
 
-| Workspace / Path     | Stack                                                         | Status                                | Description                                                                                                                                                                                                  |
-| -------------------- | ------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `contract/`          | Solidity `0.8.28`, Foundry (`cancun`, `via_ir`), Solady, Viem | **Implemented & Audited (V1 Binary)** | `AdapterRegistry` (`2,380 B`), `EngineBase` + `BinaryEngine` (`24,072 B`), 58 unit/gas/attack/regression tests + 4 stateful 11-invariant suites, Anvil E2E, typed ABI exporter                               |
-| `app/`               | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, Viem             | **Implemented (`18/18` tests)**       | Public Agent Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp` (10 tools), `/history` & `/price-feed` chart APIs, SSE `/api/v1/stream`, fresh-RPC quoting & tx builder |
-| `workers/`           | Bun, Viem                                                     | **Implemented (`13/13` tests)**       | Isolated least-privilege Price Engine & Keeper, live `INV-1` Solvency Watcher, MEV-protected Guardian (`pause()`), and firewalled AI Curator/Resolver                                                        |
-| `agenticmarket/`     | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4   | **Implemented (`24/24` routes, `19/19` tests)** | Read-only trading-terminal storefront (port `3000`): `lightweight-charts`, `⌘K` command palette, `localStorage` watchlist, dynamic OG cards, `/risk` & `/terms`, and 1-click `/agent-setup/prompt.md` + `skill.md` |
-| `scripts/dev-local.ts` | Bun, Anvil, Viem                                            | **Implemented (`bun run dev:local`)** | Single-command local full-stack demo booting Cancun Anvil, deploying contracts, seeding live/resolved markets + trades, verifying `INV-1`, and starting `app/` (`:3001`) + `agenticmarket/` (`:3000`)        |
+| Workspace / Path           | Stack                                                         | Status                                           | Description                                                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `contract/`                | Solidity `0.8.28`, Foundry (`cancun`, `via_ir`), Solady, Viem | **Implemented & Audited (V1 Binary)**            | `AdapterRegistry` (`2,380 B`), `EngineBase` + `BinaryEngine` (`24,076 B`), 58 unit/gas/attack/regression tests + 4 stateful 11-invariant suites, Anvil E2E, typed ABI exporter                               |
+| `app/`                     | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, Viem             | **Implemented (`18/18` tests)**                  | Public Agent Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp` (10 tools), `/history` & `/price-feed` chart APIs, SSE `/api/v1/stream`, fresh-RPC quoting & tx builder |
+| `workers/`                 | Bun, Viem                                                     | **Implemented (`13/13` tests)**                  | Isolated least-privilege Price Engine & Keeper, live `INV-1` Solvency Watcher, MEV-protected Guardian (`pause()`), and firewalled AI Curator/Resolver                                                        |
+| `agenticmarket/`           | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4   | **Implemented (`24/24` routes, `19/19` tests)**  | Read-only trading-terminal storefront (port `3000`): `lightweight-charts`, `⌘K` command palette, `localStorage` watchlist, dynamic OG cards, `/risk` & `/terms`, and 1-click `/agent-setup/prompt.md` + `skill.md` |
+| `scripts/dev-local.ts`     | Bun, Anvil, Viem                                              | **Implemented (`bun run dev:local`)**            | Single-command local full-stack demo booting Cancun Anvil, deploying contracts, seeding live/resolved markets + trades, verifying `INV-1`, and starting `app/` (`:3001`) + `agenticmarket/` (`:3000`)        |
+| `.github/workflows/ci.yml` | GitHub Actions (`ubuntu-latest`)                              | **Implemented (4 parallel jobs)**                | Automated PR & `main` CI: Foundry + EIP-170 + invariants, API + Workers live Anvil tests, Storefront lint/build, Biome + compliance + full-stack `--smoke-test`                                              |
 
 ```text
 .
@@ -59,6 +60,7 @@
 ├── workers/                # Isolated off-chain Price Engine, Solvency Watcher, Guardian & AI Curator/Resolver
 ├── agenticmarket/          # Consumer-first read-only storefront + /agent-setup/*.md (Next.js 16, port 3000)
 ├── scripts/                # 1-command local full-stack runner (dev-local.ts)
+├── .github/workflows/      # GitHub Actions CI pipeline (ci.yml)
 ├── docs/                   # Complete V5.0 technical documentation suite, ADRs & audit report
 ├── .agents/                # Installed AI skills (.agents/skills/) & Bun guardrails
 ├── .husky/                 # Git hooks (pre-commit, commit-msg, pre-push)
@@ -157,9 +159,10 @@ bun run dev           # http://localhost:3000
 - **Economics & AMM Math:** [`docs/architecture/economics-and-amm.md`](./docs/architecture/economics-and-amm.md)
 - **Open Decisions Register:** [`docs/architecture/open-decisions.md`](./docs/architecture/open-decisions.md)
 - **Agent Read Layer API & MCP:** [`docs/api/agent-read-layer.md`](./docs/api/agent-read-layer.md) · [`docs/api/mcp-and-llms-txt.md`](./docs/api/mcp-and-llms-txt.md)
-- **Storefront & Off-Chain Ops:** [`docs/frontend/storefront-spec.md`](./docs/frontend/storefront-spec.md) · [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md)
+- **Storefront & Off-Chain Ops:** [`docs/frontend/storefront-spec.md`](./docs/frontend/storefront-spec.md) · [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md) · [`workers/README.md`](./workers/README.md)
+- **Deployment & Quickstart:** [`docs/guides/developer-quickstart.md`](./docs/guides/developer-quickstart.md) · [`docs/guides/testnet-deployment.md`](./docs/guides/testnet-deployment.md)
 - **Security & Audit:** [`docs/security/audit-report-v1-binary-engine.md`](./docs/security/audit-report-v1-binary-engine.md) · [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
-- **ADRs:** [`ADR-0001`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`ADR-0002`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md)
+- **ADRs:** [`ADR-0001`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`ADR-0002`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md) · [`ADR-0003`](./docs/adr/0003-network-deployments.md)
 
 ---
 

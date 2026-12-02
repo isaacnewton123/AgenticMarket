@@ -967,10 +967,41 @@ async function main() {
       const docsRes = await fetch(`${apiUrl}/docs`);
       if (docsRes.status !== 200) throw new Error(`/docs returned ${docsRes.status}`);
 
-      for (const route of ["/", "/market", `/market/${priceMarket.marketId}`, "/developers"]) {
+      const openapiRes = await fetch(`${apiUrl}/openapi.json`);
+      if (openapiRes.status !== 200) throw new Error(`/openapi.json returned ${openapiRes.status}`);
+
+      const llmsRes = await fetch(`${apiUrl}/llms.txt`);
+      if (llmsRes.status !== 200) throw new Error(`/llms.txt returned ${llmsRes.status}`);
+
+      for (const route of [
+        "/",
+        "/market",
+        `/market/${priceMarket.marketId}`,
+        "/developers",
+        "/risk",
+        "/terms",
+        "/robots.txt",
+        "/sitemap.xml",
+      ]) {
         const res = await fetch(`${webUrl}${route}`);
         if (res.status !== 200) {
           throw new Error(`Storefront ${route} returned HTTP ${res.status}`);
+        }
+      }
+
+      const hasAgentSetupRoutes = existsSync(
+        resolve(WEB_DIR, "app/agent-setup/prompt.md/route.ts"),
+      );
+      if (hasAgentSetupRoutes) {
+        for (const mdRoute of ["/agent-setup/prompt.md", "/agent-setup/skill.md"]) {
+          const res = await fetch(`${webUrl}${mdRoute}`);
+          if (res.status !== 200) {
+            throw new Error(`Storefront ${mdRoute} returned HTTP ${res.status}`);
+          }
+          const contentType = res.headers.get("content-type") ?? "";
+          if (!contentType.includes("text/markdown")) {
+            throw new Error(`Storefront ${mdRoute} expected text/markdown, got "${contentType}"`);
+          }
         }
       }
 
@@ -988,8 +1019,15 @@ async function main() {
       );
       console.log(`  - /api/v1/resolved: ${resolvedJson.items.length} settled market(s)`);
       console.log(`  - /api/v1/leaderboard: ${lbJson.items.length} ranked agents`);
-      console.log(`  - /docs (Scalar UI): 200 OK`);
-      console.log(`  - Storefront /, /market, /market/[id], /developers: 200 OK`);
+      console.log(`  - /docs, /openapi.json, /llms.txt: 200 OK`);
+      console.log(
+        `  - Storefront /, /market, /market/[id], /developers, /risk, /terms, /robots.txt, /sitemap.xml: 200 OK`,
+      );
+      if (hasAgentSetupRoutes) {
+        console.log(
+          `  - Agent Setup /agent-setup/prompt.md & /agent-setup/skill.md: 200 OK (text/markdown)`,
+        );
+      }
       cleanup();
       process.exit(0);
     }

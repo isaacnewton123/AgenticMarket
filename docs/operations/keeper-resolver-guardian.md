@@ -99,12 +99,12 @@ Runs continuously against both `BinaryEngine` and `MultiEngine` on every finaliz
 
 ## 7. Implementation Map (`workers/` & `scripts/dev-local.ts`)
 
-All operational workers are implemented as an isolated Bun + Viem workspace in `workers/` (`13 / 13` tests passing across 3 suites; zero keys shared with `app/` or `agenticmarket/`):
+All operational workers are implemented as an isolated Bun + Viem workspace in `workers/` (`13 / 13` tests passing across 3 suites; zero keys shared with `app/` or `agenticmarket/` — see [workers/README.md](../../workers/README.md)):
 
 | Module | Purpose |
 | --- | --- |
-| `workers/src/index.ts` | Role-selected process entrypoint (`WORKER_ROLE=price-engine\|solvency-watcher\|guardian\|curator-resolver`) |
-| `workers/src/config/env.ts` & `workers/env.example` | Strict least-privilege per-role env validation (never loads unused role keys) |
+| `workers/src/index.ts` | Role-selected CLI entrypoint (`--mode=keeper\|watcher\|guardian\|curator` + optional `--once`; scripts `bun run keeper\|watcher\|guardian\|curator`) |
+| `workers/src/config/env.ts` & `workers/env.example` | Strict least-privilege per-mode env validation (never loads unused role keys) |
 | `workers/src/lib/rpc-pool.ts` | Multi-endpoint RPC failover and dedicated private/MEV-protected RPC transport for Guardian |
 | `workers/src/lib/chainlink.ts` | Start-price staleness checks + 2-call historical `endRoundId` bracketing with `phaseId + 1` rollover |
 | `workers/src/lib/validator.ts` | Deterministic AI Curator & Resolver firewall (MECE slot-5 `"Other"`, adaptive `[15%, 85%]` / `[10%, 90%]` bounds, `R_min >= 5 USDT`, domain whitelist, `>= 10m` pre-match buffer, cross-source quorum, HTML/prompt-injection sanitizer) |

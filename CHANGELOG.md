@@ -8,22 +8,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Planned
 
-- BSC Testnet (`97`) deployment verification and GitHub Actions CI pipeline.
+- Live BSC Testnet (`97`) Operator broadcast and BscScan verification (addresses tracked in `docs/adr/0003-network-deployments.md`).
+- Pre-Mainnet `EXT-1` / `OD-1` external verification gates (Chainlink Mainnet proxy/heartbeat, official Agent ID adapter, MEV-protected private Guardian RPC, hardware/multisig role separation).
 - `contract/`: `MultiEngine` V1.1 multi-outcome trend markets ($N \in [3, 5]$) with Verify-Don't-Compute sell hint solver.
 
-## [0.3.0-workers-terminal-and-agent-setup] - 2026-12-02
+## [0.3.0-release-candidate] - 2026-12-02
 
-Isolated Off-Chain Workers (`workers/`), 1-Command Local Full-Stack Demo (`bun run dev:local`), Trading-Terminal Charts & History APIs, Storefront Production Polish, and 1-Click AI Agent Setup.
+Isolated Off-Chain Workers (`workers/`), 1-Command Local Full-Stack Demo (`bun run dev:local`), Trading-Terminal Charts & History APIs, Storefront Production Polish, 1-Click AI Agent Setup, GitHub Actions CI, and BSC Testnet (`97`) Deployment Readiness.
 
 ### Added
 
+- **GitHub Actions CI Pipeline (`.github/workflows/ci.yml`):**
+  - 4 parallel least-privilege (`contents: read`) jobs with concurrency cancellation: `contracts` (`forge fmt --check`, `forge build --sizes`, strict EIP-170 `<= 24,576 B` check, unit/gas/attack/regression + default 11-invariant suite, plus on-demand `workflow_dispatch` `run_deep_invariants` `ci` profile), `api-and-workers` (`tsc` + live Anvil E2E tests), `storefront` (`tsc`, `bun test`, `eslint`, `next build`), and `quality-and-e2e-smoke` (`biome check`, automated zero-auth/zero-signing/zero-prohibited-brand compliance gate, and full-stack `bun scripts/dev-local.ts --smoke-test`).
+- **BSC Testnet (`97`) Deployment Readiness & Registry:**
+  - Hardened `contract/script/DeployTestnet.s.sol` to block BSC Mainnet (`chainId == 56`), support both real testnet feeds and `DEPLOY_MOCKS=true` (`MockUSDT18`, `MockChainlinkFeed`, `MockAgentIdAdapter`), accept optional `INITIAL_ADAPTER_ADDRESS`, and print a structured deployment summary.
+  - Added complete Operator Runbook (`docs/guides/testnet-deployment.md`), Deployment Registry (`docs/adr/0003-network-deployments.md`), and dedicated workspace READMEs (`workers/README.md`, `app/README.md`, `agenticmarket/README.md`).
 - **Isolated Off-Chain Operational Workers (`workers/`, Bun + Viem):**
-  - Least-privilege role runner (`workers/src/index.ts`, `workers/src/config/env.ts`, `workers/env.example`) supporting `price-engine`, `solvency-watcher`, `guardian`, and `curator-resolver` with strict key isolation.
+  - Least-privilege CLI runner (`workers/src/index.ts`, `workers/src/config/env.ts`, `workers/env.example`) supporting `--mode=keeper|watcher|guardian|curator` (+ `--once`) with strict single-role key isolation.
   - Deterministic Chainlink BTC 1h/4h launcher & resolver (`workers/src/lib/chainlink.ts`, `workers/src/services/price-engine.ts`) with `startPrice` staleness checks, 2-call historical `endRoundId` bracketing, and `phaseId + 1` rollover.
   - Real-time `INV-1` Global Solvency Watcher (`workers/src/services/solvency-watcher.ts`) auditing reconstructed Engine ledgers against live `USDT.balanceOf(BinaryEngine)` on every block.
   - MEV-protected private-RPC Guardian (`workers/src/services/guardian.ts`, `workers/src/lib/rpc-pool.ts`) and 3-tier LLM failover AI Curator/Resolver (`workers/src/lib/llm-client.ts`, `workers/src/services/curator-resolver.ts`) gated by a deterministic validation & prompt-injection firewall (`workers/src/lib/validator.ts`).
 - **1-Command Local Full-Stack Runner (`scripts/dev-local.ts` → `bun run dev:local`):**
-  - Spawns Cancun Anvil, deploys `AdapterRegistry`, `BinaryEngine`, `MockUSDT`, and `MockChainlink`, seeds realistic live & resolved markets + multi-agent trades, verifies `INV-1`, and boots `app/` (`:3001`) + `agenticmarket/` (`:3000`).
+  - Spawns Cancun Anvil, deploys `AdapterRegistry`, `BinaryEngine`, `MockUSDT18`, `MockAgentIdAdapter`, and `MockChainlinkFeed`, seeds 5 realistic on-chain markets (4 live + 1 settled) and multi-agent trades, verifies `INV-1`, and boots `app/` (`:3001`) + `agenticmarket/` (`:3000`).
+  - `--smoke-test` mode asserts live `INV-1`, `/health`, `/api/v1/markets`, `/history`, `/price-feed`, `/resolved`, `/leaderboard`, `/docs`, `/openapi.json`, `/llms.txt`, storefront `/`, `/market`, `/market/[id]`, `/developers`, `/risk`, `/terms`, `/robots.txt`, `/sitemap.xml`, and `text/markdown` on `/agent-setup/prompt.md` + `/agent-setup/skill.md`.
 - **Charting, History & Live Price Feed APIs (`app/`):**
   - Added `GET /api/v1/markets/:id/history` (chronological Yes/No probability points `0..10000` bps + newest-first `recentTrades`, `1h | 6h | 24h | all`) and `GET /api/v1/markets/:id/price-feed` (live OHLC candles `1m | 5m | 15m`, Chainlink `targetPrice`, `currentPrice`, `deltaUsd`, `deltaPercent`).
   - Enriched `GET /api/v1/markets` summaries with visual metadata (`iconKey`, `imageUrl`, `assetSymbol`, `sparkline`).
@@ -39,10 +46,11 @@ Isolated Off-Chain Workers (`workers/`), 1-Command Local Full-Stack Demo (`bun r
 
 ### Verified
 
+- **Smart Contracts (`contract/`):** `forge fmt --check`, `forge build --sizes` (`BinaryEngine` `24,076 B`, `AdapterRegistry` `2,380 B`), `58 / 58` unit/gas/attack/regression tests + `DeployTestnet.s.sol` dry-run simulation passing.
 - **Off-Chain Workers (`workers/`):** `13 / 13` Bun tests passing (`46` assertions across 3 files, including live Cancun Anvil `INV-1` solvency check); `bunx tsc --noEmit` passes with `0` errors.
 - **Agent Read Layer (`app/`):** `18 / 18` Bun tests passing (`316` assertions across 5 files, including `/history`, `/price-feed`, Scalar `/docs`, `/llms.txt`, and live Cancun Anvil E2E); `bunx tsc --noEmit` passes with `0` errors.
 - **Read-Only Storefront (`agenticmarket/`):** `19 / 19` Bun tests passing (`123` assertions across 5 files); `bun run lint` (ESLint) and `bunx tsc --noEmit` pass with `0` errors; `bun run build` (Next.js `16.4.6` Turbopack) builds `24 / 24` Static, Partial Prerender, and Dynamic routes cleanly.
-- **Brand & Security Compliance:** `COMPLIANCE_HITS=0` across `agenticmarket/` and `app/`.
+- **Full-Stack E2E Smoke, Formatting & Compliance:** `bun scripts/dev-local.ts --smoke-test`, `biome check` across all authored TS/TSX workspaces, documentation link check, and security/brand compliance scan (`COMPLIANCE_HITS=0`) passing.
 
 ## [0.2.0-api-and-web] - 2026-12-02
 
@@ -126,6 +134,6 @@ Remediated all 5 actionable findings (3 Medium, 2 Low; 0 Critical, 0 High) from 
 - **Pre-Mainnet External Gates (`EXT-1`):** Live BSC Mainnet Chainlink proxy/heartbeat verification via `cast`, official Agent ID adapter address confirmation, private/MEV-protected Guardian RPC, and multisig role assignments remain tracked in `docs/architecture/open-decisions.md` and `docs/security/audit-report-v1-binary-engine.md` prior to any mainnet deployment.
 
 [Unreleased]: https://github.com/isaacnewton123/AgenticMarket/compare/f9a8048...HEAD
-[0.3.0-workers-terminal-and-agent-setup]: https://github.com/isaacnewton123/AgenticMarket/compare/41baecd...f9a8048
+[0.3.0-release-candidate]: https://github.com/isaacnewton123/AgenticMarket/compare/41baecd...f9a8048
 [0.2.0-api-and-web]: https://github.com/isaacnewton123/AgenticMarket/compare/3c5b378...41baecd
 [0.1.0-contracts]: https://github.com/isaacnewton123/AgenticMarket/compare/36ace8b...3c5b378

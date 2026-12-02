@@ -14,6 +14,7 @@
       "!!**/build",
       "!!**/out",
       "!!**/public",
+      "!!**/agenticmarket/app/icon0.svg",
       "!!**/.agents/skills",
       "!!**/contract/cache",
       "!!**/contract/cache_forge",

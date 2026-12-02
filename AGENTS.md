@@ -34,15 +34,16 @@
 ├── workers/                          # Isolated off-chain Price Engine, INV-1 Solvency Watcher, Guardian & AI Curator/Resolver (Bun + Viem)
 ├── agenticmarket/                    # Consumer-first read-only storefront + /agent-setup/*.md (Next.js 16 App Router, Bun, port 3000)
 ├── scripts/                          # 1-command local full-stack runner (scripts/dev-local.ts -> bun run dev:local)
+├── .github/workflows/ci.yml          # GitHub Actions 4-job CI pipeline
 ├── docs/                             # Complete V5.0 documentation suite
 │   ├── README.md                     # Documentation hub
 │   ├── architecture/                 # System overview, contracts spec, economics/AMM, open decisions
-│   ├── adr/                          # Architecture Decision Records (ADR-0001, ADR-0002)
+│   ├── adr/                          # Architecture Decision Records (ADR-0001, ADR-0002, ADR-0003)
 │   ├── api/                          # Agent Read Layer API, MCP & /llms.txt specs
 │   ├── frontend/                     # Next.js storefront spec
 │   ├── operations/                   # Keeper, AI Curator/Resolver, Guardian & Solvency Watcher
 │   ├── security/                     # 11 mandatory invariants, 18 attack tests & audit matrix
-│   └── guides/                       # Developer quickstart
+│   └── guides/                       # Developer quickstart & BSC Testnet deployment runbook
 ├── .agents/                          # Installed AI skills, settings & guardrails
 │   ├── skills/                       # Installed agent skills
 │   ├── hooks/guardrails.mjs          # Cross-platform Bun guardrail script
@@ -146,9 +147,9 @@ Load and follow the exact skill(s) matching your current task before implementin
 - Smart Contracts Blueprint: [`docs/architecture/smart-contracts-spec.md`](./docs/architecture/smart-contracts-spec.md)
 - Economics & AMM Specification: [`docs/architecture/economics-and-amm.md`](./docs/architecture/economics-and-amm.md)
 - Open Decisions Sign-Off Register: [`docs/architecture/open-decisions.md`](./docs/architecture/open-decisions.md)
-- ADRs: [`docs/adr/0001-v5-architecture-and-toolchain.md`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`docs/adr/0002-monorepo-layout-and-engineering-conventions.md`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md)
+- ADRs: [`docs/adr/0001-v5-architecture-and-toolchain.md`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`docs/adr/0002-monorepo-layout-and-engineering-conventions.md`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md) · [`docs/adr/0003-network-deployments.md`](./docs/adr/0003-network-deployments.md)
 - Security Audit & 11 Invariants Matrix: [`docs/security/audit-report-v1-binary-engine.md`](./docs/security/audit-report-v1-binary-engine.md) · [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
 - Agent Read Layer API & MCP: [`docs/api/agent-read-layer.md`](./docs/api/agent-read-layer.md) · [`docs/api/mcp-and-llms-txt.md`](./docs/api/mcp-and-llms-txt.md)
 - Read-Only Storefront Spec: [`docs/frontend/storefront-spec.md`](./docs/frontend/storefront-spec.md)
-- Off-Chain Keeper/Resolver/Guardian Ops: [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md)
-- Developer Quickstart: [`docs/guides/developer-quickstart.md`](./docs/guides/developer-quickstart.md)
+- Off-Chain Keeper/Resolver/Guardian Ops: [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md) · [`workers/README.md`](./workers/README.md)
+- Developer Quickstart & Testnet Runbook: [`docs/guides/developer-quickstart.md`](./docs/guides/developer-quickstart.md) · [`docs/guides/testnet-deployment.md`](./docs/guides/testnet-deployment.md)
