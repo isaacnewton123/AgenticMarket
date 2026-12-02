@@ -10,6 +10,7 @@ import {
   buildXShareUrl,
 } from "../../lib/share";
 import type { PriceScaleString } from "../../lib/types";
+import { useToast } from "../ui/ToastProvider";
 
 interface ShareMarketButtonProps {
   marketId: string;
@@ -29,6 +30,7 @@ export function ShareMarketButton({
   const [open, setOpen] = useState(false);
   const [copiedMode, setCopiedMode] = useState<"link" | "summary" | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     if (!open) return;
@@ -58,6 +60,7 @@ export function ShareMarketButton({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedMode(mode);
+      toast(mode === "link" ? "Market link copied" : "Market summary copied", "success");
       setTimeout(() => setCopiedMode(null), 1800);
     } catch {
       // Clipboard unavailable

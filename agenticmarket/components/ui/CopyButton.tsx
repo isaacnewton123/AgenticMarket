@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { LuCheck, LuCopy } from "react-icons/lu";
+import { useToast } from "./ToastProvider";
 
 export interface CopyButtonProps {
   text: string;
   label?: string;
   copiedLabel?: string;
+  toastMessage?: string;
   variant?: "default" | "accent" | "subtle";
   className?: string;
 }
@@ -22,15 +24,18 @@ export function CopyButton({
   text,
   label = "Copy",
   copiedLabel = "Copied",
+  toastMessage = "Copied to clipboard",
   variant = "default",
   className = "",
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
 
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      toast(toastMessage, "success");
       setTimeout(() => setCopied(false), 1800);
     } catch {
       // Clipboard API unavailable in non-secure context

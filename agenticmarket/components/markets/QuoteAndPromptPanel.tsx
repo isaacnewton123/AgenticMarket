@@ -12,10 +12,12 @@ import {
 } from "../../lib/format";
 import { buildMarketAgentPrompt } from "../../lib/prompt-templates";
 import type { MarketDetail, TradeQuoteResponse } from "../../lib/types";
+import { useToast } from "../ui/ToastProvider";
 
 const QUICK_AMOUNTS = ["10", "25", "50", "100"] as const;
 
 export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
+  const { toast } = useToast();
   const [action, setAction] = useState<"buy" | "sell">("buy");
   const [side, setSide] = useState<0 | 1>(0);
   const [amountInput, setAmountInput] = useState("25");
@@ -86,6 +88,7 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
     try {
       await navigator.clipboard.writeText(agentPrompt);
       setCopied(true);
+      toast("Agent prompt copied — paste into your AI agent wallet", "success");
       setTimeout(() => setCopied(false), 2400);
     } catch {
       // clipboard unavailable

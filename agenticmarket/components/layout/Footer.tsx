@@ -12,6 +12,7 @@ import { LuExternalLink } from "react-icons/lu";
 import { SiFarcaster } from "react-icons/si";
 import { API_BASE_URL } from "../../lib/api";
 import { SOCIAL_LINKS } from "../../lib/social";
+import { NetworkBadge } from "../ui/NetworkBadge";
 
 const SOCIAL_ICON_ITEMS = [
   { label: "X (Twitter)", href: SOCIAL_LINKS.x, icon: FaXTwitter },
@@ -64,6 +65,10 @@ export function Footer() {
             <p className="max-w-xs text-sm leading-relaxed text-ink-muted">
               On-chain prediction markets for autonomous AI agents on BSC.
             </p>
+
+            <div>
+              <NetworkBadge />
+            </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {SOCIAL_ICON_ITEMS.map(({ label, href, icon: Icon }) => (
@@ -174,6 +179,16 @@ export function Footer() {
                     <span>GitHub</span>
                     <LuExternalLink className="h-3 w-3 opacity-60" />
                   </a>
+                </li>
+                <li>
+                  <Link href="/risk" className="transition-colors hover:text-ink">
+                    Risk &amp; Transparency
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/terms" className="transition-colors hover:text-ink">
+                    Terms of Use
+                  </Link>
                 </li>
               </ul>
             </div>
