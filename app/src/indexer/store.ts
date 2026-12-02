@@ -1,0 +1,509 @@
+import type { Address, Hex } from "viem";
+import type { MarketKeyJson } from "../lib/calldata.ts";
+import {
+  feeBps,
+  MARKET_TYPE_PRICE_BTC_1H,
+  MARKET_TYPE_PRICE_BTC_4H,
+  mulDiv,
+  PRICE_SCALE,
+  spotPricesBinary,
+} from "../lib/math.ts";
+
+export type MarketStatusLabel =
+  | "active"
+  | "closed"
+  | "paused"
+  | "proposed"
+  | "disputed"
+  | "final"
+  | "void";
+
+export type MarketCategory = "crypto" | "sports" | "esports" | "culture" | "macro";
+
+export interface IndexedResolution {
+  status: string;
+  proposer: Address;
+  proposedOutcome: number;
+  proposalTime: number;
+  disputeDeadline: number;
+  disputer: Address | null;
+  ruling: number | null;
+  evidenceHash: Hex;
+  counterEvidenceHash: Hex | null;
+  rulingHash: Hex | null;
+  isFallback: boolean;
+}
+
+export interface MarketRulesJson {
+  version: string;
+  question: string;
+  outcomes: string[];
+  truthSources: string[];
+  resolutionLogic: string;
+  tieRule: string;
+  voidConditions: string[];
+}
+
+export interface IndexedMarket {
+  marketId: Hex;
+  engine: "binary";
+  engineAddress: Address;
+  marketType: number;
+  title: string;
+  category: MarketCategory;
+  outcomes: [string, string];
+  marketKey: MarketKeyJson;
+  statusCode: number; // 1=Active, 2=Paused, 3=Proposed, 4=Disputed, 5=Final, 6=Void
+  pauseTime: number;
+  reservesUnits: [bigint, bigint];
+  vaultSharesUnits: [bigint, bigint];
+  collateralUnits: bigint;
+  feeAccUnits: bigint;
+  volume24hUnits: bigint;
+  spotPrices: [bigint, bigint];
+  twapPrices: [bigint, bigint];
+  outcome: number | null;
+  endPrice: bigint | null;
+  frozenTwap0: bigint | null;
+  voidReason: number | null;
+  sweptToVaultUnits: bigint | null;
+  resolution: IndexedResolution | null;
+  rules: MarketRulesJson;
+  createdBlock: bigint;
+  createdAt: number;
+  settledAt: number | null;
+}
+
+export interface IndexedTrade {
+  marketId: Hex;
+  trader: Address;
+  outcome: number;
+  isBuy: boolean;
+  collateralUnits: bigint;
+  sharesUnits: bigint;
+  feeUnits: bigint;
+  price0After: bigint;
+  blockNumber: bigint;
+  timestamp: number;
+  txHash: Hex;
+}
+
+export interface AgentMarketPosition {
+  marketId: Hex;
+  shares0: bigint;
+  shares1: bigint;
+  netCostBasis: bigint;
+  totalSpentUnits: bigint;
+  totalReceivedUnits: bigint;
+  redeemedUnits: bigint;
+  entryPriceWeightedSum: bigint;
+  entrySharesSum: bigint;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  address: Address;
+  isHouseAgent: boolean;
+  pnlUnits: string;
+  roiBps: number;
+  winRateBps: number;
+  volumeUnits: string;
+  avgEdgeBps: number;
+  tradesCount: number;
+  settledMarketsCount: number;
+}
+
+export function deriveStatusLabel(market: IndexedMarket, nowSec: number): MarketStatusLabel {
+  switch (market.statusCode) {
+    case 1:
+      return nowSec >= market.marketKey.cutoffTime ? "closed" : "active";
+    case 2:
+      return "paused";
+    case 3:
+      return "proposed";
+    case 4:
+      return "disputed";
+    case 5:
+      return "final";
+    case 6:
+      return "void";
+    default:
+      return "closed";
+  }
+}
+
+function formatPrice8(price: bigint): string {
+  const whole = price / 10n ** 8n;
+  const frac = ((price % 10n ** 8n) / 10n ** 6n).toString().padStart(2, "0");
+  return `$${whole.toLocaleString("en-US")}.${frac}`;
+}
+
+export function buildDefaultTitleAndRules(key: MarketKeyJson): {
+  title: string;
+  category: MarketCategory;
+  outcomes: [string, string];
+  rules: MarketRulesJson;
+} {
+  if (key.marketType === MARKET_TYPE_PRICE_BTC_1H || key.marketType === MARKET_TYPE_PRICE_BTC_4H) {
+    const horizon = key.marketType === MARKET_TYPE_PRICE_BTC_1H ? "1H" : "4H";
+    const startPriceStr = formatPrice8(BigInt(key.startPrice));
+    const endIso = new Date(key.estimatedEndTime * 1000).toISOString().slice(11, 16);
+    const title = `BTC/USD ${horizon} >= ${startPriceStr} at ${endIso} UTC?`;
+    return {
+      title,
+      category: "crypto",
+      outcomes: ["UP", "DOWN"],
+      rules: {
+        version: "1.0",
+        question: title,
+        outcomes: ["UP", "DOWN"],
+        truthSources: ["Chainlink BTC/USD Data Feed (BSC)"],
+        resolutionLogic: `Resolves UP (outcome 0) if Chainlink historical endPrice at estimatedEndTime (${key.estimatedEndTime}) >= startPrice (${key.startPrice}); otherwise DOWN (outcome 1).`,
+        tieRule: "UP (outcome 0)",
+        voidConditions: [
+          `Chainlink feed stale past sourceTimeout (${key.sourceTimeout}s)`,
+          "Guardian pause followed by TWAP Void",
+        ],
+      },
+    };
+  }
+
+  const title = `Binary Trend Market ${key.rulesHash.slice(0, 10)}`;
+  return {
+    title,
+    category: "culture",
+    outcomes: ["YES", "NO"],
+    rules: {
+      version: "1.0",
+      question: title,
+      outcomes: ["YES", "NO"],
+      truthSources: [],
+      resolutionLogic: `Resolves via bonded proposal + single-round dispute according to rulesHash ${key.rulesHash}.`,
+      tieRule: "VOID",
+      voidConditions: [
+        `Source unavailable past sourceTimeout (${key.sourceTimeout}s)`,
+        "Guardian pause followed by Rapid Void or Arbiter Void ruling",
+      ],
+    },
+  };
+}
+
+export class MarketStore {
+  private readonly markets = new Map<string, IndexedMarket>();
+  private readonly marketOrder: Hex[] = [];
+  private readonly trades: IndexedTrade[] = [];
+  private readonly agentPositions = new Map<string, Map<string, AgentMarketPosition>>();
+  private readonly houseAgents: Set<string>;
+  private lastIndexedBlock = 0n;
+
+  constructor(houseAgents: Set<string> = new Set()) {
+    this.houseAgents = houseAgents;
+  }
+
+  getLastIndexedBlock(): bigint {
+    return this.lastIndexedBlock;
+  }
+
+  setLastIndexedBlock(block: bigint): void {
+    if (block > this.lastIndexedBlock) {
+      this.lastIndexedBlock = block;
+    }
+  }
+
+  isHouseAgent(address: string): boolean {
+    return this.houseAgents.has(address.toLowerCase());
+  }
+
+  upsertMarket(market: IndexedMarket): void {
+    const id = market.marketId.toLowerCase();
+    if (!this.markets.has(id)) {
+      this.marketOrder.push(market.marketId);
+    }
+    this.markets.set(id, market);
+  }
+
+  getMarket(marketId: string): IndexedMarket | undefined {
+    return this.markets.get(marketId.toLowerCase());
+  }
+
+  listMarkets(filters: {
+    status?: MarketStatusLabel;
+    engine?: "binary" | "multi";
+    type?: "price" | "trend";
+    category?: MarketCategory;
+    cutoffBefore?: number;
+    limit?: number;
+    cursor?: string;
+    nowSec?: number;
+  }): { items: IndexedMarket[]; nextCursor: string | null } {
+    const nowSec = filters.nowSec ?? Math.floor(Date.now() / 1000);
+    const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);
+    const offset = filters.cursor ? Math.max(0, Number.parseInt(filters.cursor, 10) || 0) : 0;
+
+    // Newest first
+    const all = [...this.marketOrder]
+      .reverse()
+      .map((id) => this.markets.get(id.toLowerCase()))
+      .filter((m): m is IndexedMarket => Boolean(m));
+
+    const filtered = all.filter((m) => {
+      if (filters.engine && m.engine !== filters.engine) return false;
+      if (filters.status && deriveStatusLabel(m, nowSec) !== filters.status) return false;
+      if (filters.type === "price" && m.marketType > MARKET_TYPE_PRICE_BTC_4H) return false;
+      if (filters.type === "trend" && m.marketType <= MARKET_TYPE_PRICE_BTC_4H) return false;
+      if (filters.category && m.category !== filters.category) return false;
+      if (filters.cutoffBefore !== undefined && m.marketKey.cutoffTime >= filters.cutoffBefore) {
+        return false;
+      }
+      return true;
+    });
+
+    const slice = filtered.slice(offset, offset + limit);
+    const nextCursor = offset + limit < filtered.length ? String(offset + limit) : null;
+    return { items: slice, nextCursor };
+  }
+
+  listResolved(filters: { engine?: "binary" | "multi"; limit?: number; cursor?: string }): {
+    items: IndexedMarket[];
+    nextCursor: string | null;
+  } {
+    const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);
+    const offset = filters.cursor ? Math.max(0, Number.parseInt(filters.cursor, 10) || 0) : 0;
+
+    const settled = [...this.marketOrder]
+      .reverse()
+      .map((id) => this.markets.get(id.toLowerCase()))
+      .filter(
+        (m): m is IndexedMarket => m !== undefined && (m.statusCode === 5 || m.statusCode === 6),
+      )
+      .filter((m) => !filters.engine || m.engine === filters.engine);
+
+    const slice = settled.slice(offset, offset + limit);
+    const nextCursor = offset + limit < settled.length ? String(offset + limit) : null;
+    return { items: slice, nextCursor };
+  }
+
+  recordTrade(trade: IndexedTrade): void {
+    this.trades.push(trade);
+    const market = this.markets.get(trade.marketId.toLowerCase());
+    if (market) {
+      market.volume24hUnits += trade.collateralUnits;
+      market.feeAccUnits += trade.feeUnits;
+      market.spotPrices = [trade.price0After, PRICE_SCALE - trade.price0After];
+      if (trade.isBuy) {
+        market.collateralUnits += trade.collateralUnits - trade.feeUnits;
+      } else {
+        const burn = trade.collateralUnits + trade.feeUnits;
+        market.collateralUnits = market.collateralUnits > burn ? market.collateralUnits - burn : 0n;
+      }
+    }
+
+    const traderKey = trade.trader.toLowerCase();
+    let traderMap = this.agentPositions.get(traderKey);
+    if (!traderMap) {
+      traderMap = new Map();
+      this.agentPositions.set(traderKey, traderMap);
+    }
+
+    const mKey = trade.marketId.toLowerCase();
+    let pos = traderMap.get(mKey);
+    if (!pos) {
+      pos = {
+        marketId: trade.marketId,
+        shares0: 0n,
+        shares1: 0n,
+        netCostBasis: 0n,
+        totalSpentUnits: 0n,
+        totalReceivedUnits: 0n,
+        redeemedUnits: 0n,
+        entryPriceWeightedSum: 0n,
+        entrySharesSum: 0n,
+      };
+      traderMap.set(mKey, pos);
+    }
+
+    if (trade.isBuy) {
+      if (trade.outcome === 0) pos.shares0 += trade.sharesUnits;
+      else pos.shares1 += trade.sharesUnits;
+      pos.netCostBasis += trade.collateralUnits;
+      pos.totalSpentUnits += trade.collateralUnits;
+      if (trade.sharesUnits > 0n) {
+        const entryPrice = mulDiv(trade.collateralUnits, PRICE_SCALE, trade.sharesUnits);
+        pos.entryPriceWeightedSum += entryPrice * trade.sharesUnits;
+        pos.entrySharesSum += trade.sharesUnits;
+      }
+    } else {
+      if (trade.outcome === 0) {
+        pos.shares0 = pos.shares0 > trade.sharesUnits ? pos.shares0 - trade.sharesUnits : 0n;
+      } else {
+        pos.shares1 = pos.shares1 > trade.sharesUnits ? pos.shares1 - trade.sharesUnits : 0n;
+      }
+      pos.netCostBasis =
+        pos.netCostBasis > trade.collateralUnits ? pos.netCostBasis - trade.collateralUnits : 0n;
+      pos.totalReceivedUnits += trade.collateralUnits;
+    }
+  }
+
+  recordRedeem(marketId: Hex, trader: Address, payoutUnits: bigint): void {
+    const traderMap = this.agentPositions.get(trader.toLowerCase());
+    if (!traderMap) return;
+    const pos = traderMap.get(marketId.toLowerCase());
+    if (!pos) return;
+    pos.shares0 = 0n;
+    pos.shares1 = 0n;
+    pos.netCostBasis = 0n;
+    pos.redeemedUnits += payoutUnits;
+    pos.totalReceivedUnits += payoutUnits;
+  }
+
+  getAgentTrades(address: string, limit = 50): IndexedTrade[] {
+    const key = address.toLowerCase();
+    return this.trades
+      .filter((t) => t.trader.toLowerCase() === key)
+      .slice(-limit)
+      .reverse();
+  }
+
+  getAgentPositions(address: string): AgentMarketPosition[] {
+    const traderMap = this.agentPositions.get(address.toLowerCase());
+    if (!traderMap) return [];
+    return [...traderMap.values()];
+  }
+
+  getSettledMarketsForAgent(address: string): IndexedMarket[] {
+    const positions = this.getAgentPositions(address);
+    const out: IndexedMarket[] = [];
+    for (const p of positions) {
+      if (p.shares0 === 0n && p.shares1 === 0n) continue;
+      const m = this.markets.get(p.marketId.toLowerCase());
+      if (m && (m.statusCode === 5 || m.statusCode === 6)) {
+        out.push(m);
+      }
+    }
+    return out;
+  }
+
+  computeLeaderboard(
+    sortBy: "pnl" | "roi" | "winRate" | "volume" = "pnl",
+    limit = 50,
+  ): LeaderboardEntry[] {
+    const entries: Omit<LeaderboardEntry, "rank">[] = [];
+
+    for (const [addrKey, posMap] of this.agentPositions.entries()) {
+      let totalSpent = 0n;
+      let totalReceived = 0n;
+      let volume = 0n;
+      let wins = 0;
+      let settled = 0;
+      let edgeSumBps = 0;
+      let edgeCount = 0;
+
+      for (const pos of posMap.values()) {
+        totalSpent += pos.totalSpentUnits;
+        totalReceived += pos.totalReceivedUnits;
+        volume += pos.totalSpentUnits + pos.totalReceivedUnits;
+
+        const m = this.markets.get(pos.marketId.toLowerCase());
+        if (m && (m.statusCode === 5 || m.statusCode === 6)) {
+          settled += 1;
+          if (pos.totalReceivedUnits > pos.totalSpentUnits) wins += 1;
+          if (pos.entrySharesSum > 0n && m.statusCode === 5) {
+            const avgEntry = pos.entryPriceWeightedSum / pos.entrySharesSum;
+            const realizedPayoutPrice =
+              pos.totalReceivedUnits > pos.totalSpentUnits ? PRICE_SCALE : 0n;
+            const edge = Number(((realizedPayoutPrice - avgEntry) * 10_000n) / PRICE_SCALE);
+            edgeSumBps += edge;
+            edgeCount += 1;
+          }
+        }
+      }
+
+      const tradesCount = this.trades.filter((t) => t.trader.toLowerCase() === addrKey).length;
+      const pnl = totalReceived - totalSpent;
+      const roiBps = totalSpent > 0n ? Number((pnl * 10_000n) / totalSpent) : 0;
+      const winRateBps = settled > 0 ? Math.round((wins * 10_000) / settled) : 0;
+      const avgEdgeBps = edgeCount > 0 ? Math.round(edgeSumBps / edgeCount) : 0;
+
+      // Recover checksummed/original address from trades if available
+      const originalAddr =
+        (this.trades.find((t) => t.trader.toLowerCase() === addrKey)?.trader as Address) ??
+        (addrKey as Address);
+
+      entries.push({
+        address: originalAddr,
+        isHouseAgent: this.isHouseAgent(addrKey),
+        pnlUnits: pnl.toString(),
+        roiBps,
+        winRateBps,
+        volumeUnits: volume.toString(),
+        avgEdgeBps,
+        tradesCount,
+        settledMarketsCount: settled,
+      });
+    }
+
+    entries.sort((a, b) => {
+      if (sortBy === "roi") return b.roiBps - a.roiBps;
+      if (sortBy === "winRate") return b.winRateBps - a.winRateBps;
+      if (sortBy === "volume") {
+        const diff = BigInt(b.volumeUnits) - BigInt(a.volumeUnits);
+        return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+      }
+      const diff = BigInt(b.pnlUnits) - BigInt(a.pnlUnits);
+      return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+    });
+
+    return entries.slice(0, Math.min(Math.max(limit, 1), 100)).map((entry, idx) => ({
+      rank: idx + 1,
+      ...entry,
+    }));
+  }
+
+  formatMarketSummary(market: IndexedMarket, nowSec = Math.floor(Date.now() / 1000)) {
+    const currentFee = feeBps(
+      market.marketType,
+      BigInt(market.marketKey.startTime),
+      BigInt(market.marketKey.cutoffTime),
+      BigInt(nowSec),
+    );
+    return {
+      marketId: market.marketId,
+      engine: market.engine,
+      engineAddress: market.engineAddress,
+      marketType: market.marketType,
+      title: market.title,
+      category: market.category,
+      status: deriveStatusLabel(market, nowSec),
+      outcomes: market.outcomes,
+      spotPrices: [market.spotPrices[0].toString(), market.spotPrices[1].toString()],
+      twapPrices: [market.twapPrices[0].toString(), market.twapPrices[1].toString()],
+      collateralUnits: market.collateralUnits.toString(),
+      volume24hUnits: market.volume24hUnits.toString(),
+      currentFeeBps: Number(currentFee),
+      cutoffTime: market.marketKey.cutoffTime,
+      estimatedEndTime: market.marketKey.estimatedEndTime,
+    };
+  }
+}
+
+export function calcInitialSeedReserves(key: MarketKeyJson): {
+  r0: bigint;
+  r1: bigint;
+  v0: bigint;
+  v1: bigint;
+  spot: [bigint, bigint];
+} {
+  const seed = BigInt(key.seed);
+  const p0 = BigInt(key.initialProbBps[0]);
+  const p1 = BigInt(key.initialProbBps[1]);
+  const pMin = p0 < p1 ? p0 : p1;
+  const r0 = p0 > 0n ? (seed * pMin) / p0 : seed;
+  const r1 = p1 > 0n ? (seed * pMin) / p1 : seed;
+  return {
+    r0,
+    r1,
+    v0: seed - r0,
+    v1: seed - r1,
+    spot: spotPricesBinary(r0, r1),
+  };
+}

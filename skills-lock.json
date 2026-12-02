@@ -1,348 +1,355 @@
 {
-  "version": 2,
   "skills": {
     "add-changeset": {
-      "source": "openzeppelin/openzeppelin-contracts",
       "commit": "49b5ab9509722e9f60e2ca27d36db73c104b431d",
-      "sourceType": "github",
+      "computedHash": "53cd0e715d596a5aef948b9226c52416ba3bb6eae7553a103e24acb663246be6",
       "skillPath": ".claude/skills/add-changeset/SKILL.md",
-      "computedHash": "53cd0e715d596a5aef948b9226c52416ba3bb6eae7553a103e24acb663246be6"
+      "source": "openzeppelin/openzeppelin-contracts",
+      "sourceType": "github"
     },
     "chainlink-data-feeds-skill": {
-      "source": "smartcontractkit/chainlink-agent-skills",
       "commit": "ead25a8dbf4b31618074338ae5ce98cf56126aed",
-      "sourceType": "github",
+      "computedHash": "966d77baa307dc9a39132fff6a64ae308843c425a3fca23a99c24b89990d1c4d",
       "skillPath": "chainlink-data-feeds-skill/SKILL.md",
-      "computedHash": "966d77baa307dc9a39132fff6a64ae308843c425a3fca23a99c24b89990d1c4d"
+      "source": "smartcontractkit/chainlink-agent-skills",
+      "sourceType": "github"
     },
     "changelog-automation": {
-      "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
-      "sourceType": "github",
+      "computedHash": "01e8c2b9e3976c4f023f510be86ed89b085a71de343a84cd0836a1da8077344e",
       "skillPath": "plugins/documentation-generation/skills/changelog-automation/SKILL.md",
-      "computedHash": "01e8c2b9e3976c4f023f510be86ed89b085a71de343a84cd0836a1da8077344e"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "claude-handoff": {
-      "source": "mattpocock/skills",
       "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
-      "sourceType": "github",
+      "computedHash": "e903af941877ac195671a1eff550ba42266f5f5a4028ebeae4cd1fec82b88dd4",
       "skillPath": "skills/in-progress/claude-handoff/SKILL.md",
-      "computedHash": "e903af941877ac195671a1eff550ba42266f5f5a4028ebeae4cd1fec82b88dd4"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "code-review-and-quality": {
-      "source": "addyosmani/agent-skills",
       "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
-      "sourceType": "github",
+      "computedHash": "c04b5cb0f38ea3aec41b0219478124a9b38d467c3cecd82cdf0ad694d9403628",
       "skillPath": "skills/code-review-and-quality/SKILL.md",
-      "computedHash": "c04b5cb0f38ea3aec41b0219478124a9b38d467c3cecd82cdf0ad694d9403628"
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
     },
     "develop-secure-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "9ef589f59b2c7f8ddc3d1173e2e3301ca45525503d428a5853d461ea4959d270",
       "skillPath": "skills/develop-secure-contracts/SKILL.md",
-      "computedHash": "9ef589f59b2c7f8ddc3d1173e2e3301ca45525503d428a5853d461ea4959d270"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "diagramming-processes": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "9ef5bd3375d77bbb5c0fd92fa2a2e8a2f178d5c11e0f7fadab0bea2d7148374d",
       "skillPath": "plugins/technical-writer/skills/diagramming-processes/SKILL.md",
-      "computedHash": "9ef5bd3375d77bbb5c0fd92fa2a2e8a2f178d5c11e0f7fadab0bea2d7148374d"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "differential-review": {
-      "source": "trailofbits/skills",
       "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
-      "sourceType": "github",
+      "computedHash": "41b93cf300a463adf697abb9467fc281fd0b6cdadee1092db8f11619e9be4362",
       "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
-      "computedHash": "41b93cf300a463adf697abb9467fc281fd0b6cdadee1092db8f11619e9be4362"
+      "source": "trailofbits/skills",
+      "sourceType": "github"
     },
     "documentation-and-adrs": {
-      "source": "addyosmani/agent-skills",
       "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
-      "sourceType": "github",
+      "computedHash": "deb39d7c8157563bc14a48f0d22003c82f4d8370b69c96efde476fe12318d188",
       "skillPath": "skills/documentation-and-adrs/SKILL.md",
-      "computedHash": "deb39d7c8157563bc14a48f0d22003c82f4d8370b69c96efde476fe12318d188"
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
     },
     "documenting-contracts": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "3d592d66605c4fc52dd0ba686d6cd4c3a78e6d418d09e664b8a437968e0f0944",
       "skillPath": "plugins/technical-writer/skills/documenting-contracts/SKILL.md",
-      "computedHash": "3d592d66605c4fc52dd0ba686d6cd4c3a78e6d418d09e664b8a437968e0f0944"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "documenting-legacy-codebases": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "8cc312eaa1b29263d905b1262537eb16f6bdb2551cc079628c2d1f660494b44e",
       "skillPath": "plugins/technical-writer/skills/documenting-legacy-codebases/SKILL.md",
-      "computedHash": "8cc312eaa1b29263d905b1262537eb16f6bdb2551cc079628c2d1f660494b44e"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "elysiajs": {
-      "source": "elysiajs/skills",
       "commit": "1466d85aa4f2a0fec91f71311e65bbfa91aa7dc5",
-      "sourceType": "github",
+      "computedHash": "a6c0405d2b902e2fe6227d612812d376f5ebb568ea55ec28634f92abf16485c4",
       "skillPath": "elysia/SKILL.md",
-      "computedHash": "a6c0405d2b902e2fe6227d612812d376f5ebb568ea55ec28634f92abf16485c4"
+      "source": "elysiajs/skills",
+      "sourceType": "github"
     },
     "fuzzing-dictionary": {
-      "source": "trailofbits/skills",
       "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
-      "sourceType": "github",
+      "computedHash": "c091d27b353fd0d99df479837c5b12390578b45ccc0d9242d97dae240847d3ea",
       "skillPath": "plugins/testing-handbook-skills/skills/fuzzing-dictionary/SKILL.md",
-      "computedHash": "c091d27b353fd0d99df479837c5b12390578b45ccc0d9242d97dae240847d3ea"
+      "source": "trailofbits/skills",
+      "sourceType": "github"
     },
     "fuzzing-obstacles": {
-      "source": "trailofbits/skills",
       "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
-      "sourceType": "github",
+      "computedHash": "74002176604a2c58bc282e2d4db6b70d90ca176e8ed3f88c2377aa1fc11fe300",
       "skillPath": "plugins/testing-handbook-skills/skills/fuzzing-obstacles/SKILL.md",
-      "computedHash": "74002176604a2c58bc282e2d4db6b70d90ca176e8ed3f88c2377aa1fc11fe300"
+      "source": "trailofbits/skills",
+      "sourceType": "github"
     },
     "git-guardrails-claude-code": {
-      "source": "mattpocock/skills",
       "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
-      "sourceType": "github",
+      "computedHash": "7aa92e9d469c6cd0b24ed8accb2e4be681c44c1524d71604c06b4055b7b56482",
       "skillPath": "skills/misc/git-guardrails-claude-code/SKILL.md",
-      "computedHash": "7aa92e9d469c6cd0b24ed8accb2e4be681c44c1524d71604c06b4055b7b56482"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "git-workflow-and-versioning": {
-      "source": "addyosmani/agent-skills",
       "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
-      "sourceType": "github",
+      "computedHash": "860b88bf82d823eaed15b9b9fa9ce4273f94c7bdcf3aeaa3e6649eb578763d4b",
       "skillPath": "skills/git-workflow-and-versioning/SKILL.md",
-      "computedHash": "860b88bf82d823eaed15b9b9fa9ce4273f94c7bdcf3aeaa3e6649eb578763d4b"
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
     },
     "library-api-design": {
-      "source": "openzeppelin/openzeppelin-contracts",
       "commit": "49b5ab9509722e9f60e2ca27d36db73c104b431d",
-      "sourceType": "github",
+      "computedHash": "29ab01f55b55fc257a93006373aa7faf8480a38d794ccefebbc9d3c521f16286",
       "skillPath": ".claude/skills/library-api-design/SKILL.md",
-      "computedHash": "29ab01f55b55fc257a93006373aa7faf8480a38d794ccefebbc9d3c521f16286"
+      "source": "openzeppelin/openzeppelin-contracts",
+      "sourceType": "github"
     },
     "migrate-defender-to-cre": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "0f20dc537140dba6e2df673bb460a728f118543c04c7551dea13069fea0832ef",
       "skillPath": "skills/migrate-defender-to-cre/SKILL.md",
-      "computedHash": "0f20dc537140dba6e2df673bb460a728f118543c04c7551dea13069fea0832ef"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "nextjs-app-router-patterns": {
-      "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
-      "sourceType": "github",
+      "computedHash": "39b84480d3a62355fd1199173dc70b97efe1daf6dbfae560cc7b85e127934a98",
       "skillPath": "plugins/frontend-mobile-development/skills/nextjs-app-router-patterns/SKILL.md",
-      "computedHash": "39b84480d3a62355fd1199173dc70b97efe1daf6dbfae560cc7b85e127934a98"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "openapi-spec-generation": {
-      "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
-      "sourceType": "github",
+      "computedHash": "7d034b06630d89c13d4ac440529eb1832ac8643beddb62ba68fc05324e0a21f1",
       "skillPath": "plugins/documentation-generation/skills/openapi-spec-generation/SKILL.md",
-      "computedHash": "7d034b06630d89c13d4ac440529eb1832ac8643beddb62ba68fc05324e0a21f1"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "property-based-testing": {
-      "source": "trailofbits/skills",
       "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
-      "sourceType": "github",
+      "computedHash": "1fadba845ba4a8f8916bb58f5b61dda6142780851ffb6a5a5ff82574b7798bfa",
       "skillPath": "plugins/property-based-testing/skills/property-based-testing/SKILL.md",
-      "computedHash": "1fadba845ba4a8f8916bb58f5b61dda6142780851ffb6a5a5ff82574b7798bfa"
+      "source": "trailofbits/skills",
+      "sourceType": "github"
     },
     "recording-decisions": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "78328f77787df8aa6c7b2f2683d63ccb90a59eff3328778465188a50037d131c",
       "skillPath": "plugins/technical-writer/skills/recording-decisions/SKILL.md",
-      "computedHash": "78328f77787df8aa6c7b2f2683d63ccb90a59eff3328778465188a50037d131c"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "review-sui-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "626e6350dce472ab439c16b56c22275e5b295dfd41b80eb3e3f7de2e6a59c939",
       "skillPath": "skills/review-sui-contracts/SKILL.md",
-      "computedHash": "626e6350dce472ab439c16b56c22275e5b295dfd41b80eb3e3f7de2e6a59c939"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "reviewing-technical-prose": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "bd571366d7a4a8fcb08ce30039ec656c25ef536b5da20aa97f38dd2389caa8d4",
       "skillPath": "plugins/technical-writer/skills/reviewing-technical-prose/SKILL.md",
-      "computedHash": "bd571366d7a4a8fcb08ce30039ec656c25ef536b5da20aa97f38dd2389caa8d4"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
+    },
+    "scalar-api-reference": {
+      "commit": "84e32eb0af3255ad139dc40abe0cbd6e8ffdecd8",
+      "computedHash": "a548ece53e30254c6d60e5576ffcf7673cd0c0226236e426fbc519b3aaaef977",
+      "skillPath": ".agents/skills/scalar-api-reference/SKILL.md",
+      "source": "scalar/scalar",
+      "sourceType": "github"
     },
     "setup-cairo-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "d9f91dd5e0f4e61b6ceb4548e7a2c662223989379386e59b9400cbcda3c9c37e",
       "skillPath": "skills/setup-cairo-contracts/SKILL.md",
-      "computedHash": "d9f91dd5e0f4e61b6ceb4548e7a2c662223989379386e59b9400cbcda3c9c37e"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "setup-pre-commit": {
-      "source": "mattpocock/skills",
       "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
-      "sourceType": "github",
+      "computedHash": "98523a8db5977c41a095834df8697123bb845ff6ddbb9500733b161f11441a37",
       "skillPath": "skills/misc/setup-pre-commit/SKILL.md",
-      "computedHash": "98523a8db5977c41a095834df8697123bb845ff6ddbb9500733b161f11441a37"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "setup-solidity-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "6a27b146169cd86aa35002358020a28b5b0fcc59c9fc48dfe8e0f72e10b8bd2b",
       "skillPath": "skills/setup-solidity-contracts/SKILL.md",
-      "computedHash": "6a27b146169cd86aa35002358020a28b5b0fcc59c9fc48dfe8e0f72e10b8bd2b"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "setup-stellar-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "07c65793508f3820012c6ce22f64e0136923bcae5674cada7a25c1f654a368c0",
       "skillPath": "skills/setup-stellar-contracts/SKILL.md",
-      "computedHash": "07c65793508f3820012c6ce22f64e0136923bcae5674cada7a25c1f654a368c0"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "setup-stylus-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "4a75cf270350789b35aaf1fe683e8cfeb4335ed9b0022d708dcd8f9d5848ccbf",
       "skillPath": "skills/setup-stylus-contracts/SKILL.md",
-      "computedHash": "4a75cf270350789b35aaf1fe683e8cfeb4335ed9b0022d708dcd8f9d5848ccbf"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "setup-sui-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "6691a7529a94cfe2cbdfa3503ff39c11eb28425138fe874f20cf91845fd85582",
       "skillPath": "skills/setup-sui-contracts/SKILL.md",
-      "computedHash": "6691a7529a94cfe2cbdfa3503ff39c11eb28425138fe874f20cf91845fd85582"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "solidity-auditor": {
-      "source": "pashov/skills",
       "commit": "eacfc09b365d2697b83355909d0300607e596ffc",
-      "sourceType": "github",
+      "computedHash": "93432fbebf2cb3b362ede8770fd58dda4eb8f5428c111f97627634d868b55163",
       "skillPath": "solidity-auditor/SKILL.md",
-      "computedHash": "93432fbebf2cb3b362ede8770fd58dda4eb8f5428c111f97627634d868b55163"
+      "source": "pashov/skills",
+      "sourceType": "github"
     },
     "solidity-gas-optimization": {
-      "source": "pseudoyu/agent-skills",
       "commit": "2364eaed43518e27ff84af71c21f11bac8a41594",
-      "sourceType": "github",
+      "computedHash": "df675b37d066f3185fb16dfde280262dc92fddc86635a113fd81ee86a6f8d49f",
       "skillPath": "skills/solidity-gas-optimization/SKILL.md",
-      "computedHash": "df675b37d066f3185fb16dfde280262dc92fddc86635a113fd81ee86a6f8d49f"
+      "source": "pseudoyu/agent-skills",
+      "sourceType": "github"
     },
     "solidity-security": {
-      "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
-      "sourceType": "github",
+      "computedHash": "38d17019e74718c467df0db165ee3b912b6513a9b6e3559747a0ee4275e16cc8",
       "skillPath": "plugins/blockchain-web3/skills/solidity-security/SKILL.md",
-      "computedHash": "38d17019e74718c467df0db165ee3b912b6513a9b6e3559747a0ee4275e16cc8"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "solidity-style": {
-      "source": "openzeppelin/openzeppelin-contracts",
       "commit": "49b5ab9509722e9f60e2ca27d36db73c104b431d",
-      "sourceType": "github",
+      "computedHash": "a706de7bede7690310f885c5ef12b382a52edc999bc77906fb155bdfb04516fc",
       "skillPath": ".claude/skills/solidity-style/SKILL.md",
-      "computedHash": "a706de7bede7690310f885c5ef12b382a52edc999bc77906fb155bdfb04516fc"
+      "source": "openzeppelin/openzeppelin-contracts",
+      "sourceType": "github"
     },
     "technical-writing": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "b11a3fc8b32b1f6eb7478d9d4baff76e88a23a2d585099de39865bf7dd72a6a2",
       "skillPath": "plugins/technical-writer/skills/technical-writing/SKILL.md",
-      "computedHash": "b11a3fc8b32b1f6eb7478d9d4baff76e88a23a2d585099de39865bf7dd72a6a2"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "test-driven-development": {
-      "source": "obra/superpowers",
       "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
-      "sourceType": "github",
+      "computedHash": "2782702b2cf69ace085ed30d067b6f8bfd2d777ad51770fc5bdae9cb5c1b5c04",
       "skillPath": "skills/test-driven-development/SKILL.md",
-      "computedHash": "2782702b2cf69ace085ed30d067b6f8bfd2d777ad51770fc5bdae9cb5c1b5c04"
+      "source": "obra/superpowers",
+      "sourceType": "github"
     },
     "testing": {
-      "source": "openzeppelin/openzeppelin-contracts",
       "commit": "49b5ab9509722e9f60e2ca27d36db73c104b431d",
-      "sourceType": "github",
+      "computedHash": "519294f8bdeb7884eac46d127865108b4ab2fee97383ad7621a30c5e8ab6d03b",
       "skillPath": ".claude/skills/testing/SKILL.md",
-      "computedHash": "519294f8bdeb7884eac46d127865108b4ab2fee97383ad7621a30c5e8ab6d03b"
+      "source": "openzeppelin/openzeppelin-contracts",
+      "sourceType": "github"
     },
     "typescript-advanced-types": {
-      "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
-      "sourceType": "github",
+      "computedHash": "34c5b3863fde1fc85981ac583ecaf0140471b374d0b7002ac5bc0bea2cf38b24",
       "skillPath": "plugins/javascript-typescript/skills/typescript-advanced-types/SKILL.md",
-      "computedHash": "34c5b3863fde1fc85981ac583ecaf0140471b374d0b7002ac5bc0bea2cf38b24"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "upgrade-cairo-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "4f8c9d7a4b7ff9a27ab90d3717943e2701c531022b2006a1f33c3f504c14e3e7",
       "skillPath": "skills/upgrade-cairo-contracts/SKILL.md",
-      "computedHash": "4f8c9d7a4b7ff9a27ab90d3717943e2701c531022b2006a1f33c3f504c14e3e7"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "upgrade-solidity-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "d3874ddd1a9f74fa0749eb43f0a8aa3cd6b7b0ca89ebec96f71878ad403b6189",
       "skillPath": "skills/upgrade-solidity-contracts/SKILL.md",
-      "computedHash": "d3874ddd1a9f74fa0749eb43f0a8aa3cd6b7b0ca89ebec96f71878ad403b6189"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "upgrade-stellar-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "71cebaec1a3fe3465b42a7ace8099cc5e9d130a1ec0b0371ea897db81363892b",
       "skillPath": "skills/upgrade-stellar-contracts/SKILL.md",
-      "computedHash": "71cebaec1a3fe3465b42a7ace8099cc5e9d130a1ec0b0371ea897db81363892b"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "upgrade-stylus-contracts": {
-      "source": "openzeppelin/openzeppelin-skills",
       "commit": "f82d2d95880076cac83b8d3ee1bfe48defec0aff",
-      "sourceType": "github",
+      "computedHash": "94e994e6b21b06d0cae320fe559f052ecb2e7f48c7a50831f9fbdebcb6c9a46d",
       "skillPath": "skills/upgrade-stylus-contracts/SKILL.md",
-      "computedHash": "94e994e6b21b06d0cae320fe559f052ecb2e7f48c7a50831f9fbdebcb6c9a46d"
+      "source": "openzeppelin/openzeppelin-skills",
+      "sourceType": "github"
     },
     "vercel-react-best-practices": {
-      "source": "vercel-labs/agent-skills",
       "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
-      "sourceType": "github",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
       "skillPath": "skills/react-best-practices/SKILL.md",
-      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299"
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "webapp-testing": {
-      "source": "anthropics/skills",
       "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
-      "sourceType": "github",
+      "computedHash": "48cd9a742a59250edec6db89cf081ef5465f365e2133f6d6c5e29c380b754b7d",
       "skillPath": "skills/webapp-testing/SKILL.md",
-      "computedHash": "48cd9a742a59250edec6db89cf081ef5465f365e2133f6d6c5e29c380b754b7d"
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "writing-changelogs": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "189a8b60293de1849905a73dd429dc33282a30142cbfa9229d74f8b02a7bfc95",
       "skillPath": "plugins/technical-writer/skills/writing-changelogs/SKILL.md",
-      "computedHash": "189a8b60293de1849905a73dd429dc33282a30142cbfa9229d74f8b02a7bfc95"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "writing-design-docs": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "32f7ab8815eb4aec3fd4bffdafd01afcd891f3f69a571d2bc12afbb5c90bed85",
       "skillPath": "plugins/technical-writer/skills/writing-design-docs/SKILL.md",
-      "computedHash": "32f7ab8815eb4aec3fd4bffdafd01afcd891f3f69a571d2bc12afbb5c90bed85"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "writing-issues": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "7d92304117723d8a57ee02369bb7063a586d9e8f614d5bf024473545dfbe0d6d",
       "skillPath": "plugins/technical-writer/skills/writing-issues/SKILL.md",
-      "computedHash": "7d92304117723d8a57ee02369bb7063a586d9e8f614d5bf024473545dfbe0d6d"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "writing-postmortems": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "419ad1e254cdd425531ae4ebe544586362b34cea19667c282e87e70a57265dbd",
       "skillPath": "plugins/technical-writer/skills/writing-postmortems/SKILL.md",
-      "computedHash": "419ad1e254cdd425531ae4ebe544586362b34cea19667c282e87e70a57265dbd"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     },
     "writing-runbooks": {
-      "source": "riekelt/technical-writer",
       "commit": "d6c17be81adad54ee9b0fc90af54e3817846011d",
-      "sourceType": "github",
+      "computedHash": "54879fd18fba8758a18821042b98969621eb7c3da3fc509aa5aff7aa31c49757",
       "skillPath": "plugins/technical-writer/skills/writing-runbooks/SKILL.md",
-      "computedHash": "54879fd18fba8758a18821042b98969621eb7c3da3fc509aa5aff7aa31c49757"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
