@@ -30,7 +30,7 @@
 |                | `sourceTimeout`                                                    | key field ∈ [12 h, 7 d]. Price default 24 h, trend default 72 h                    | Locked bounds                  |
 |                | `FALLBACK_PROPOSE_DELAY`                                           | `sourceTimeout / 2` after `estimatedEndTime`                                       | OD-9                           |
 |                | `MAX_MARKET_DURATION`                                              | 365 days                                                                           | Locked (bit-width bound)       |
-| Bonds          | `BOND_BPS`, `BOND_FLOOR`, `BOND_CAP`                               | 2%, 10 USDT, 500 USDT                                                              | OD-7                           |
+| Bonds          | `BOND_BPS`, `BOND_FLOOR`, `BOND_CAP`                               | 1% (`100 bps`), 10 USDT, 250 USDT                                                  | OD-7                           |
 |                | `PROPOSER_REWARD_TARGET`                                           | 2 USDT (trend), 0 (price)                                                          | OD-7                           |
 | Vault          | `LEAK_WINDOW`                                                      | 7 days                                                                             | Locked                         |
 |                | `maxOutflowPerWindow`                                              | governance-set; recommended 25% of Active Float                                    | OD-10                          |
@@ -238,9 +238,9 @@ On `Final(w)`: traders redeem `u_w` in total, and the Vault takes `r_w + v_w`. S
 
 Applies to trend markets. Price markets resolve permissionlessly from Chainlink with no bond.
 
-**Bond size** (snapshotted into `Resolution.bond` at proposal):
+**Bond size** (snapshotted into `Resolution.bond` at proposal; amended 2026-12-02 to match implemented `BinaryEngine._computeBond`):
 
-$$\text{bond} = \min\big(\text{BOND\_CAP},\ \max(\text{BOND\_FLOOR},\ \lceil C \cdot \text{BOND\_BPS} / \text{BPS} \rceil)\big)$$
+$$\text{bond} = \text{clamp}\big(\max(\lfloor C \cdot \text{BOND\_BPS} / \text{BPS} \rfloor,\ F),\ \text{BOND\_FLOOR},\ \text{BOND\_CAP}\big)$$
 
 - The proposer locks `bond` from `bondFree` into `bondLocked`. The disputer locks the **same** amount. If their `bondFree` is short, the shortfall is pulled via ERC-20.
 - Exactly one dispute round. A second `dispute` reverts with `AlreadyDisputed` (stress test #14).
