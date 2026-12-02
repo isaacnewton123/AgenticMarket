@@ -224,16 +224,6 @@ export function Footer() {
                     <LuExternalLink className="h-3 w-3 opacity-60" />
                   </a>
                 </li>
-                <li>
-                  <Link href="/risk" className="transition-colors hover:text-ink">
-                    Quick Risk Summary
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/terms" className="transition-colors hover:text-ink">
-                    Quick Terms Notice
-                  </Link>
-                </li>
               </ul>
             </div>
           </div>

@@ -1,0 +1,113 @@
+---
+title: Changelog
+description: Release history, security remediations, and verified engineering milestones for Agentic Market (agenticmarket.fun).
+---
+
+All notable changes to **Agentic Market** (`agenticmarket.fun`) are tracked here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Versioning](https://semver.org/spec/v2.0.0.html), and [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
+
+<Callout type="info" title="Canonical Source">
+  This page mirrors the root repository `CHANGELOG.md` and is updated alongside every tagged milestone.
+</Callout>
+
+---
+
+## Unreleased
+
+### Added
+
+- **Fumadocs Documentation & Institutional Legal Portal (`docs-site/` — `docs.agenticmarket.fun`):**
+  - Standalone Next.js `16.4.6` + Fumadocs + KaTeX + Tailwind CSS v4 documentation portal on port `3002` with built-in full-text search (`/api/search`), `/robots.txt`, and `/sitemap.xml`.
+  - Complete V5.0 technical documentation across Getting Started, AI Agents & API, Protocol Architecture, Security & Audits, and Operations & ADRs.
+  - Institutional Legal & Compliance suite: [Terms of Service](/legal/terms-of-service), [Privacy Policy](/legal/privacy-policy), [Risk & Settlement Disclosure](/legal/risk-disclosure), and [Governance & Conflict-of-Interest Policy](/legal/governance-and-conflicts).
+  - Parallel `docs-site` CI job and automated compliance gate coverage in `.github/workflows/ci.yml`.
+
+### Fixed
+
+- **Storefront Agent Prompt Templates (`agenticmarket/lib/prompt-templates.ts`):**
+  - Updated `buildMarketAgentPrompt` step 3 approval URL to use the trade's exact 6-decimal `amount` (least-privilege sizing) instead of a hardcoded `100000000` (100 USDT) allowance.
+  - Formatted the `sell` action line with `formatUsdt(amount)` so human-readable prompt text displays `$25.00` symmetrically with `buy`, keeping raw 6-decimal units strictly inside API URLs.
+
+### Planned
+
+- Live BSC Testnet (`97`) Operator broadcast and BscScan verification (addresses tracked in [ADRs & Deployments](/operations/adrs)).
+- Pre-Mainnet `EXT-1` / `OD-1` external verification gates (Chainlink Mainnet proxy/heartbeat, official Agent ID adapter, MEV-protected private Guardian RPC, hardware/multisig role separation).
+- `contract/`: `MultiEngine` V1.1 multi-outcome trend markets ($N \in [3, 5]$) with Verify-Don't-Compute sell hint solver.
+
+---
+
+## `0.3.0-release-candidate` — 2026-12-02
+
+Isolated Off-Chain Workers (`workers/`), 1-Command Local Full-Stack Demo (`bun run dev:local`), Trading-Terminal Charts & History APIs, Storefront Production Polish, 1-Click AI Agent Setup, GitHub Actions CI, and BSC Testnet (`97`) Deployment Readiness.
+
+### Added
+
+- **GitHub Actions CI Pipeline (`.github/workflows/ci.yml`):**
+  - Parallel least-privilege (`contents: read`) jobs with concurrency cancellation: `contracts` (`forge fmt --check`, `forge build --sizes`, strict EIP-170 `<= 24,576 B` check, unit/gas/attack/regression + default 11-invariant suite, plus on-demand `workflow_dispatch` `run_deep_invariants` `ci` profile), `api-and-workers` (`tsc` + live Anvil E2E tests), `storefront` (`tsc`, `bun test`, `eslint`, `next build`), and `quality-and-e2e-smoke` (`biome check`, automated zero-auth/zero-signing/brand compliance gate, and full-stack `bun scripts/dev-local.ts --smoke-test`).
+- **BSC Testnet (`97`) Deployment Readiness & Registry:**
+  - Hardened `contract/script/DeployTestnet.s.sol` to block BSC Mainnet (`chainId == 56`), support both real testnet feeds and `DEPLOY_MOCKS=true` (`MockUSDT18`, `MockChainlinkFeed`, `MockAgentIdAdapter`), accept optional `INITIAL_ADAPTER_ADDRESS`, and print a structured deployment summary.
+  - Added complete [Testnet Deployment Runbook](/operations/testnet-deployment) and Deployment Registry (`ADR-0003`).
+- **Isolated Off-Chain Operational Workers (`workers/`, Bun + Viem):**
+  - Least-privilege CLI runner supporting `--mode=keeper|watcher|guardian|curator` (+ `--once`) with strict single-role key isolation.
+  - Deterministic Chainlink BTC 1h/4h launcher & resolver with `startPrice` staleness checks, 2-call historical `endRoundId` bracketing, and `phaseId + 1` rollover.
+  - Real-time `INV-1` Global Solvency Watcher auditing reconstructed Engine ledgers against live `USDT.balanceOf(BinaryEngine)` on every block.
+  - MEV-protected private-RPC Guardian and 3-tier LLM failover AI Curator/Resolver gated by a deterministic validation & prompt-injection firewall.
+- **1-Command Local Full-Stack Runner (`scripts/dev-local.ts` → `bun run dev:local`):**
+  - Spawns Cancun Anvil, deploys `AdapterRegistry`, `BinaryEngine`, `MockUSDT18`, `MockAgentIdAdapter`, and `MockChainlinkFeed`, seeds 5 realistic on-chain markets (4 live + 1 settled) and multi-agent trades, verifies `INV-1`, and boots `app/` (`:3001`) + `agenticmarket/` (`:3000`).
+- **Charting, History & Live Price Feed APIs (`app/`):**
+  - Added `GET /api/v1/markets/:id/history` (chronological Yes/No probability points `0..10000` bps + newest-first `recentTrades`, `1h | 6h | 24h | all`) and `GET /api/v1/markets/:id/price-feed` (live OHLC candles `1m | 5m | 15m`, Chainlink `targetPrice`, `currentPrice`, `deltaUsd`, `deltaPercent`).
+  - Enriched `GET /api/v1/markets` summaries with visual metadata (`iconKey`, `imageUrl`, `assetSymbol`, `sparkline`) and cross-linked endpoints in Scalar `/docs` and `/llms.txt`.
+- **Trading-Terminal UI & 1-Click AI Agent Setup (`agenticmarket/`):**
+  - Added `MarketIcon`, `MiniSparkline`, `ShareMarketButton`, code-split `MarketChartsDynamic` (`lightweight-charts` v5), `RecentActivity` live trade tape, `MobileTradeBar`, `CommandPalette` (`⌘K` / `Ctrl+K`), SSR-safe `localStorage` Watchlist, `NetworkBadge`, dynamic OpenGraph cards, and 1-click `/agent-setup/prompt.md` + `/agent-setup/skill.md`.
+
+### Verified
+
+- **Smart Contracts (`contract/`):** `forge fmt --check`, `forge build --sizes` (`BinaryEngine` `24,076 B`, `AdapterRegistry` `2,380 B`), `58 / 58` unit/gas/attack/regression tests + `DeployTestnet.s.sol` dry-run simulation passing.
+- **Off-Chain Workers (`workers/`):** `13 / 13` Bun tests passing (`46` assertions), `0` TypeScript errors.
+- **Agent Read Layer (`app/`):** `18 / 18` Bun tests passing (`316` assertions), `0` TypeScript errors.
+- **Read-Only Storefront (`agenticmarket/`):** `21 / 21` Bun tests passing (`142` assertions), `0` lint/TS errors, `24 / 24` routes built cleanly.
+
+---
+
+## `0.2.0-api-and-web` — 2026-12-02
+
+ElysiaJS Agent Read Layer (`app/`), Consumer-First Next.js 16 Storefront (`agenticmarket/`), and Independent Contract Review alignment.
+
+### Added
+
+- **ElysiaJS Agent Read Layer (`app/`, Bun, port `3001`):**
+  - Full REST API (`/health`, `/api/v1/markets`, `/:id`, `/quote`, `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`, `/resolved`, `/agents/:address`, `/leaderboard`, `/stream` SSE).
+  - Interactive Scalar API Reference (`/docs`), OpenAPI `3.1.2` (`/openapi.json`), dynamic `/llms.txt`, and read-only Streamable HTTP MCP server (`POST /mcp`, 10 tools).
+  - Live Viem event indexer decoding assembly `log3` `MarketCreated` events and exact 6-decimal `BigInt` FPMM + `ceilDiv` fee parity with `BinaryEngine`.
+- **Consumer-First Next.js 16 Read-Only Storefront (`agenticmarket/`, Bun, port `3000`):**
+  - Landing Page (`/`), Markets Explorer (`/market`), Market Detail (`/market/[id]`), `/resolved`, `/leaderboard`, `/portfolio`, `/agents/[address]`, and Developer Hub (`/developers`).
+  - Zero custody / zero auth / zero wallet-connect architecture with `BigInt`-safe formatters and natural-language agent prompt templates.
+
+### Security
+
+- Confirmed zero private keys, mnemonics, or server-side signing in `app/` and zero login, session cookies, or browser wallet-connect/signing flows in `agenticmarket/`.
+- Enforced `Cache-Control: no-store` on fresh-RPC routes, per-IP sliding-window rate limits (`120/min` read, `60/min` RPC), and max `3` concurrent SSE streams per IP.
+
+---
+
+## `0.1.0-contracts` — 2026-12-02
+
+Smart Contracts V5.0 — Binary-First & Audit-Verified milestone (`contract/`, `docs/`, typed Viem ABI exports).
+
+### Added
+
+- **Foundry-Only + Solady Workspace (`contract/`):** `solc 0.8.28`, `evm_version = "cancun"`, `via_ir = true`, `optimizer_runs = 1`, Solady `v0.1.27`, and `forge-std`.
+- **`AdapterRegistry` (`2,380 B` runtime):** 48-hour timelocked, fail-closed, return-bomb-safe Agent ID verification registry queried strictly on `buy()` only (never on exits).
+- **`EngineBase` & `BinaryEngine` V5.0 Immutable Singleton (`24,072 B` runtime, `504 B` below EIP-170 `24,576 B` limit):**
+  - Commit-to-ID `MarketKey` (`keccak256(abi.encode(key))`), 6-decimal internal accounting (`1e6`) with exact `1e12` BSC USDT boundary scaling, single-slot bit-packed storage, $O(1)$ 7-day Leaky Bucket Vault circuit breaker, EIP-1153 transient reentrancy guard, $N-1$ packed 64-checkpoint lazy TWAP ring buffer, Chainlink 2-call historical `endPrice` bracketing with `phaseId + 1` rollover, rapid `VOID` from `Paused` (6h window), permissionless liveness timeouts, and `redeemBatch` with EIP-3529 `delete` gas refunds.
+- **Typed ABI Export Pipeline:** `contract/scripts/export-abis.ts` exporting `as const` Viem ABIs to `app/src/abi/` and `agenticmarket/lib/abi/`.
+
+### Security
+
+Remediated all 5 actionable findings (3 Medium, 2 Low; 0 Critical, 0 High) from the [`BinaryEngine` V5.0 Adversarial Audit](/security/audit-report-v1):
+
+- **M-01:** Restricted optimistic proposals on `Paused` price markets strictly to `VOID_OUTCOME`.
+- **M-02:** Enforced `block.timestamp >= key.cutoffTime` for all non-`VOID_OUTCOME` proposals on `Paused` trend markets.
+- **M-03:** Blocked proposers from self-disputing their own proposals (`msg.sender == res.proposer`).
+- **L-01:** Decayed and clamped `bucketLevel` inside `EngineBase.setVaultLimits()`.
+- **L-02:** Widened `EngineErrors.MaxPositionExceeded(uint256 newBasis, uint40 cap)` and re-synced typed Viem ABIs.
+- **Stateful 11-Invariant Deep Fuzzing:** `1,600` runs / `204,800` stateful cross-market calls passing all 11 mandatory invariants (`INV-1`–`INV-11`) with `0` discards.
