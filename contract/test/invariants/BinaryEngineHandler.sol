@@ -37,6 +37,7 @@ contract BinaryEngineHandler is Test {
 
     // Ghost accounting
     uint256 public ghostTotalMarkets;
+    uint256 public ghostDonatedWei;
     bool public ghostAdapterBroken;
 
     constructor(
@@ -108,7 +109,7 @@ contract BinaryEngineHandler is Test {
     }
 
     function launchPriceMarket(uint256 priceSeed) external {
-        if (keys.length >= 12) return;
+        if (keys.length >= 24) return;
         // Align startTime to 1h boundary <= block.timestamp
         uint40 start = uint40((block.timestamp / 3600) * 3600);
         if (start == 0) return;
@@ -140,7 +141,7 @@ contract BinaryEngineHandler is Test {
     }
 
     function launchTrendMarket(uint48 seed, uint16 p0) external {
-        if (keys.length >= 12) return;
+        if (keys.length >= 24) return;
         seed = uint48(bound(seed, MarketConstants.MIN_SEED, 200_000_000));
         uint16 minP = seed >= MarketConstants.DEEP_SEED_THRESHOLD ? 1000 : 1500;
         uint16 maxP = seed >= MarketConstants.DEEP_SEED_THRESHOLD ? 9000 : 8500;
@@ -285,6 +286,21 @@ contract BinaryEngineHandler is Test {
             amt = uint48(bound(amt, 1, free));
             vm.prank(actor);
             try engine.withdrawBond(amt) {} catch {}
+        }
+    }
+
+    function toggleAdapterFailure(bool broken) external {
+        ghostAdapterBroken = broken;
+        adapter.setMode(
+            broken ? MockAgentIdAdapter.Mode.ForceRevert : MockAgentIdAdapter.Mode.Normal
+        );
+    }
+
+    function donateDustUsdt(uint256 weiAmt) external {
+        weiAmt = bound(weiAmt, 1, 999_999_999_999); // sub-unit wei dust
+        vm.prank(gov);
+        if (usdt.transfer(address(engine), weiAmt)) {
+            ghostDonatedWei += weiAmt;
         }
     }
 
