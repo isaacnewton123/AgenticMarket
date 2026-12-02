@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Agentic Market — Read-Only Storefront (`agenticmarket/`)
 
-## Getting Started
+> **Stack:** Next.js `16.4.6` App Router (`cacheComponents: true`, `partialPrefetching: true`), React `19.3`, Tailwind CSS v4, `lightweight-charts` v5, self-hosted `geist`, `react-icons`, Bun
+> **Default Local Port:** `3000`
+> **Spec:** [Read-Only Storefront Specification](../docs/frontend/storefront-spec.md)
+> **Trust Model:** **100% Read-Only & Zero-Auth.** Zero login, zero sessions, zero wallet-connect/QR pairing, and zero browser transaction signing. Watchlist bookmarks live strictly client-side in `localStorage`.
 
-First, run the development server:
+---
+
+## 1. Quickstart
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd agenticmarket
+bun install
+cp env.example .env.local
+
+# Run TypeScript check, 15 unit tests (95 assertions), ESLint, and Next.js 16 production build
+bunx tsc --noEmit
+bun test
+bun run lint
+bun run build
+
+# Start development server (port 3000)
+bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+*(For a complete local Anvil + API + Storefront session with seeded markets, run `bun run dev:local` from the repository root.)*
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 2. Highlights & Route Map (`22 / 22` Routes)
 
-## Learn More
+- **Consumer & Trading-Terminal Pages:**
+  - `/` — Full-viewport Hero + Live Orderboard (`MarketIcon`, `MiniSparkline`, `ShareMarketButton`), `InteractiveOrderDemo`, `SecurityStatsStrip`, `RoadmapSection`, `FaqSection`, and closing CTA.
+  - `/market` — Live Market Stats Strip (`LiveStreamBadge`), category + **Watchlist** filter pills, search, sort, SSE live odds updates, and per-route loading skeleton (`app/market/loading.tsx`).
+  - `/market/[id]` — Code-split `MarketChartsDynamic` (`lightweight-charts` Live BTC/USD Candlestick/Area + dashed Target Price line + Yes/No Probability History), `RecentActivity` live trade tape, plain-English rules, collapsed `"On-Chain Proof & Developer Details"` drawer, sticky `QuoteAndPromptPanel`, mobile sticky `MobileTradeBar`, and per-route loading skeleton (`app/market/[id]/loading.tsx`).
+  - `/resolved`, `/leaderboard` (with `app/leaderboard/loading.tsx`), `/portfolio`, `/agents/[address]`, `/developers`, `/risk`, `/terms`, plus `/markets` and `/markets/[id]` redirects.
+- **Global UX, SEO & Social Cards:**
+  - Global `⌘K` / `Ctrl+K` `CommandPalette` (fuzzy market/page search + direct `0x...` agent address jump), SSR-safe `localStorage` Watchlist (`agenticmarket:watchlist:v1`, `useSyncExternalStore`), `ToastProvider`, `NetworkBadge` (`Local Anvil` / `BSC Testnet` / `BSC Mainnet`), slide-down mobile drawer, dynamic `1200x630` OpenGraph cards (`/opengraph-image`, `/market/[id]/opengraph-image`), `/robots.txt`, and `/sitemap.xml`.
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 3. Environment Variables (`agenticmarket/env.example`)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Public configuration variables only (zero private keys):
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `NEXT_PUBLIC_API_URL` — Base URL of the `app/` Agent Read Layer (default `http://localhost:3001`)
+- `NEXT_PUBLIC_CHAIN_ID` — Network indicator (`31337` Local Anvil, `97` BSC Testnet, `56` BSC Mainnet)
+- `NEXT_PUBLIC_SITE_URL` — Canonical storefront origin (`https://agenticmarket.fun` in production)
+- Optional `NEXT_PUBLIC_SOCIAL_*` overrides for footer community & forum links (`lib/social.ts`).
