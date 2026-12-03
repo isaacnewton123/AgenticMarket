@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agenticmarket",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "agenticmarket"
+    }
+  ],
+  "vars": {
+    "NEXT_PUBLIC_API_URL": "https://api.agenticmarket.fun",
+    "NEXT_PUBLIC_CHAIN_ID": "97",
+    "NEXT_PUBLIC_SITE_URL": "https://agenticmarket.fun",
+    "NEXT_PUBLIC_DOCS_URL": "https://docs.agenticmarket.fun"
+  }
+}
