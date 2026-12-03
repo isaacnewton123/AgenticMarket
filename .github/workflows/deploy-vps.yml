@@ -1,0 +1,193 @@
+name: Deploy VPS Stack
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - app/**
+      - workers/**
+      - deploy/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  wait-for-ci:
+    name: Wait for CI Gate (ci.yml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Wait for ci.yml to pass for commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${TARGET_SHA}&per_page=10"
+          deadline=$(( $(date +%s) + 1500 ))
+          seen_run=false
+
+          while true; do
+            now=$(date +%s)
+            if [ "$now" -ge "$deadline" ]; then
+              echo "::error::Timed out waiting for ci.yml on commit ${TARGET_SHA}"
+              exit 1
+            fi
+
+            resp=$(curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "$API")
+
+            passed_url=$(printf '%s' "$resp" | jq -r '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")] | .[0].html_url // empty')
+            if [ -n "$passed_url" ]; then
+              echo "CI passed for ${TARGET_SHA}: ${passed_url}"
+              exit 0
+            fi
+
+            count=$(printf '%s' "$resp" | jq -r '.workflow_runs | length')
+            if [ "$count" -eq 0 ]; then
+              echo "Waiting for ci.yml workflow run to register for ${TARGET_SHA}..."
+              sleep 10
+              continue
+            fi
+
+            seen_run=true
+            latest_status=$(printf '%s' "$resp" | jq -r '.workflow_runs[0].status')
+            latest_conclusion=$(printf '%s' "$resp" | jq -r '.workflow_runs[0].conclusion // "null"')
+            latest_url=$(printf '%s' "$resp" | jq -r '.workflow_runs[0].html_url')
+
+            if [ "$latest_status" = "completed" ]; then
+              echo "::error::ci.yml did not pass for ${TARGET_SHA} (conclusion=${latest_conclusion}): ${latest_url}"
+              exit 1
+            fi
+
+            echo "ci.yml status=${latest_status} (${latest_url}); polling in 15s..."
+            sleep 15
+          done
+
+  deploy:
+    name: Build & Deploy Agentic Market VPS Stack
+    needs: wait-for-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Configure ephemeral SSH key and known_hosts
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Missing required VPS_HOST, VPS_USER, or VPS_SSH_KEY secret"
+            exit 1
+          fi
+
+          if printf '%s' "$VPS_HOST" | grep -q ':'; then
+            ssh_host="${VPS_HOST%%:*}"
+            ssh_port="${VPS_HOST#*:}"
+          else
+            ssh_host="$VPS_HOST"
+            ssh_port="22"
+          fi
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          ssh-keyscan -p "$ssh_port" -H "$ssh_host" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+
+          {
+            echo "SSH_HOST=${ssh_host}"
+            echo "SSH_PORT=${ssh_port}"
+          } >> "$GITHUB_ENV"
+
+      - name: Pull main, build sequentially, and update agenticmarket compose project
+        env:
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -p "$SSH_PORT" "${VPS_USER}@${SSH_HOST}" bash -s <<'EOF'
+          set -euo pipefail
+          cd "$HOME/agenticmarket"
+
+          for f in deploy/docker-compose.yml deploy/.env.api deploy/.env.watcher deploy/.env.keeper deploy/.env.tunnel; do
+            test -f "$f"
+          done
+
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+
+          # Preserve previous runtime image tag for instant rollback
+          if docker image inspect agenticmarket-runtime:latest >/dev/null 2>&1; then
+            docker tag agenticmarket-runtime:latest agenticmarket-runtime:previous
+          fi
+
+          # Shared host RAM is constrained: build sequentially, never in parallel
+          DOCKER_BUILDKIT=1 docker compose --parallel 1 -f deploy/docker-compose.yml build agenticmarket-api
+
+          # Scoped strictly to ~/agenticmarket/deploy/docker-compose.yml services
+          docker compose -f deploy/docker-compose.yml up -d --no-build --remove-orphans
+          EOF
+
+      - name: Verify VPS health endpoint and container isolation acceptance checks
+        env:
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -p "$SSH_PORT" "${VPS_USER}@${SSH_HOST}" bash -s <<'EOF'
+          set -euo pipefail
+
+          health_json=""
+          for i in $(seq 1 20); do
+            if health_json=$(curl -fsS http://127.0.0.1:3101/health 2>/dev/null); then
+              break
+            fi
+            sleep 3
+          done
+
+          if [ -z "$health_json" ]; then
+            echo "ERROR: API health endpoint http://127.0.0.1:3101/health did not respond"
+            exit 1
+          fi
+
+          echo "=== VPS Local API Health ==="
+          printf '%s\n' "$health_json"
+          printf '%s' "$health_json" | jq -e '.status == "ok" and .chainId == 97 and .rpcHealthy == true' >/dev/null
+
+          echo "=== VPS Docker Containers ==="
+          docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+
+          for name in \
+            agenticmarket-api \
+            agenticmarket-watcher \
+            agenticmarket-workers \
+            agenticmarket-cloudflared \
+            point-ai \
+            bitpredict-api \
+            bitpredict-lnbits \
+            bunwrite-caddy-1 \
+            bunwrite-bunwrite-1
+          do
+            running=$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo "missing")
+            if [ "$running" != "true" ]; then
+              echo "ERROR: Expected container ${name} running=true, got ${running}"
+              exit 1
+            fi
+          done
+          echo "ACCEPTANCE_OK: All 4 agenticmarket containers and 5 pre-existing VPS services are running."
+          EOF
+
+      - name: Cleanup ephemeral SSH private key
+        if: always()
+        run: rm -f "$HOME/.ssh/deploy_key"

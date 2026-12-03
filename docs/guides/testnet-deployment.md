@@ -223,3 +223,25 @@ BSC Testnet (`97`) is cleared for deployment immediately. **BSC Mainnet (`56`) r
 | **MEV-Protected Private RPC (`EXT-1`)** | Provision primary + fallback private/MEV-protected BSC RPC endpoints for Guardian `pause()` (`PRIVATE_RPC_URL`, `PRIVATE_RPC_FALLBACK_URL`) | Public/private testnet RPC | **Mandatory Gate** |
 | **Role Key Separation & Multisig (`OD-11`)** | Separate hardware/KMS keys for `KEEPER`, `GUARDIAN`, `RESOLVER`, `ARBITER`, and Operator/2-of-3 Multisig Governance | Operator test EOAs | **Mandatory Gate** |
 | **Deep Invariant Run** | Trigger GitHub Actions `workflow_dispatch` with `run_deep_invariants=true` (`1,024 runs x 128 depth = 131,072 calls`) on release commit | Recommended | **Mandatory Gate** |
+
+---
+
+## 5. CI/CD & Push-to-Deploy
+
+Pushing or merging to `main` automatically deploys the web storefront, documentation portal, and VPS API/worker containers without manual builds or SSH sessions.
+
+> [!CAUTION]
+> **Smart Contracts Are NEVER Auto-Deployed:** Changes under `contract/**` NEVER trigger any automated deployment, build hook, or `forge script --broadcast`. Contract deployments remain a deliberate manual Operator action under all circumstances.
+
+| Surface | Mechanism | Trigger Paths / Gate | Rollback Path |
+| --- | --- | --- | --- |
+| **Storefront** (`agenticmarket.fun`) | Cloudflare Workers Builds (`agenticmarket`) | Push to `main` touching `agenticmarket/*` (excludes `contract/*`); runs `bun install --frozen-lockfile && bunx opennextjs-cloudflare build` + `bunx wrangler deploy` with `CLOUDFLARE_BUILD=1` | Cloudflare Dashboard -> Workers -> `agenticmarket` -> **Deployments** -> **Rollback** to prior version (or `cf workers deployments create`) |
+| **Docs Portal** (`docs.agenticmarket.fun`) | Cloudflare Workers Builds (`agenticmarket-docs`) | Push to `main` touching `docs-site/*` (excludes `contract/*`); runs `bun install --frozen-lockfile && bunx fumadocs-mdx && bunx opennextjs-cloudflare build` + `bunx wrangler deploy` with `CLOUDFLARE_BUILD=1` | Cloudflare Dashboard -> Workers -> `agenticmarket-docs` -> **Deployments** -> **Rollback** to prior version (or `cf workers deployments create`) |
+| **VPS API & Workers** (`api.agenticmarket.fun`) | GitHub Actions [`.github/workflows/deploy-vps.yml`](../../.github/workflows/deploy-vps.yml) | Push to `main` touching `app/**`, `workers/**`, `deploy/**` (or `workflow_dispatch`), gated on [`ci.yml`](../../.github/workflows/ci.yml) passing for the exact commit SHA; sequential `--parallel 1` compose build + `up -d` scoped strictly to `~/agenticmarket/deploy/docker-compose.yml` | Instant image rollback on VPS: `docker tag agenticmarket-runtime:previous agenticmarket-runtime:latest && docker compose -f deploy/docker-compose.yml up -d --no-build`; or `git revert <sha>` on `main` + workflow rerun |
+| **Smart Contracts** (`contract/**`) | Manual Operator Foundry Broadcast | None (never automated) | Immutable singletons; use Guardian `pause()` / 48h `AdapterRegistry` timelock controls only |
+
+### GitHub Secrets Required for VPS Deploys (`isaacnewton123/AgenticMarket`)
+
+- `VPS_HOST`: `<host>:<ssh-port>` (defaults to port `22` if `:<port>` is omitted)
+- `VPS_USER`: Dedicated SSH login user owning `~/agenticmarket`
+- `VPS_SSH_KEY`: Dedicated Ed25519 private key authorized in `~/.ssh/authorized_keys` (separate from personal Operator keys; zero shared host services touched)

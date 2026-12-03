@@ -41,6 +41,7 @@ async function run() {
       chainId: config.chainId,
       binaryEngineAddress: config.binaryEngineAddress,
       once,
+      deployPipeline: "vps-gha",
     }),
   );
 
