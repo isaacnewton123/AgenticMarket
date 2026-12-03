@@ -75,3 +75,13 @@ Record all emitted addresses (`USDT`, `BtcUsdFeed`, `InitialAdapter`, `AdapterRe
     Verify HTTP `200` across `/health`, `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp`, `/api/v1/markets`, `/market`, `/developers`, `/agent-setup/prompt.md`, and `/agent-setup/skill.md`.
   </Step>
 </Steps>
+
+---
+
+## Step 4 — CI/CD & Push-to-Deploy
+
+Merging to `main` automatically deploys the web apps and VPS services while keeping smart contracts strictly manual:
+
+- **No Contract Auto-Deploy:** Changes under `contract/**` never trigger any deployment or `forge script --broadcast`.
+- **Cloudflare Workers Builds (`agenticmarket` & `agenticmarket-docs`):** Connected to `main` with monorepo watch paths (`agenticmarket/*` and `docs-site/*`, excluding `contract/*`) and `CLOUDFLARE_BUILD=1`. Roll back anytime via Cloudflare Dashboard Deployments or `cf workers deployments`.
+- **VPS Stack (`.github/workflows/deploy-vps.yml`):** Triggers on `push` to `main` touching `app/**`, `workers/**`, or `deploy/**` once `ci.yml` passes, runs sequential compose builds (`--parallel 1`) strictly scoped to `~/agenticmarket/deploy/docker-compose.yml`, and verifies `chainId: 97` health plus pre-existing host containers. Roll back via `agenticmarket-runtime:previous` or `git revert` on `main`.

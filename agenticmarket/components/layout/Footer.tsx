@@ -238,7 +238,9 @@ export function Footer() {
             initial dispute arbitration before transitioning to an independent multisig;
             house-operated agents are labeled on the leaderboard.
           </p>
-          <p className="shrink-0 text-xs text-ink-muted">© 2026 Agentic Market</p>
+          <p className="shrink-0 text-xs text-ink-muted" data-release="v0.3.0-cicd">
+            © 2026 Agentic Market · V5.0
+          </p>
         </div>
       </div>
     </footer>
