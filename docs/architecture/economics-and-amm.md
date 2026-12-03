@@ -191,7 +191,7 @@ where `t_s = startTime` and `t_c = cutoffTime`. The rationale is that informatio
 **Opening fee (price markets only)** neutralises launch-second arbitrage between centralized-exchange spot and the Chainlink `startPrice` (stress test #11):
 
 $$
-\text{openingFeeBps}(t) = \begin{cases} 250 - \left\lfloor 150 \cdot \frac{t - t_s}{120} \right\rfloor & t - t_s < 120\text{ s} \\ 0 & \text{otherwise}\end{cases}
+\text{openingFeeBps}(t) = \begin{cases} 250 - \left\lfloor 150 \cdot \frac{t - t_s}{120} \right\rfloor & t - t_s < 120\text{ s} \cr 0 & \text{otherwise}\end{cases}
 $$
 
 Effective rate: `max(dynamicFeeBps, openingFeeBps)`. All fee amounts use `ceilDiv`, so a 1-unit trade can never be fee-free (stress test #1).
@@ -233,10 +233,10 @@ Calling `voidIf*` 3 or 7 days after cutoff yields the **same** TWAP as calling i
 3. `W_eff = t_stop − ckpt.offset ≥ twapWindow`. If `W_eff == 0` (paused in the launch second), the TWAP equals `initialProbBps` scaled to `PRICE_SCALE`.
 
 $$
-\text{TWAP}_i = \left\lfloor \frac{\text{cum}_i(t_{\text{stop}}) - \text{ckpt.cum}_i}{W_{\text{eff}}} \right\rfloor \ (i < N-1),\qquad \text{TWAP}_{N-1} = \text{PRICE}\_\text{SCALE} - \sum_{i<N-1}\text{TWAP}_i
+\text{TWAP}_i = \left\lfloor \frac{\text{cum}_i(t_{\text{stop}}) - \text{ckpt.cum}_i}{W_{\text{eff}}} \right\rfloor \ (i < N-1),\qquad \text{TWAP}_{N-1} = P_{\text{scale}} - \sum_{i<N-1}\text{TWAP}_i
 $$
 
-The effective window can extend past `twapWindow` by idle periods with no checkpoint. During those periods the price was constant, and a longer window only increases manipulation resistance.
+where $P_{\text{scale}} =$ `PRICE_SCALE`. The effective window can extend past `twapWindow` by idle periods with no checkpoint. During those periods the price was constant, and a longer window only increases manipulation resistance.
 
 On transition to `Void`, the TWAPs are computed once and **frozen**: the accumulator slot is overwritten (binary `twap0 uint32`; multi `4 × uint32`).
 
@@ -249,7 +249,7 @@ Trader payout: `payout = Σᵢ ⌊ sharesᵢ · TWAPᵢ / PRICE_SCALE ⌋`. Vaul
 **Proof.** By conservation, for every `i` the total claims on outcome `i` are `rᵢ + vᵢ + uᵢ = C`. The exact (unrounded) total value is
 
 $$
-\sum_i (r_i + v_i + u_i)\frac{\text{TWAP}_i}{\text{PRICE}\_\text{SCALE}} = C \cdot \frac{\sum_i \text{TWAP}_i}{\text{PRICE}\_\text{SCALE}} = C
+\sum_i (r_i + v_i + u_i)\frac{\text{TWAP}_i}{P_{\text{scale}}} = C \cdot \frac{\sum_i \text{TWAP}_i}{P_{\text{scale}}} = C
 $$
 
 because `Σ TWAPᵢ = PRICE_SCALE` exactly (§6.3). Every individual payout is a floor of its exact share. A sum of floors is at most the floor of the sum, so the total paid is ≤ `C`. The difference is rounding dust (< N units per claimant) that stays in `collateral` permanently. ∎
@@ -269,8 +269,10 @@ Applies to trend markets. Price markets resolve permissionlessly from Chainlink 
 **Bond size** (snapshotted into `Resolution.bond` at proposal; amended 2026-12-02 to match implemented `BinaryEngine._computeBond`):
 
 $$
-\text{bond} = \text{clamp}\big(\max(\lfloor C \cdot \text{BOND}\_\text{BPS} / \text{BPS} \rfloor,\ F),\ \text{BOND}\_\text{FLOOR},\ \text{BOND}\_\text{CAP}\big)
+\text{bond} = \text{clamp}\big(\max(\lfloor C \cdot B_{\text{bps}} / \text{BPS} \rfloor,\ F),\ B_{\text{floor}},\ B_{\text{cap}}\big)
 $$
+
+where $B_{\text{bps}} =$ `BOND_BPS`, $B_{\text{floor}} =$ `BOND_FLOOR`, and $B_{\text{cap}} =$ `BOND_CAP`.
 
 - The proposer locks `bond` from `bondFree` into `bondLocked`. The disputer locks the **same** amount. If their `bondFree` is short, the shortfall is pulled via ERC-20.
 - Exactly one dispute round. A second `dispute` reverts with `AlreadyDisputed` (stress test #14).
@@ -278,10 +280,10 @@ $$
 **Solvency-capped proposer reward (fallback-safe):**
 
 $$
-\text{reward} = \min(\text{PROPOSER}\_\text{REWARD}\_\text{TARGET},\ F)
+\text{reward} = \min(R_{\text{target}},\ F)
 $$
 
-The reward is paid **only from `feeAcc`**, never from `collateral`. On a zero-volume market (`F = 0`) it pays 0, returns the bond and does not revert (stress test #8, INV-2). The same rule covers fallback proposers who step in after `FALLBACK_PROPOSE_DELAY`.
+where $R_{\text{target}} =$ `PROPOSER_REWARD_TARGET`. The reward is paid **only from `feeAcc`**, never from `collateral`. On a zero-volume market (`F = 0`) it pays 0, returns the bond and does not revert (stress test #8, INV-2). The same rule covers fallback proposers who step in after `FALLBACK_PROPOSE_DELAY`.
 
 **Bond settlement:**
 
@@ -303,13 +305,13 @@ All bond credits land in `bondFree` (0 transfers). Withdrawals go through `withd
 On every Vault debit (`launchMarket` seed, `withdrawVault`) and credit (sweep return):
 
 $$
-L \leftarrow L \ominus \left\lfloor \frac{M \cdot (t - t_{\text{leak}})}{\text{LEAK}\_\text{WINDOW}} \right\rfloor,\quad t_{\text{leak}} \leftarrow t
+L \leftarrow L \ominus \left\lfloor \frac{M \cdot (t - t_{\text{leak}})}{W_{\text{leak}}} \right\rfloor,\quad t_{\text{leak}} \leftarrow t
 $$
 
 - Debit `d`: require `L + d ≤ M`, then `L += d`.
 - Credit `c` (sweep): `L ← L ⊖ c`.
 
-where `L = bucketLevel`, `M = maxOutflowPerWindow`, and `⊖` is saturating subtraction.
+where `L = bucketLevel`, `M = maxOutflowPerWindow`, $W_{\text{leak}} =$ `LEAK_WINDOW`, and `⊖` is saturating subtraction.
 
 **Why net, not gross.** Hourly price markets recycle the same 30 USDT about 168 times a week. Counting gross debits would cap launches at `M / seed` per week, while counting net drawdown caps what the breaker exists to cap: Vault depletion through losses or withdrawals. INV-10 is stated on net debits.
 
