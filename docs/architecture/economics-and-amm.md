@@ -48,13 +48,17 @@
 
 **Complete-set conservation (holds after every operation, enforced by INV-2):**
 
-$$\forall i:\quad r_i + v_i + u_i = C$$
+$$
+\forall i:\quad r_i + v_i + u_i = C
+$$
 
 Each unit of collateral mints exactly one share of **every** outcome, and redeeming burns one of every outcome. This identity is the basis of both settlement-solvency proofs (§6).
 
 **Spot price** (FPMM marginal price):
 
-$$P_i = \frac{\prod_{j \ne i} r_j}{\sum_{m=1}^{N} \prod_{j \ne m} r_j}\qquad\text{binary: } P_0 = \frac{r_1}{r_0 + r_1}$$
+$$
+P_i = \frac{\prod_{j \ne i} r_j}{\sum_{m=1}^{N} \prod_{j \ne m} r_j}\qquad\text{binary: } P_0 = \frac{r_1}{r_0 + r_1}
+$$
 
 Implementation computes `Pᵢ = mulDiv(∏_{j≠i} r_j, PRICE_SCALE, Σ_m ∏_{j≠m} r_j)` for `i < N−1` (each product of at most 4 × 48-bit values fits in 192 bits). The last price is `P_{N−1} = PRICE_SCALE − Σ_{i<N−1} Pᵢ`, so prices sum to exactly `PRICE_SCALE`.
 
@@ -77,7 +81,9 @@ Input `a` (gross units, `a ≥ MIN_TRADE_AMOUNT`):
 2. Mint `x` complete sets into the pool: `r_j ← r_j + x` for every `j`.
 3. Restore the invariant by removing outcome `i`:
 
-$$r_i' = \left\lceil r_i \prod_{j \ne i} \frac{r_j}{r_j + x} \right\rceil \qquad \text{shares}_{out} = r_i + x - r_i'$$
+$$
+r_i' = \left\lceil r_i \prod_{j \ne i} \frac{r_j}{r_j + x} \right\rceil \qquad \text{shares}_{out} = r_i + x - r_i'
+$$
 
 Implementation: `newR = r_i; for j ≠ i: newR = mulDivUp(newR, r_j, r_j + x)`. Rounding up each factor keeps `r_i'` at or above the exact value, so the pool never loses to rounding and no 240-bit product is needed.
 4. State: `C += x`, `F += fee`, reserves updated, `position.shares[i] += sharesOut`, `netCostBasis += a`.
@@ -89,9 +95,13 @@ Conservation check: for `i`, `r_i' + u_i' = (r_i + x − out) + (u_i + out) = r_
 
 The trader returns `s` shares of outcome `i`. The pool burns `c` complete sets. The other outcome is `j`. The invariant requires:
 
-$$(r_i + s - c)(r_j - c) = r_i r_j \;\Longrightarrow\; c^2 - (r_i + r_j + s)\,c + s\,r_j = 0$$
+$$
+(r_i + s - c)(r_j - c) = r_i r_j \;\Longrightarrow\; c^2 - (r_i + r_j + s)\,c + s\,r_j = 0
+$$
 
-$$c = \left\lfloor \frac{B - \lceil\sqrt{B^2 - 4 s r_j}\,\rceil}{2} \right\rfloor,\qquad B = r_i + r_j + s$$
+$$
+c = \left\lfloor \frac{B - \lceil\sqrt{B^2 - 4 s r_j}\,\rceil}{2} \right\rfloor,\qquad B = r_i + r_j + s
+$$
 
 - Taking the smaller root keeps `c < r_j`. Rounding the square root **up** rounds `c` **down** (pool-favourable).
 - Post-condition assertion: `(r_i + s − c)(r_j − c) ≥ r_i r_j`. If it fails, decrement `c` by 1, at most once.
@@ -102,7 +112,9 @@ $$c = \left\lfloor \frac{B - \lceil\sqrt{B^2 - 4 s r_j}\,\rceil}{2} \right\rfloo
 
 For `N ≥ 3` there is no closed form. Define the monotone function, increasing in `c` on `[0, min_{j≠i} r_j)`:
 
-$$f(c) = k - (r_i + s - c)\prod_{j \ne i}(r_j - c)$$
+$$
+f(c) = k - (r_i + s - c)\prod_{j \ne i}(r_j - c)
+$$
 
 The correct gross output is the **largest** `c` with `f(c) ≤ 0`, i.e. the largest burn that keeps the invariant at or above `k`.
 
@@ -134,7 +146,9 @@ Given `seed S` and the target distribution `pᵢ = initialProbBps[i] / BPS` from
 1. Mint `S` complete sets, so `C = S` and each outcome has `S` shares.
 2. Because an FPMM price is proportional to `1/rᵢ`, the pool keeps
 
-$$r_i = \left\lfloor S \cdot \frac{p_{\min}}{p_i} \right\rfloor \quad (p_{\min} = \min_j p_j)$$
+$$
+r_i = \left\lfloor S \cdot \frac{p_{\min}}{p_i} \right\rfloor \quad (p_{\min} = \min_j p_j)
+$$
 
 The least likely outcome keeps all `S` shares in the pool.
 3. The rest become Vault-owned shares: `vᵢ = S − rᵢ`. Conservation `rᵢ + vᵢ = S = C` holds with `uᵢ = 0`.
@@ -168,13 +182,17 @@ Bounds and `R_MIN` together scale with depth: a lean 30 USDT seed sits just abov
 
 **Dynamic fee (OD-3 recommended form):** linear in elapsed trading time, identical for buys and sells ("symmetric"), so buy/sell round trips cannot exploit fee asymmetry:
 
-$$\text{dynamicFeeBps}(t) = 100 + \left\lfloor 200 \cdot \frac{\min(t, t_c) - t_s}{t_c - t_s} \right\rfloor$$
+$$
+\text{dynamicFeeBps}(t) = 100 + \left\lfloor 200 \cdot \frac{\min(t, t_c) - t_s}{t_c - t_s} \right\rfloor
+$$
 
 where `t_s = startTime` and `t_c = cutoffTime`. The rationale is that informational edge against the Vault grows as resolution nears, so late flow pays more toward the LP.
 
 **Opening fee (price markets only)** neutralises launch-second arbitrage between centralized-exchange spot and the Chainlink `startPrice` (stress test #11):
 
-$$\text{openingFeeBps}(t) = \begin{cases} 250 - \left\lfloor 150 \cdot \frac{t - t_s}{120} \right\rfloor & t - t_s < 120\text{ s} \\ 0 & \text{otherwise}\end{cases}$$
+$$
+\text{openingFeeBps}(t) = \begin{cases} 250 - \left\lfloor 150 \cdot \frac{t - t_s}{120} \right\rfloor & t - t_s < 120\text{ s} \\ 0 & \text{otherwise}\end{cases}
+$$
 
 Effective rate: `max(dynamicFeeBps, openingFeeBps)`. All fee amounts use `ceilDiv`, so a 1-unit trade can never be fee-free (stress test #1).
 
@@ -186,7 +204,9 @@ Effective rate: `max(dynamicFeeBps, openingFeeBps)`. All fee amounts use `ceilDi
 
 Before applying a trade at time `t` (stored as offset `t − startTime`):
 
-$$\text{cum}_i \mathrel{+}= P_i^{\text{pre}} \cdot (t - t_{\text{last}})\quad \text{for } i < N-1;\qquad t_{\text{last}} \leftarrow t$$
+$$
+\text{cum}_i \mathrel{+}= P_i^{\text{pre}} \cdot (t - t_{\text{last}})\quad \text{for } i < N-1;\qquad t_{\text{last}} \leftarrow t
+$$
 
 - Only `N − 1` accumulators are stored (binary: 1 `uint96`; multi: 4 `uint56`). Bit-width check: `PRICE_SCALE · MAX_MARKET_DURATION = 1e9 × 31.536e6 ≈ 3.2e16 < 2^56 ≈ 7.2e16`. ✓
 - Checkpoint rule: if `t − lastCkpt ≥ CHECKPOINT_INTERVAL`, write `(offset, cum[0..N−2])` at `ringHead`, advance `ringHead mod 64`, and increment `ringCount` (saturating at 64). The launch writes checkpoint `(0, 0)`.
@@ -194,11 +214,15 @@ $$\text{cum}_i \mathrel{+}= P_i^{\text{pre}} \cdot (t - t_{\text{last}})\quad \t
 
 ### 6.2 Virtual stop time
 
-$$t_{\text{stop}} = \min(\text{block.timestamp},\ \text{cutoffTime},\ \text{pauseTime} \text{ if paused})$$
+$$
+t_{\text{stop}} = \min(\text{block.timestamp},\ \text{cutoffTime},\ \text{pauseTime} \text{ if paused})
+$$
 
 No trade can happen after `t_stop`, so `t_last ≤ t_stop` always holds. The cumulative value at `t_stop` is then exact:
 
-$$\text{cum}_i(t_{\text{stop}}) = \text{cum}_i + P_i^{\text{current}} \cdot (t_{\text{stop}} - t_{\text{last}})$$
+$$
+\text{cum}_i(t_{\text{stop}}) = \text{cum}_i + P_i^{\text{current}} \cdot (t_{\text{stop}} - t_{\text{last}})
+$$
 
 Calling `voidIf*` 3 or 7 days after cutoff yields the **same** TWAP as calling it at cutoff (INV-3, stress test #9).
 
@@ -208,7 +232,9 @@ Calling `voidIf*` 3 or 7 days after cutoff yields the **same** TWAP as calling i
 2. Binary-search the ring for the newest checkpoint with `offset ≤ t_target`. If `t_target < 0` (young market), use checkpoint `(0, 0)`.
 3. `W_eff = t_stop − ckpt.offset ≥ twapWindow`. If `W_eff == 0` (paused in the launch second), the TWAP equals `initialProbBps` scaled to `PRICE_SCALE`.
 
-$$\text{TWAP}_i = \left\lfloor \frac{\text{cum}_i(t_{\text{stop}}) - \text{ckpt.cum}_i}{W_{\text{eff}}} \right\rfloor \ (i < N-1),\qquad \text{TWAP}_{N-1} = \text{PRICE\_SCALE} - \sum_{i<N-1}\text{TWAP}_i$$
+$$
+\text{TWAP}_i = \left\lfloor \frac{\text{cum}_i(t_{\text{stop}}) - \text{ckpt.cum}_i}{W_{\text{eff}}} \right\rfloor \ (i < N-1),\qquad \text{TWAP}_{N-1} = \text{PRICE}\_\text{SCALE} - \sum_{i<N-1}\text{TWAP}_i
+$$
 
 The effective window can extend past `twapWindow` by idle periods with no checkpoint. During those periods the price was constant, and a longer window only increases manipulation resistance.
 
@@ -222,7 +248,9 @@ Trader payout: `payout = Σᵢ ⌊ sharesᵢ · TWAPᵢ / PRICE_SCALE ⌋`. Vaul
 
 **Proof.** By conservation, for every `i` the total claims on outcome `i` are `rᵢ + vᵢ + uᵢ = C`. The exact (unrounded) total value is
 
-$$\sum_i (r_i + v_i + u_i)\frac{\text{TWAP}_i}{\text{PRICE\_SCALE}} = C \cdot \frac{\sum_i \text{TWAP}_i}{\text{PRICE\_SCALE}} = C$$
+$$
+\sum_i (r_i + v_i + u_i)\frac{\text{TWAP}_i}{\text{PRICE}\_\text{SCALE}} = C \cdot \frac{\sum_i \text{TWAP}_i}{\text{PRICE}\_\text{SCALE}} = C
+$$
 
 because `Σ TWAPᵢ = PRICE_SCALE` exactly (§6.3). Every individual payout is a floor of its exact share. A sum of floors is at most the floor of the sum, so the total paid is ≤ `C`. The difference is rounding dust (< N units per claimant) that stays in `collateral` permanently. ∎
 
@@ -240,14 +268,18 @@ Applies to trend markets. Price markets resolve permissionlessly from Chainlink 
 
 **Bond size** (snapshotted into `Resolution.bond` at proposal; amended 2026-12-02 to match implemented `BinaryEngine._computeBond`):
 
-$$\text{bond} = \text{clamp}\big(\max(\lfloor C \cdot \text{BOND\_BPS} / \text{BPS} \rfloor,\ F),\ \text{BOND\_FLOOR},\ \text{BOND\_CAP}\big)$$
+$$
+\text{bond} = \text{clamp}\big(\max(\lfloor C \cdot \text{BOND}\_\text{BPS} / \text{BPS} \rfloor,\ F),\ \text{BOND}\_\text{FLOOR},\ \text{BOND}\_\text{CAP}\big)
+$$
 
 - The proposer locks `bond` from `bondFree` into `bondLocked`. The disputer locks the **same** amount. If their `bondFree` is short, the shortfall is pulled via ERC-20.
 - Exactly one dispute round. A second `dispute` reverts with `AlreadyDisputed` (stress test #14).
 
 **Solvency-capped proposer reward (fallback-safe):**
 
-$$\text{reward} = \min(\text{PROPOSER\_REWARD\_TARGET},\ F)$$
+$$
+\text{reward} = \min(\text{PROPOSER}\_\text{REWARD}\_\text{TARGET},\ F)
+$$
 
 The reward is paid **only from `feeAcc`**, never from `collateral`. On a zero-volume market (`F = 0`) it pays 0, returns the bond and does not revert (stress test #8, INV-2). The same rule covers fallback proposers who step in after `FALLBACK_PROPOSE_DELAY`.
 
@@ -270,7 +302,9 @@ All bond credits land in `bondFree` (0 transfers). Withdrawals go through `withd
 
 On every Vault debit (`launchMarket` seed, `withdrawVault`) and credit (sweep return):
 
-$$L \leftarrow L \ominus \left\lfloor \frac{M \cdot (t - t_{\text{leak}})}{\text{LEAK\_WINDOW}} \right\rfloor,\quad t_{\text{leak}} \leftarrow t$$
+$$
+L \leftarrow L \ominus \left\lfloor \frac{M \cdot (t - t_{\text{leak}})}{\text{LEAK}\_\text{WINDOW}} \right\rfloor,\quad t_{\text{leak}} \leftarrow t
+$$
 
 - Debit `d`: require `L + d ≤ M`, then `L += d`.
 - Credit `c` (sweep): `L ← L ⊖ c`.
@@ -281,7 +315,9 @@ where `L = bucketLevel`, `M = maxOutflowPerWindow`, and `⊖` is saturating subt
 
 ### 8.2 Active Float working-capital model
 
-$$\text{Float}_{\text{active}} = \sum_{\text{type } t} \text{seed}_t \cdot \left\lceil \frac{\text{lifetime}_t}{\text{cadence}_t} \right\rceil$$
+$$
+\text{Float}_{\text{active}} = \sum_{\text{type } t} \text{seed}_t \cdot \left\lceil \frac{\text{lifetime}_t}{\text{cadence}_t} \right\rceil
+$$
 
 Lifetime runs from launch to sweep.
 

@@ -177,11 +177,11 @@ sequenceDiagram
 
     alt Anomaly detected before cutoff
         Grd->>Engine: pause(key) [MEV-protected private RPC]
-        Note over Engine: pauseTime recorded; virtual t_stop = min(now, cutoff, pauseTime)
+        Note over Engine: pauseTime recorded, virtual t_stop = min(now, cutoff, pauseTime)
         Res->>Engine: propose(key, VOID_OUTCOME) [6h Rapid Void window]
     else Normal trend settlement contested
         Res->>Engine: propose(key, outcome) [locks bond]
-        Pub->>Engine: dispute(key) [locks matching bond; 1 round only]
+        Pub->>Engine: dispute(key) [locks matching bond, 1 round only]
     end
 
     alt Arbiter rules within 7 days

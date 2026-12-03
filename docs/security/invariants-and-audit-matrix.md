@@ -15,7 +15,9 @@ Every invariant below MUST be encoded as a Foundry `invariant_*` test inside `co
 
 Across any number of simultaneous markets $m$ in `BinaryEngine` or `MultiEngine`, and any interleaved sequence of `launch`, `buy`, `sell`, `pause`, `propose`, `dispute`, `arbitrate`, `resolveAndSweep`, `finalizeAndSweep`, `voidIf*`, `redeem`, `redeemVoid`, `redeemBatch`, `deposit`, `withdraw`, `depositBond`, `withdrawBond`, `fundVault`, and `withdrawVault`:
 
-$$\text{USDT.balanceOf}(\text{Engine}) \ge 10^{12} \times \left(\text{vaultBalance} + \sum_a \left(\text{internalBalance}_a + \text{bondFree}_a + \text{bondLocked}_a\right) + \sum_{m} \left(\text{collateral}_m + \text{feeAcc}_m\right)\right)$$
+$$
+\text{USDT.balanceOf}(\text{Engine}) \ge 10^{12} \times \left(\text{vaultBalance} + \sum_a \left(\text{internalBalance}_a + \text{bondFree}_a + \text{bondLocked}_a\right) + \sum_{m} \left(\text{collateral}_m + \text{feeAcc}_m\right)\right)
+$$
 
 ### INV-2: Per-Market Solvency & Cross-Market Isolation
 
@@ -25,7 +27,7 @@ $$\text{USDT.balanceOf}(\text{Engine}) \ge 10^{12} \times \left(\text{vaultBalan
 
 ### INV-3: Probability Unity & Virtual TWAP Cutoff
 
-- At every block and reserve state, $\sum_{i=1}^{N} P_i = \text{PRICE\_SCALE}$ and $\sum_{i=1}^{N} \text{TWAP}_i = \text{PRICE\_SCALE}$ (enforced identically via $N-1$ accumulators).
+- At every block and reserve state, $\sum_{i=1}^{N} P_i =$ `PRICE_SCALE` and $\sum_{i=1}^{N} \text{TWAP}_i =$ `PRICE_SCALE` (enforced identically via $N-1$ accumulators).
 - Triggering `Void` 3–7 days after `cutoffTime` (via `voidIfStale`, `voidIfSourceTimeout`, `voidIfPauseExpired`, or `voidIfArbiterTimeout`) MUST yield the exact same TWAP frozen at $t_{\text{stop}} = \min(\text{block.timestamp},\ \text{cutoffTime},\ \text{pauseTime})$.
 
 ### INV-4: Anti-Void Front-Running
