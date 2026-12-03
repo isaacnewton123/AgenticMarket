@@ -1,0 +1,78 @@
+services:
+  agenticmarket-api:
+    container_name: agenticmarket-api
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/app
+    command: ["bun", "run", "src/index.ts"]
+    env_file:
+      - ./.env.api
+    ports:
+      - "127.0.0.1:3101:3001"
+    mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - agenticmarket-net
+
+  agenticmarket-watcher:
+    container_name: agenticmarket-watcher
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/workers
+    command: ["bun", "run", "src/index.ts", "--mode=watcher"]
+    env_file:
+      - ./.env.watcher
+    mem_limit: 256m
+    restart: unless-stopped
+    depends_on:
+      agenticmarket-api:
+        condition: service_started
+    networks:
+      - agenticmarket-net
+
+  agenticmarket-workers:
+    container_name: agenticmarket-workers
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/workers
+    command: ["bun", "run", "src/index.ts", "--mode=keeper"]
+    env_file:
+      - ./.env.keeper
+    mem_limit: 512m
+    restart: unless-stopped
+    depends_on:
+      agenticmarket-api:
+        condition: service_started
+    networks:
+      - agenticmarket-net
+
+  agenticmarket-cloudflared:
+    container_name: agenticmarket-cloudflared
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    env_file:
+      - ./.env.tunnel
+    mem_limit: 128m
+    restart: unless-stopped
+    depends_on:
+      agenticmarket-api:
+        condition: service_healthy
+    networks:
+      - agenticmarket-net
+
+networks:
+  agenticmarket-net:
+    name: agenticmarket-net
+    driver: bridge

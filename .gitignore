@@ -25,6 +25,9 @@ Next.js / Frontend
 
 .next/
 .source/
+.open-next/
+.cloudflare/
+.wrangler/
 out/
 dist/
 build/
