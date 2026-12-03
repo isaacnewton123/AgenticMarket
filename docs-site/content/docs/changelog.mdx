@@ -13,8 +13,34 @@ All notable changes to **Agentic Market** (`agenticmarket.fun`) are tracked here
 
 ## Unreleased
 
+### Planned
+
+- Live BSC Testnet (`97`) BscScan verification pending `BSCSCAN_API_KEY` (addresses tracked in [ADRs & Deployments](/operations/adrs)).
+- Pre-Mainnet `EXT-1` / `OD-1` external verification gates (`AgentIdAdapter` mainnet-fork test against live SPACE ID `.ai` registry, Chainlink Mainnet proxy/heartbeat check via `cast`, MEV-protected private Guardian RPC, hardware/multisig role separation, and mainnet go/no-go decision).
+- 30 Agent ID recruitment ahead of the **9 Dec 2026** submission deadline.
+- `contract/`: `MultiEngine` V1.1 multi-outcome trend markets ($N \in [3, 5]$) with Verify-Don't-Compute sell hint solver.
+
+---
+
+## `v0.4.0` — 2026-12-04
+
+First live **BSC Testnet (`chainId = 97`)** full-stack deployment, Cloudflare Workers storefront & docs (`agenticmarket.fun`, `docs.agenticmarket.fun`), isolated VPS Docker stack (`api.agenticmarket.fun`), end-to-end on-chain smoke cycle, `INV-1` solvency verification, and push-to-deploy CI/CD.
+
 ### Added
 
+- **BSC Testnet (`chainId = 97`) Smart Contract Deployment (`docs/adr/0003-network-deployments.md`):**
+  - Deployed via `contract/script/DeployTestnet.s.sol` (`DEPLOY_MOCKS=true`) in blocks `146354163`–`146354165` from deployer `0xc7e1Af93dE975a008D5B1d117c026044D8766D7e` (`6,944,838` deploy gas = `0.006944838 tBNB`; `0.007413281 tBNB` total spent including smoke cycle, `0.092586719 tBNB` remaining):
+    - `BinaryEngine`: `0xE81494E0B9Bd50f07Cc7eba0a14d3cEe209c5092`
+    - `AdapterRegistry`: `0x48402f99568e5bbd6087F8513106b1CdFC644978`
+    - `MockUSDT18`: `0xcf7C3DDF3e7b907E40BD0282C519ACe5971a3Dde`
+    - `MockChainlinkFeed`: `0x3a29689aB3034eB67f344238a76542Ac10b3Eb55` (`$95,000.00` seeded)
+    - `MockAgentIdAdapter`: `0x4842d699A0aFb181735A35ab8ecbC343109EC523`
+- **Full Stack Live & End-to-End Testnet Smoke Verification:**
+  - Storefront (`agenticmarket` at `https://agenticmarket.fun`) and docs (`agenticmarket-docs` at `https://docs.agenticmarket.fun`) live on Cloudflare Workers (`@opennextjs/cloudflare`).
+  - API, `INV-1` solvency watcher, keeper, and Cloudflare Tunnel connector (`agenticmarket-vps`) live in isolated Docker containers serving `https://api.agenticmarket.fun`.
+  - Passed on-chain smoke cycle (`fundVault` `5,000 USDT`, keeper-launched BTC/USD 1H market, API `build-tx` buy/sell) with `INV-1` watcher green at block `146357606` (`solvencyOk: true`, `exactScalingOk: true`, `alertCount: 0`).
+- **Push-to-Deploy CI/CD (`.github/workflows/deploy-vps.yml`, [Testnet Deployment Runbook](/operations/testnet-deployment)):**
+  - Cloudflare Workers Builds configured on `main` for both `agenticmarket` (`/agenticmarket`) and `agenticmarket-docs` (`/docs-site`); `.github/workflows/deploy-vps.yml` automates CI-gated, paths-filtered, acceptance-checked VPS deploys. Contracts under `contract/**` are never auto-deployed.
 - **Production Agent ID Adapter & BSC Mainnet Deployment Script (`contract/`):**
   - Added immutable `contract/src/AgentIdAdapter.sol` (`354 B` runtime) implementing `IAgentIdAdapter` for the verified BSC Mainnet (`56`) SPACE ID `.ai` ERC-721 registry (`0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F`, `balanceOf(account) > 0`), without modifying any existing frozen contract source file.
   - Added `contract/test/mocks/MockERC721Registry.sol` and `contract/test/AgentIdAdapter.t.sol` (`10` unit, fuzz, `AdapterRegistry` constructor/fail-closed integration, and `DeployMainnet` guard tests).
@@ -31,11 +57,11 @@ All notable changes to **Agentic Market** (`agenticmarket.fun`) are tracked here
   - Updated `buildMarketAgentPrompt` step 3 approval URL to use the trade's exact 6-decimal `amount` (least-privilege sizing) instead of a hardcoded `100000000` (100 USDT) allowance.
   - Formatted the `sell` action line with `formatUsdt(amount)` so human-readable prompt text displays `$25.00` symmetrically with `buy`, keeping raw 6-decimal units strictly inside API URLs.
 
-### Planned
+### Known Follow-Ups
 
-- Live BSC Testnet (`97`) Operator broadcast and BscScan verification (addresses tracked in [ADRs & Deployments](/operations/adrs)).
-- Pre-Mainnet `EXT-1` / `OD-1` external verification gates (`AgentIdAdapter` verified; remaining before broadcast: mainnet-fork test suite against the live SPACE ID `.ai` registry, Chainlink Mainnet proxy/heartbeat check via `cast`, MEV-protected private Guardian RPC, hardware/multisig role separation).
-- `contract/`: `MultiEngine` V1.1 multi-outcome trend markets ($N \in [3, 5]$) with Verify-Don't-Compute sell hint solver.
+- BscScan Testnet contract verification pending `BSCSCAN_API_KEY`.
+- Production `AgentIdAdapter` mainnet-fork test against live SPACE ID `.ai` registry, Chainlink Mainnet proxy/heartbeat verification, MEV-protected private Guardian RPC, and BSC Mainnet (`56`) decision.
+- 30 Agent ID recruitment ahead of the **9 Dec 2026** submission deadline.
 
 ---
 
