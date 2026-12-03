@@ -21,7 +21,7 @@ $$
 Complete-set conservation $\forall i,\ r_i + v_i + u_i = C_m$ holds after every operation, redemption liabilities never exceed `markets[marketId].collateral`, and mutating market $A$ leaves every field of market $B \ne A$ bit-for-bit unchanged.
 
 ### INV-3: Probability Unity & Virtual TWAP Cutoff
-At every block, $\sum P_i = \text{PRICE\_SCALE}$ and $\sum \text{TWAP}_i = \text{PRICE\_SCALE}$. Triggering `Void` days after `cutoffTime` yields the exact TWAP frozen at $t_{\text{stop}} = \min(\text{block.timestamp},\ \text{cutoffTime},\ \text{pauseTime})$.
+At every block, $\sum P_i =$ `PRICE_SCALE` and $\sum \text{TWAP}_i =$ `PRICE_SCALE`. Triggering `Void` days after `cutoffTime` yields the exact TWAP frozen at $t_{\text{stop}} = \min(\text{block.timestamp},\ \text{cutoffTime},\ \text{pauseTime})$.
 
 ### INV-4: Anti-Void Front-Running
 A large 1-block buy immediately preceding `pause()` never yields positive net arbitrage profit upon TWAP Void redemption.
