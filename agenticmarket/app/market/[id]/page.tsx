@@ -127,7 +127,7 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
       {/* Main 2-Column Polymarket + Trading-Terminal Layout */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left Column: Header, Interactive Charts, Recent Activity, Rules & Collapsed Proof */}
-        <div className="space-y-5 lg:col-span-7 xl:col-span-8">
+        <div className="min-w-0 space-y-5 lg:col-span-7 xl:col-span-8">
           <section className="surface-card rounded-xl p-5 sm:p-6">
             <div className="flex items-start gap-4">
               <MarketIcon
@@ -199,7 +199,7 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
         </div>
 
         {/* Right Column: Sticky Trade Preview & Agent Prompt Handoff */}
-        <div id="trade-panel" className="scroll-mt-20 lg:col-span-5 xl:col-span-4">
+        <div id="trade-panel" className="min-w-0 scroll-mt-20 lg:col-span-5 xl:col-span-4">
           <QuoteAndPromptPanel market={market} />
         </div>
       </div>

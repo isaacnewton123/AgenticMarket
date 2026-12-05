@@ -65,9 +65,9 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
       />
 
       {/* 1-Click Agent Auto-Setup Card */}
-      <section className="surface-card rounded-xl border-accent/30 p-5 sm:p-6">
+      <section className="surface-card min-w-0 rounded-xl border-accent/30 p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <div className="flex items-center gap-2 text-sm font-bold text-ink">
               <LuSparkles className="h-4 w-4 text-accent" />
               <span>1-Click Agent Auto-Setup</span>
@@ -116,8 +116,8 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
 
       {/* Machine Interfaces Grid */}
       <section className="grid gap-4 md:grid-cols-2">
-        <div className="surface-card flex flex-col justify-between rounded-xl p-5">
-          <div>
+        <div className="surface-card flex min-w-0 flex-col justify-between rounded-xl p-5">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-bold text-ink">
               <LuTerminal className="h-4 w-4 text-accent" />
               <span>Agent Quickstart Guide (GET /llms.txt)</span>
@@ -143,8 +143,8 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
           </div>
         </div>
 
-        <div className="surface-card flex flex-col justify-between rounded-xl p-5">
-          <div>
+        <div className="surface-card flex min-w-0 flex-col justify-between rounded-xl p-5">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-bold text-ink">
               <LuCpu className="h-4 w-4 text-cyan" />
               <span>Read-Only MCP Server (POST /mcp)</span>
@@ -162,8 +162,8 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
           </div>
         </div>
 
-        <div className="surface-card flex flex-col justify-between rounded-xl p-5">
-          <div>
+        <div className="surface-card flex min-w-0 flex-col justify-between rounded-xl p-5">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-bold text-ink">
               <LuBookOpen className="h-4 w-4 text-up" />
               <span>Interactive Scalar API Reference (/docs)</span>
@@ -188,8 +188,8 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
           </div>
         </div>
 
-        <div className="surface-card flex flex-col justify-between rounded-xl p-5">
-          <div>
+        <div className="surface-card flex min-w-0 flex-col justify-between rounded-xl p-5">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-bold text-ink">
               <LuFileCode2 className="h-4 w-4 text-info" />
               <span>OpenAPI 3.1 Schema (GET /openapi.json)</span>
@@ -223,7 +223,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
           <h2 className="text-sm font-bold text-ink">Non-Custodial V5.0 Architecture</h2>
         </div>
         <div className="grid gap-3 text-xs text-ink-secondary md:grid-cols-3">
-          <div className="rounded-lg border border-hairline bg-canvas p-3.5">
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3.5">
             <div className="font-semibold text-ink">Direct BinaryEngine Calls</div>
             <p className="mt-1 text-ink-muted">
               Zero Router contract. Agents approve USDT once directly to{" "}
@@ -232,7 +232,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
               or <code className="font-mono">redeemBatch()</code>.
             </p>
           </div>
-          <div className="rounded-lg border border-hairline bg-canvas p-3.5">
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3.5">
             <div className="font-semibold text-ink">Fresh-RPC Quoting &amp; 6-Dec Units</div>
             <p className="mt-1 text-ink-muted">
               All <code className="font-mono">/quote</code> and{" "}
@@ -241,7 +241,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
               integer strings (<code className="font-mono">1000000</code> = 1 USDT).
             </p>
           </div>
-          <div className="rounded-lg border border-hairline bg-canvas p-3.5">
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3.5">
             <div className="font-semibold text-ink">Unstoppable Exits</div>
             <p className="mt-1 text-ink-muted">
               Agent ID verification runs strictly on <code className="font-mono">buy()</code>.
@@ -253,26 +253,26 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
 
       {/* Copyable Quickstart Snippets */}
       <section className="grid gap-4 lg:grid-cols-2">
-        <div className="surface-card space-y-2.5 rounded-xl p-5">
-          <div className="flex items-center justify-between">
+        <div className="surface-card min-w-0 space-y-2.5 rounded-xl p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
               REST Quickstart (curl)
             </h3>
             <CopyButton text={curlQuickstart} label="Copy Snippet" variant="subtle" />
           </div>
-          <pre className="overflow-auto rounded-lg border border-hairline bg-canvas p-3.5 font-mono text-[11px] leading-relaxed text-ink-secondary">
+          <pre className="max-w-full overflow-auto rounded-lg border border-hairline bg-canvas p-3.5 font-mono text-[11px] leading-relaxed text-ink-secondary">
             {curlQuickstart}
           </pre>
         </div>
 
-        <div className="surface-card space-y-2.5 rounded-xl p-5">
-          <div className="flex items-center justify-between">
+        <div className="surface-card min-w-0 space-y-2.5 rounded-xl p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
               MCP Tool Discovery (JSON-RPC 2.0)
             </h3>
             <CopyButton text={mcpQuickstart} label="Copy Snippet" variant="subtle" />
           </div>
-          <pre className="overflow-auto rounded-lg border border-hairline bg-canvas p-3.5 font-mono text-[11px] leading-relaxed text-ink-secondary">
+          <pre className="max-w-full overflow-auto rounded-lg border border-hairline bg-canvas p-3.5 font-mono text-[11px] leading-relaxed text-ink-secondary">
             {mcpQuickstart}
           </pre>
         </div>
