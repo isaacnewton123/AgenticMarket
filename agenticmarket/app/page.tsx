@@ -85,15 +85,15 @@ async function HeroOrderBoard() {
       : fallbackRows;
 
   return (
-    <div className="surface-card rounded-2xl">
-      <div className="flex items-center justify-between rounded-t-2xl border-b border-hairline bg-elevated/55 px-6 py-4 text-sm">
-        <span className="inline-flex items-center gap-2.5 font-semibold text-ink">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-up" />
-          Live Orderboard
+    <div className="surface-card min-w-0 rounded-2xl">
+      <div className="flex items-center justify-between gap-2 rounded-t-2xl border-b border-hairline bg-elevated/55 px-4 py-4 text-sm sm:px-6">
+        <span className="inline-flex min-w-0 items-center gap-2.5 font-semibold text-ink">
+          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-up" />
+          <span className="truncate">Live Orderboard</span>
         </span>
         <Link
           href="/market"
-          className="inline-flex items-center gap-0.5 text-xs font-semibold text-accent hover:underline"
+          className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-accent hover:underline"
         >
           All markets
           <LuChevronRight className="h-4 w-4" />
@@ -104,10 +104,10 @@ async function HeroOrderBoard() {
         {rows.map((row) => (
           <div
             key={row.id ?? row.title}
-            className="group relative px-6 py-5 transition-colors hover:bg-elevated/55"
+            className="group relative px-4 py-4 transition-colors hover:bg-elevated/55 sm:px-6 sm:py-5"
           >
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex items-center justify-between gap-2.5 sm:gap-4">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
                 <MarketIcon
                   iconKey={row.iconKey}
                   imageUrl={row.imageUrl}
@@ -116,13 +116,13 @@ async function HeroOrderBoard() {
                   title={row.title}
                   size="sm"
                 />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-wide text-ink-muted">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 truncate font-mono text-xs font-medium uppercase tracking-wide text-ink-muted sm:gap-2">
                     <span>{row.category}</span>
                     <span>·</span>
-                    <span>{row.vol}</span>
+                    <span className="truncate">{row.vol}</span>
                   </div>
-                  <div className="mt-1 truncate text-base font-semibold text-ink transition-colors group-hover:text-accent">
+                  <div className="mt-1 truncate text-sm font-semibold text-ink transition-colors group-hover:text-accent sm:text-base">
                     <Link
                       href={row.id ? `/market/${row.id}` : "/market"}
                       className="after:absolute after:inset-0 focus:outline-none"
@@ -133,15 +133,15 @@ async function HeroOrderBoard() {
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2.5">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                 <div className="hidden sm:block">
                   <MiniSparkline points={row.sparkline} width={48} height={18} />
                 </div>
-                <div className="flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums">
-                  <span className="rounded-lg border border-up/25 bg-up-soft px-2.5 py-1.5 text-up">
+                <div className="flex items-center gap-1 font-mono text-xs font-bold tabular-nums sm:gap-1.5 sm:text-sm">
+                  <span className="rounded-lg border border-up/25 bg-up-soft px-2 py-1 text-up sm:px-2.5 sm:py-1.5">
                     {row.yesCents}
                   </span>
-                  <span className="rounded-lg border border-down/25 bg-down-soft px-2.5 py-1.5 text-down">
+                  <span className="rounded-lg border border-down/25 bg-down-soft px-2 py-1 text-down sm:px-2.5 sm:py-1.5">
                     {row.noCents}
                   </span>
                 </div>
@@ -175,7 +175,7 @@ export default function LandingPage() {
       {/* 1. Full-Viewport Hero + Live Orderboard */}
       <section className="flex min-h-[calc(100vh-5.5rem)] items-center py-10 lg:py-16">
         <div className="grid w-full items-center gap-12 lg:grid-cols-12 lg:gap-16">
-          <div className="space-y-7 lg:col-span-6">
+          <div className="min-w-0 space-y-7 lg:col-span-6">
             <div className="space-y-5">
               <div className="inline-flex items-center gap-2.5 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
                 <span className="h-2 w-2 rounded-full bg-up" />
@@ -218,7 +218,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <Suspense
               fallback={
                 <div className="h-96 animate-pulse rounded-2xl border border-hairline bg-surface" />

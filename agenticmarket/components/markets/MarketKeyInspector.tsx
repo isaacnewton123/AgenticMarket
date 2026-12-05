@@ -19,17 +19,19 @@ export function ResolutionRulesCard({ market }: { market: MarketDetail }) {
       <p className="text-sm leading-relaxed text-ink-secondary">{market.rules.resolutionLogic}</p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-hairline bg-canvas p-3">
+        <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
           <div className="text-[11px] font-medium text-ink-muted">Official Data Source</div>
-          <div className="mt-1 text-xs font-semibold text-ink">
+          <div className="mt-1 break-words text-xs font-semibold text-ink">
             {market.rules.truthSources.length > 0
               ? market.rules.truthSources.join(", ")
               : "Verified public event records"}
           </div>
         </div>
-        <div className="rounded-lg border border-hairline bg-canvas p-3">
+        <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
           <div className="text-[11px] font-medium text-ink-muted">Tie Handling</div>
-          <div className="mt-1 text-xs font-semibold text-ink">{market.rules.tieRule}</div>
+          <div className="mt-1 break-words text-xs font-semibold text-ink">
+            {market.rules.tieRule}
+          </div>
         </div>
       </div>
 
@@ -69,7 +71,7 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
   }
 
   return (
-    <details className="group rounded-xl border border-hairline bg-surface">
+    <details className="group min-w-0 rounded-xl border border-hairline bg-surface">
       <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-xs font-semibold text-ink-secondary hover:text-ink">
         <span className="inline-flex items-center gap-2">
           <LuShieldCheck className="h-4 w-4 text-ink-muted" />
@@ -78,27 +80,27 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
         <LuChevronDown className="h-4 w-4 text-ink-muted transition-transform group-open:rotate-180" />
       </summary>
 
-      <div className="space-y-4 border-t border-hairline px-5 py-4 text-xs">
+      <div className="min-w-0 space-y-4 border-t border-hairline px-4 py-4 text-xs sm:px-5">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-hairline bg-canvas p-3">
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
             <div className="text-[11px] text-ink-muted">Engine Contract</div>
             <div className="mt-1 truncate font-mono text-[11px] text-ink">
               {market.engineAddress}
             </div>
           </div>
-          <div className="rounded-lg border border-hairline bg-canvas p-3">
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
             <div className="text-[11px] text-ink-muted">Rules Fingerprint (rulesHash)</div>
             <div className="mt-1 truncate font-mono text-[11px] text-ink">
               {market.marketKey.rulesHash}
             </div>
           </div>
-          <div className="rounded-lg border border-hairline bg-canvas p-3">
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
             <div className="text-[11px] text-ink-muted">Initial Seed / Max Position</div>
             <div className="mt-1 font-mono text-ink">
               {formatUsdt(market.marketKey.seed)} / {formatUsdt(market.marketKey.maxPosition)}
             </div>
           </div>
-          <div className="rounded-lg border border-hairline bg-canvas p-3">
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
             <div className="text-[11px] text-ink-muted">Reference Start Price</div>
             <div className="mt-1 font-mono text-ink">
               {formatChainlinkPrice8(market.marketKey.startPrice)}
@@ -106,17 +108,17 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
           </div>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink-secondary">Canonical MarketKey JSON</span>
             <CopyButton text={keyJson} label="Copy JSON" variant="subtle" />
           </div>
-          <pre className="max-h-48 overflow-auto rounded-lg border border-hairline bg-canvas p-3 font-mono text-[11px] text-ink-muted">
+          <pre className="max-h-48 max-w-full overflow-auto rounded-lg border border-hairline bg-canvas p-3 font-mono text-[11px] text-ink-muted">
             {keyJson}
           </pre>
         </div>
 
-        <div className="space-y-2 border-t border-hairline pt-3">
+        <div className="min-w-0 space-y-2 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink-secondary">
               Sample Unsigned Calldata ($10 Buy)
@@ -133,14 +135,16 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
           </div>
           {txError && <p className="text-down">{txError}</p>}
           {unsignedTx && (
-            <div className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] text-ink-secondary">
+            <div className="min-w-0 space-y-2 rounded-lg border border-hairline bg-canvas p-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span className="min-w-0 break-all font-mono text-[11px] text-ink-secondary">
                   Chain {unsignedTx.chainId} · to {unsignedTx.to}
                 </span>
-                <CopyButton text={JSON.stringify(unsignedTx, null, 2)} label="Copy Payload" />
+                <div className="shrink-0 self-start sm:self-auto">
+                  <CopyButton text={JSON.stringify(unsignedTx, null, 2)} label="Copy Payload" />
+                </div>
               </div>
-              <pre className="max-h-36 overflow-auto font-mono text-[10px] text-ink-muted">
+              <pre className="max-h-36 max-w-full overflow-auto font-mono text-[10px] text-ink-muted">
                 {JSON.stringify(unsignedTx, null, 2)}
               </pre>
             </div>
