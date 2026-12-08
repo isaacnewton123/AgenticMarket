@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Keeper Slot Idempotency & Price Market Title Format ([`workers/src/services/price-engine.ts`](workers/src/services/price-engine.ts), [`docs/operations/keeper-resolver-guardian.md`](docs/operations/keeper-resolver-guardian.md)):**
+  - Deduplicated `Price1h` / `Price4h` slot launches in `runKeeperTick` by scanning on-chain `Market` accounts via `rpcPool.getProgramAccounts` and keying by `(kind, endTime)` before `create_market` (failing closed on live RPC enumeration errors), preventing duplicate markets for the same slot when live Pyth prices move across ticks or worker restarts.
+  - Updated auto-generated price market titles to use `≥` and `by HH:MM UTC?` (e.g., `BTC/USD 1H ≥ $46,543.97 by 16:00 UTC?`), covered by regression and unit tests in [`workers/test/price-engine.test.ts`](workers/test/price-engine.test.ts).
+
 ## [0.5.0] - 2026-12-08
 
 Full Solana Anchor (`1.2.2`) overhaul, Agent Gate removal, live **Solana Devnet** deployment, complete funded end-to-end settlement verification, and hackathon production release.
