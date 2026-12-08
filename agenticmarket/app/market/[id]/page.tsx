@@ -16,8 +16,8 @@ import { WatchlistButton } from "../../../components/markets/WatchlistButton";
 import { StatusBadge } from "../../../components/ui/StatusBadge";
 import { fetchMarketDetail, fetchMarketHistory, fetchMarketPriceFeed } from "../../../lib/api";
 import {
-  formatChainlinkPrice8,
-  formatCompactUsdt,
+  formatCompactUsdc,
+  formatOraclePrice8,
   formatProbPercent,
   formatUtcDateTime,
 } from "../../../lib/format";
@@ -46,7 +46,7 @@ export async function generateMetadata({
   const market = res.data;
   const p0 = formatProbPercent(market.spotPrices[0]);
   const p1 = formatProbPercent(market.spotPrices[1]);
-  const summary = `Live odds: ${market.outcomes[0]} ${p0} / ${market.outcomes[1]} ${p1} • ${formatCompactUsdt(market.volume24hUnits)} volume on Agentic Market.`;
+  const summary = `Live odds: ${market.outcomes[0]} ${p0} / ${market.outcomes[1]} ${p1} • ${formatCompactUsdc(market.volume24hUnits)} volume on Agentic Market.`;
   return {
     title: market.title,
     description: summary,
@@ -149,14 +149,14 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
                     <LuTrendingUp className="h-3.5 w-3.5 text-ink-muted" />
                     Volume:{" "}
                     <strong className="font-mono text-ink">
-                      {formatCompactUsdt(market.volume24hUnits)}
+                      {formatCompactUsdc(market.volume24hUnits)}
                     </strong>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <LuLayers className="h-3.5 w-3.5 text-ink-muted" />
                     Liquidity:{" "}
                     <strong className="font-mono text-ink">
-                      {formatCompactUsdt(market.collateralUnits)}
+                      {formatCompactUsdc(market.collateralUnits)}
                     </strong>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
@@ -170,7 +170,7 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
                     <span>
                       Target:{" "}
                       <strong className="font-mono text-ink">
-                        {formatChainlinkPrice8(market.marketKey.startPrice)}
+                        {formatOraclePrice8(market.marketKey.startPrice)}
                       </strong>
                     </span>
                   )}

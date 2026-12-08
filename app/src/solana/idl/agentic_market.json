@@ -1,0 +1,2762 @@
+{
+  "address": "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP",
+  "metadata": {
+    "name": "agentic_market",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Created with Anchor"
+  },
+  "instructions": [
+    {
+      "name": "arbitrate",
+      "docs": [
+        "Arbiter-only ruling on a Disputed market with 50/50 loser bond slash (or mutual refund)."
+      ],
+      "discriminator": [105, 91, 110, 150, 216, 11, 142, 142],
+      "accounts": [
+        {
+          "name": "arbiter",
+          "signer": true,
+          "relations": ["config", "market"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "proposer_usdc",
+          "writable": true
+        },
+        {
+          "name": "disputer_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "ruling_outcome",
+          "type": "u8"
+        },
+        {
+          "name": "refund_both_bonds",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "buy",
+      "docs": [
+        "Buy outcome shares (0 = UP, 1 = DOWN) with open Solana wallet access (no Agent Gate)."
+      ],
+      "discriminator": [102, 6, 61, 18, 1, 218, 235, 234],
+      "accounts": [
+        {
+          "name": "trader",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 111, 115, 105, 116, 105, 111, 110]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "trader"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "trader_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "outcome",
+          "type": "u8"
+        },
+        {
+          "name": "collateral_in",
+          "type": "u64"
+        },
+        {
+          "name": "min_shares_out",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "close_trading",
+      "docs": ["Permissionless explicit transition Active -> Closed once cutoff_time has passed."],
+      "discriminator": [31, 69, 161, 86, 90, 124, 230, 175],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_market",
+      "docs": [
+        "Create and seed a Price or Trend binary market (plus its per-market PriceRing) from Vault liquidity."
+      ],
+      "discriminator": [103, 226, 97, 235, 200, 188, 251, 254],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": ["config"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault_token_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "arg",
+                "path": "params.market_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "price_ring",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 114, 105, 99, 101, 95, 114, 105, 110, 103]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pyth_price_update",
+          "optional": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "CreateMarketParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dispute",
+      "docs": ["Single-round challenge posting an equal Dispute Bond + counter-evidence CID."],
+      "discriminator": [216, 92, 128, 146, 202, 85, 135, 73],
+      "accounts": [
+        {
+          "name": "disputer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "disputer_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "counter_evidence_hash",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "finalize_and_sweep",
+      "docs": [
+        "Permissionless finalization & sweep: post-dispute window, post-arbitration,",
+        "7-day arbiter dead-man switch -> Void, or 72-hour pause auto-expiry -> Void."
+      ],
+      "discriminator": [31, 45, 238, 1, 59, 112, 166, 244],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "proposer_usdc",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "disputer_usdc",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "fund_vault",
+      "docs": ["Deposit SPL USDC into Vault and credit Config.vault_balance."],
+      "discriminator": [26, 33, 207, 242, 119, 108, 134, 73],
+      "accounts": [
+        {
+          "name": "funder",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "funder_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize",
+      "docs": ["Initialize singleton protocol Config and PDA-owned SPL USDC vault."],
+      "discriminator": [175, 175, 109, 31, 13, 152, 155, 237],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "InitializeParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "pause",
+      "docs": [
+        "Authority-only pause on a specific Active market (one-way, 72h max) or global Config."
+      ],
+      "discriminator": [211, 22, 221, 251, 74, 121, 193, 47],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": ["config"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "post_price_checkpoint",
+      "docs": [
+        "Keeper-only: record a verified Pyth price checkpoint into a market's 64-entry PriceRing."
+      ],
+      "discriminator": [240, 190, 39, 100, 59, 42, 76, 161],
+      "accounts": [
+        {
+          "name": "keeper",
+          "signer": true,
+          "relations": ["config"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market", "price_ring"]
+        },
+        {
+          "name": "market",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          },
+          "relations": ["price_ring"]
+        },
+        {
+          "name": "price_ring",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 114, 105, 99, 101, 95, 114, 105, 110, 103]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pyth_price_update",
+          "docs": [
+            "staleness, and confidence interval are strictly checked in `pyth::read_verified_price`."
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "propose_outcome",
+      "docs": ["Propose an outcome (0/1) or VOID (2) backed by IPFS evidence and Proposal Bond."],
+      "discriminator": [147, 78, 55, 89, 179, 236, 26, 248],
+      "accounts": [
+        {
+          "name": "proposer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "proposer_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "price_ring",
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 114, 105, 99, 101, 95, 114, 105, 110, 103]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "outcome",
+          "type": "u8"
+        },
+        {
+          "name": "evidence_hash",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "redeem",
+      "docs": [
+        "Unstoppable Final market redemption: burn position shares and pay winners 1:1 USDC."
+      ],
+      "discriminator": [184, 12, 86, 149, 70, 196, 97, 225],
+      "accounts": [
+        {
+          "name": "trader",
+          "writable": true,
+          "signer": true,
+          "relations": ["position"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          },
+          "relations": ["position"]
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 111, 115, 105, 116, 105, 111, 110]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "trader"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "trader_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "redeem_void",
+      "docs": ["Unstoppable Void market redemption: refund trader cost basis with zero fees."],
+      "discriminator": [43, 230, 73, 156, 254, 174, 252, 196],
+      "accounts": [
+        {
+          "name": "trader",
+          "writable": true,
+          "signer": true,
+          "relations": ["position"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          },
+          "relations": ["position"]
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 111, 115, 105, 116, 105, 111, 110]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "trader"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "trader_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "sell",
+      "docs": ["Sell outcome shares back to the FPMM pool (full exits exempt from min trade)."],
+      "discriminator": [51, 230, 133, 164, 1, 127, 131, 173],
+      "accounts": [
+        {
+          "name": "trader",
+          "signer": true,
+          "relations": ["position"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          },
+          "relations": ["position"]
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 111, 115, 105, 116, 105, 111, 110]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "trader"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "relations": ["config"]
+        },
+        {
+          "name": "trader_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [118, 97, 117, 108, 116]
+              }
+            ]
+          },
+          "relations": ["config"]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "outcome",
+          "type": "u8"
+        },
+        {
+          "name": "shares_in",
+          "type": "u64"
+        },
+        {
+          "name": "min_collateral_out",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "unpause",
+      "docs": ["Authority-only global Config unpause (per-market pauses remain strictly one-way)."],
+      "discriminator": [169, 144, 4, 38, 10, 141, 188, 255],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": ["config"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          },
+          "relations": ["market"]
+        },
+        {
+          "name": "market",
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [109, 97, 114, 107, 101, 116]
+              },
+              {
+                "kind": "account",
+                "path": "market.market_id",
+                "account": "Market"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [155, 12, 170, 224, 30, 250, 204, 130]
+    },
+    {
+      "name": "Market",
+      "discriminator": [219, 190, 213, 55, 0, 227, 198, 154]
+    },
+    {
+      "name": "Position",
+      "discriminator": [170, 188, 143, 228, 122, 64, 247, 208]
+    },
+    {
+      "name": "PriceRing",
+      "discriminator": [110, 56, 63, 231, 99, 56, 107, 182]
+    }
+  ],
+  "events": [
+    {
+      "name": "ConfigInitialized",
+      "discriminator": [181, 49, 200, 156, 19, 167, 178, 91]
+    },
+    {
+      "name": "MarketArbitrated",
+      "discriminator": [70, 117, 53, 111, 109, 45, 3, 178]
+    },
+    {
+      "name": "MarketCreated",
+      "discriminator": [88, 184, 130, 231, 226, 84, 6, 58]
+    },
+    {
+      "name": "MarketFinalized",
+      "discriminator": [83, 62, 66, 204, 37, 76, 234, 179]
+    },
+    {
+      "name": "MarketPausedEvent",
+      "discriminator": [188, 195, 34, 16, 53, 37, 64, 100]
+    },
+    {
+      "name": "MarketSwept",
+      "discriminator": [5, 246, 135, 203, 78, 240, 3, 251]
+    },
+    {
+      "name": "MarketVoided",
+      "discriminator": [217, 12, 138, 39, 108, 75, 89, 26]
+    },
+    {
+      "name": "OutcomeDisputed",
+      "discriminator": [245, 28, 241, 123, 136, 138, 136, 108]
+    },
+    {
+      "name": "OutcomeProposed",
+      "discriminator": [100, 79, 89, 60, 234, 81, 68, 43]
+    },
+    {
+      "name": "PositionRedeemed",
+      "discriminator": [129, 143, 180, 44, 111, 214, 220, 176]
+    },
+    {
+      "name": "PriceCheckpointPosted",
+      "discriminator": [241, 107, 231, 185, 83, 135, 108, 27]
+    },
+    {
+      "name": "ProtocolPausedEvent",
+      "discriminator": [0, 32, 186, 132, 252, 198, 0, 66]
+    },
+    {
+      "name": "ProtocolUnpausedEvent",
+      "discriminator": [9, 233, 157, 73, 160, 202, 189, 14]
+    },
+    {
+      "name": "TradeExecuted",
+      "discriminator": [41, 110, 64, 129, 60, 79, 179, 80]
+    },
+    {
+      "name": "TradingClosedEvent",
+      "discriminator": [18, 75, 223, 26, 7, 150, 39, 155]
+    },
+    {
+      "name": "VaultFunded",
+      "discriminator": [192, 119, 245, 193, 55, 223, 195, 50]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Caller is not authorized to perform this action"
+    },
+    {
+      "code": 6001,
+      "name": "ProtocolPaused",
+      "msg": "Protocol is paused for new market launches and buys"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidMintDecimals",
+      "msg": "USDC mint decimals must equal 6"
+    },
+    {
+      "code": 6003,
+      "name": "UnsupportedMintExtension",
+      "msg": "USDC mint carries an unsupported Token-2022 extension"
+    },
+    {
+      "code": 6004,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6005,
+      "name": "DuplicateTokenAccount",
+      "msg": "Source and destination token accounts must be distinct"
+    },
+    {
+      "code": 6006,
+      "name": "TransferDeltaMismatch",
+      "msg": "Vault balance delta did not match the checked transfer amount"
+    },
+    {
+      "code": 6007,
+      "name": "InvalidMarketId",
+      "msg": "Provided market_id does not match hash of immutable market parameters"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidMarketParams",
+      "msg": "Invalid configuration or market parameter"
+    },
+    {
+      "code": 6009,
+      "name": "InvalidTimestamps",
+      "msg": "Invalid market timestamp ordering or schedule alignment"
+    },
+    {
+      "code": 6010,
+      "name": "InvalidSeed",
+      "msg": "Market seed is below MIN_SEED"
+    },
+    {
+      "code": 6011,
+      "name": "SeedExceedsMaxPerMarket",
+      "msg": "Market seed exceeds max_seed_per_market"
+    },
+    {
+      "code": 6012,
+      "name": "InsufficientVaultBalance",
+      "msg": "Insufficient available vault balance to seed market"
+    },
+    {
+      "code": 6013,
+      "name": "LeakyBucketExceeded",
+      "msg": "Rolling 7-day leaky bucket outflow cap exceeded"
+    },
+    {
+      "code": 6014,
+      "name": "InvalidInitialProbability",
+      "msg": "Initial probability violates seed-depth bounds"
+    },
+    {
+      "code": 6015,
+      "name": "ReserveBelowMinimum",
+      "msg": "Initial pool reserve falls below minimum R_MIN depth"
+    },
+    {
+      "code": 6016,
+      "name": "MissingPythFeed",
+      "msg": "Pyth price update account is required for price markets"
+    },
+    {
+      "code": 6017,
+      "name": "InvalidPythOwner",
+      "msg": "Pyth price update account owner does not match Pyth Receiver program"
+    },
+    {
+      "code": 6018,
+      "name": "InvalidPythData",
+      "msg": "Pyth price update account data is malformed or wrong discriminator"
+    },
+    {
+      "code": 6019,
+      "name": "PythNotFullyVerified",
+      "msg": "Pyth price update is not fully Wormhole-verified"
+    },
+    {
+      "code": 6020,
+      "name": "PythFeedMismatch",
+      "msg": "Pyth feed_id does not match configured BTC/USD feed"
+    },
+    {
+      "code": 6021,
+      "name": "PythPriceStale",
+      "msg": "Pyth price update exceeds maximum staleness"
+    },
+    {
+      "code": 6022,
+      "name": "PythPriceInFuture",
+      "msg": "Pyth publish_time is unexpectedly in the future"
+    },
+    {
+      "code": 6023,
+      "name": "PythInvalidPrice",
+      "msg": "Pyth price must be strictly positive with non-positive exponent"
+    },
+    {
+      "code": 6024,
+      "name": "PythConfidenceTooWide",
+      "msg": "Pyth confidence interval exceeds maximum allowed ratio"
+    },
+    {
+      "code": 6025,
+      "name": "MarketNotActive",
+      "msg": "Market is not in Active state"
+    },
+    {
+      "code": 6026,
+      "name": "TradingNotStarted",
+      "msg": "Market trading has not started yet"
+    },
+    {
+      "code": 6027,
+      "name": "TradingClosed",
+      "msg": "Market trading cutoff has passed"
+    },
+    {
+      "code": 6028,
+      "name": "CutoffNotReached",
+      "msg": "Trading cutoff timestamp has not been reached yet"
+    },
+    {
+      "code": 6029,
+      "name": "InvalidOutcome",
+      "msg": "Outcome index is invalid for this instruction"
+    },
+    {
+      "code": 6030,
+      "name": "BelowMinTradeAmount",
+      "msg": "Trade amount is below the 1 USDC minimum"
+    },
+    {
+      "code": 6031,
+      "name": "PositionCapExceeded",
+      "msg": "Trader net_cost_basis would exceed market max_position cap"
+    },
+    {
+      "code": 6032,
+      "name": "InsufficientShares",
+      "msg": "Insufficient held shares on selected outcome side"
+    },
+    {
+      "code": 6033,
+      "name": "SlippageExceeded",
+      "msg": "Trade output falls below caller slippage limit"
+    },
+    {
+      "code": 6034,
+      "name": "InvalidPositionAccount",
+      "msg": "Position account fields do not match expected market and trader"
+    },
+    {
+      "code": 6035,
+      "name": "MathOverflow",
+      "msg": "Checked integer arithmetic overflow or underflow"
+    },
+    {
+      "code": 6036,
+      "name": "SolvencyInvariantViolated",
+      "msg": "Vault token balance is below tracked internal protocol liabilities"
+    },
+    {
+      "code": 6037,
+      "name": "MarketConservationViolated",
+      "msg": "Market share conservation invariant violated"
+    },
+    {
+      "code": 6038,
+      "name": "InvalidEvidenceHash",
+      "msg": "Evidence CID string must be non-empty and at most 64 bytes"
+    },
+    {
+      "code": 6039,
+      "name": "CheckpointNotNewer",
+      "msg": "Price checkpoint timestamp must be strictly newer than the last recorded checkpoint"
+    },
+    {
+      "code": 6040,
+      "name": "PriceRingFeedMismatch",
+      "msg": "PriceRing feed_id does not match the configured Pyth feed"
+    },
+    {
+      "code": 6041,
+      "name": "PriceCheckpointNotBracketing",
+      "msg": "No adjacent Pyth checkpoints in PriceRing bracket market.end_time"
+    },
+    {
+      "code": 6042,
+      "name": "OutcomeMismatchWithOracle",
+      "msg": "Proposed outcome contradicts bracketing Pyth price comparison"
+    },
+    {
+      "code": 6043,
+      "name": "NotYetResolvable",
+      "msg": "Market has not reached resolution time yet"
+    },
+    {
+      "code": 6044,
+      "name": "MarketNotProposed",
+      "msg": "Market is not in Proposed state"
+    },
+    {
+      "code": 6045,
+      "name": "AlreadyDisputed",
+      "msg": "Market has already been disputed (only 1 dispute round permitted)"
+    },
+    {
+      "code": 6046,
+      "name": "MarketNotDisputed",
+      "msg": "Market is not in Disputed state"
+    },
+    {
+      "code": 6047,
+      "name": "CannotDisputeOwnProposal",
+      "msg": "Proposer cannot dispute their own proposal"
+    },
+    {
+      "code": 6048,
+      "name": "DisputeWindowClosed",
+      "msg": "Dispute window has already closed"
+    },
+    {
+      "code": 6049,
+      "name": "DisputeWindowOpen",
+      "msg": "Dispute window is still open"
+    },
+    {
+      "code": 6050,
+      "name": "AlreadyArbitrated",
+      "msg": "Disputed market has already been arbitrated"
+    },
+    {
+      "code": 6051,
+      "name": "TimeoutNotReached",
+      "msg": "Required permissionless timeout has not been reached yet"
+    },
+    {
+      "code": 6052,
+      "name": "MarketNotSettled",
+      "msg": "Market has not settled into expected Final or Void state"
+    },
+    {
+      "code": 6053,
+      "name": "MarketAlreadySwept",
+      "msg": "Market proceeds have already been finalized and swept"
+    },
+    {
+      "code": 6054,
+      "name": "MissingAccount",
+      "msg": "Required account for settlement payout was not provided"
+    },
+    {
+      "code": 6055,
+      "name": "PauseIsOneWay",
+      "msg": "Per-market pause is strictly one-way and cannot be unpaused"
+    },
+    {
+      "code": 6056,
+      "name": "NotPaused",
+      "msg": "Protocol is not currently paused"
+    }
+  ],
+  "types": [
+    {
+      "name": "Config",
+      "docs": ["Singleton protocol configuration, role pubkeys, and internal solvency ledgers."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "resolver",
+            "type": "pubkey"
+          },
+          {
+            "name": "arbiter",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault_token_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "pyth_btc_feed_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "vault_balance",
+            "type": "u64"
+          },
+          {
+            "name": "bond_balance",
+            "type": "u64"
+          },
+          {
+            "name": "total_fees_collected",
+            "type": "u64"
+          },
+          {
+            "name": "total_market_collateral",
+            "type": "u64"
+          },
+          {
+            "name": "max_outflow_per_window",
+            "type": "u64"
+          },
+          {
+            "name": "max_seed_per_market",
+            "type": "u64"
+          },
+          {
+            "name": "leak_used_outflow",
+            "type": "u64"
+          },
+          {
+            "name": "leak_last_updated",
+            "type": "i64"
+          },
+          {
+            "name": "feed_max_staleness",
+            "type": "u64"
+          },
+          {
+            "name": "price_heartbeat_secs",
+            "type": "u64"
+          },
+          {
+            "name": "max_conf_bps",
+            "type": "u16"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "paused_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          },
+          {
+            "name": "event_seq",
+            "type": "u64"
+          },
+          {
+            "name": "_reserved",
+            "type": {
+              "array": ["u8", 64]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigInitialized",
+      "docs": [
+        "Emitted when the global Config singleton and PDA-owned USDC vault are initialized."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "config",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "resolver",
+            "type": "pubkey"
+          },
+          {
+            "name": "arbiter",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault_token_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "max_outflow_per_window",
+            "type": "u64"
+          },
+          {
+            "name": "max_seed_per_market",
+            "type": "u64"
+          },
+          {
+            "name": "price_heartbeat_secs",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreateMarketParams",
+      "docs": ["Immutable market creation parameters bound into the Commit-to-ID digest."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "MarketKind"
+              }
+            }
+          },
+          {
+            "name": "start_time",
+            "type": "i64"
+          },
+          {
+            "name": "cutoff_time",
+            "type": "i64"
+          },
+          {
+            "name": "end_time",
+            "type": "i64"
+          },
+          {
+            "name": "dispute_window",
+            "type": "i64"
+          },
+          {
+            "name": "source_timeout",
+            "type": "i64"
+          },
+          {
+            "name": "twap_window",
+            "type": "i64"
+          },
+          {
+            "name": "seed",
+            "type": "u64"
+          },
+          {
+            "name": "initial_prob_up_bps",
+            "type": "u16"
+          },
+          {
+            "name": "rules_hash",
+            "type": {
+              "array": ["u8", 32]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "InitializeParams",
+      "docs": ["Initialization parameters for the protocol singleton Config and PriceRing."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "resolver",
+            "type": "pubkey"
+          },
+          {
+            "name": "arbiter",
+            "type": "pubkey"
+          },
+          {
+            "name": "pyth_btc_feed_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "max_outflow_per_window",
+            "type": "u64"
+          },
+          {
+            "name": "max_seed_per_market",
+            "type": "u64"
+          },
+          {
+            "name": "feed_max_staleness",
+            "type": "u64"
+          },
+          {
+            "name": "price_heartbeat_secs",
+            "type": "u64"
+          },
+          {
+            "name": "max_conf_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Market",
+      "docs": ["Per-market PDA state keyed by the Commit-to-ID `market_id` digest."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "config",
+            "type": "pubkey"
+          },
+          {
+            "name": "rules_hash",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "MarketKind"
+              }
+            }
+          },
+          {
+            "name": "state",
+            "type": {
+              "defined": {
+                "name": "MarketState"
+              }
+            }
+          },
+          {
+            "name": "start_time",
+            "type": "i64"
+          },
+          {
+            "name": "cutoff_time",
+            "type": "i64"
+          },
+          {
+            "name": "end_time",
+            "type": "i64"
+          },
+          {
+            "name": "dispute_window",
+            "type": "i64"
+          },
+          {
+            "name": "source_timeout",
+            "type": "i64"
+          },
+          {
+            "name": "twap_window",
+            "type": "i64"
+          },
+          {
+            "name": "seed",
+            "type": "u64"
+          },
+          {
+            "name": "max_position",
+            "type": "u64"
+          },
+          {
+            "name": "initial_prob_up_bps",
+            "type": "u16"
+          },
+          {
+            "name": "reserve_up",
+            "type": "u64"
+          },
+          {
+            "name": "reserve_down",
+            "type": "u64"
+          },
+          {
+            "name": "vault_shares_up",
+            "type": "u64"
+          },
+          {
+            "name": "vault_shares_down",
+            "type": "u64"
+          },
+          {
+            "name": "shares_outstanding_up",
+            "type": "u64"
+          },
+          {
+            "name": "shares_outstanding_down",
+            "type": "u64"
+          },
+          {
+            "name": "collateral",
+            "type": "u64"
+          },
+          {
+            "name": "fees_collected",
+            "type": "u64"
+          },
+          {
+            "name": "volume",
+            "type": "u64"
+          },
+          {
+            "name": "total_net_cost_basis",
+            "type": "u64"
+          },
+          {
+            "name": "void_pool",
+            "type": "u64"
+          },
+          {
+            "name": "void_total_basis",
+            "type": "u64"
+          },
+          {
+            "name": "start_price",
+            "type": "u64"
+          },
+          {
+            "name": "start_price_expo",
+            "type": "i32"
+          },
+          {
+            "name": "end_price",
+            "type": "u64"
+          },
+          {
+            "name": "twap_cum_up",
+            "type": "u128"
+          },
+          {
+            "name": "twap_last_ts",
+            "type": "i64"
+          },
+          {
+            "name": "frozen_twap_up",
+            "type": "u64"
+          },
+          {
+            "name": "pause_time",
+            "type": "i64"
+          },
+          {
+            "name": "proposed_outcome",
+            "type": "u8"
+          },
+          {
+            "name": "resolved_outcome",
+            "type": "u8"
+          },
+          {
+            "name": "proposer",
+            "type": "pubkey"
+          },
+          {
+            "name": "disputer",
+            "type": "pubkey"
+          },
+          {
+            "name": "arbiter",
+            "type": "pubkey"
+          },
+          {
+            "name": "proposed_at",
+            "type": "i64"
+          },
+          {
+            "name": "dispute_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "dispute_time",
+            "type": "i64"
+          },
+          {
+            "name": "proposal_bond",
+            "type": "u64"
+          },
+          {
+            "name": "dispute_bond",
+            "type": "u64"
+          },
+          {
+            "name": "is_fallback_proposal",
+            "type": "bool"
+          },
+          {
+            "name": "is_rapid_void",
+            "type": "bool"
+          },
+          {
+            "name": "arbitrated",
+            "type": "bool"
+          },
+          {
+            "name": "swept",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "type": {
+              "array": ["u8", 64]
+            }
+          },
+          {
+            "name": "evidence_hash",
+            "type": "string"
+          },
+          {
+            "name": "counter_evidence_hash",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketArbitrated",
+      "docs": ["Emitted when the arbiter rules on a Disputed market and settles bonds."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "arbiter",
+            "type": "pubkey"
+          },
+          {
+            "name": "ruling_outcome",
+            "type": "u8"
+          },
+          {
+            "name": "refund_both_bonds",
+            "type": "bool"
+          },
+          {
+            "name": "winner_payout",
+            "type": "u64"
+          },
+          {
+            "name": "vault_cut",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketCreated",
+      "docs": [
+        "Emitted when a new Price or Trend market (and its PriceRing PDA) is created and seeded from Vault liquidity."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "price_ring",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "MarketKind"
+              }
+            }
+          },
+          {
+            "name": "start_time",
+            "type": "i64"
+          },
+          {
+            "name": "cutoff_time",
+            "type": "i64"
+          },
+          {
+            "name": "end_time",
+            "type": "i64"
+          },
+          {
+            "name": "seed",
+            "type": "u64"
+          },
+          {
+            "name": "max_position",
+            "type": "u64"
+          },
+          {
+            "name": "initial_prob_up_bps",
+            "type": "u16"
+          },
+          {
+            "name": "reserve_up",
+            "type": "u64"
+          },
+          {
+            "name": "reserve_down",
+            "type": "u64"
+          },
+          {
+            "name": "start_price",
+            "type": "u64"
+          },
+          {
+            "name": "start_price_expo",
+            "type": "i32"
+          },
+          {
+            "name": "rules_hash",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketFinalized",
+      "docs": ["Emitted when a market is locked in Final state with a winning binary outcome."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "end_price",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketKind",
+      "docs": ["Market classification mirroring V5.0 BinaryEngine market types."],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Price1h"
+          },
+          {
+            "name": "Price4h"
+          },
+          {
+            "name": "TrendBinary"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketPausedEvent",
+      "docs": ["Emitted when an individual market is paused (one-way for trading; 72h expiry)."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "pause_time",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketState",
+      "docs": ["Explicit market lifecycle state enum (SPEC-v5.md §3)."],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Closed"
+          },
+          {
+            "name": "Paused"
+          },
+          {
+            "name": "Proposed"
+          },
+          {
+            "name": "Disputed"
+          },
+          {
+            "name": "Final"
+          },
+          {
+            "name": "Void"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketSwept",
+      "docs": [
+        "Emitted when settled market proceeds, fees, and fallback proposer rewards are swept."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "to_vault",
+            "type": "u64"
+          },
+          {
+            "name": "net_fees",
+            "type": "u64"
+          },
+          {
+            "name": "proposer_reward",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketVoided",
+      "docs": ["Emitted when a market settles as Void with frozen TWAP and cost-basis pool info."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "frozen_twap_up",
+            "type": "u64"
+          },
+          {
+            "name": "void_pool",
+            "type": "u64"
+          },
+          {
+            "name": "void_total_basis",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OutcomeDisputed",
+      "docs": [
+        "Emitted when a Proposed market is challenged by a single-round Dispute + equal bond."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "disputer",
+            "type": "pubkey"
+          },
+          {
+            "name": "bond",
+            "type": "u64"
+          },
+          {
+            "name": "counter_evidence_hash",
+            "type": "string"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OutcomeProposed",
+      "docs": ["Emitted when an outcome or VOID proposal + bond is submitted."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "proposer",
+            "type": "pubkey"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "bond",
+            "type": "u64"
+          },
+          {
+            "name": "dispute_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "is_fallback",
+            "type": "bool"
+          },
+          {
+            "name": "end_price",
+            "type": "u64"
+          },
+          {
+            "name": "evidence_hash",
+            "type": "string"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Position",
+      "docs": ["Non-transferable per-market trader position PDA."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares_up",
+            "type": "u64"
+          },
+          {
+            "name": "shares_down",
+            "type": "u64"
+          },
+          {
+            "name": "net_cost_basis",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "type": {
+              "array": ["u8", 32]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PositionRedeemed",
+      "docs": ["Emitted when a trader redeems winning shares (`Final`) or cost basis (`Void`)."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          },
+          {
+            "name": "is_void",
+            "type": "bool"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PriceCheckpoint",
+      "docs": ["Single verified Pyth oracle observation inside `PriceRing`."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "timestamp",
+            "type": "i64"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "expo",
+            "type": "i32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PriceCheckpointPosted",
+      "docs": [
+        "Emitted whenever the keeper records a verified Pyth checkpoint into a market's PriceRing."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "feed_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "expo",
+            "type": "i32"
+          },
+          {
+            "name": "ring_count",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PriceRing",
+      "docs": [
+        "Keeper-written per-market 64-checkpoint Pyth price history buffer used to bracket market `end_time`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "config",
+            "type": "pubkey"
+          },
+          {
+            "name": "feed_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "head",
+            "type": "u8"
+          },
+          {
+            "name": "count",
+            "type": "u8"
+          },
+          {
+            "name": "last_timestamp",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "checkpoints",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "PriceCheckpoint"
+                  }
+                },
+                64
+              ]
+            }
+          },
+          {
+            "name": "_reserved",
+            "type": {
+              "array": ["u8", 32]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProtocolPausedEvent",
+      "docs": ["Emitted when global protocol Config pause is activated (max 72h auto-expiry)."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "paused_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProtocolUnpausedEvent",
+      "docs": ["Emitted when global protocol Config pause is explicitly cleared."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TradeExecuted",
+      "docs": ["Emitted on every buy or sell execution for indexer state reconstruction."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "is_buy",
+            "type": "bool"
+          },
+          {
+            "name": "collateral_amount",
+            "type": "u64"
+          },
+          {
+            "name": "shares_amount",
+            "type": "u64"
+          },
+          {
+            "name": "fee_amount",
+            "type": "u64"
+          },
+          {
+            "name": "price_up_after",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TradingClosedEvent",
+      "docs": [
+        "Emitted when an Active market is explicitly transitioned to Closed at/after cutoff_time."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "market_id",
+            "type": {
+              "array": ["u8", 32]
+            }
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VaultFunded",
+      "docs": ["Emitted whenever USDC is deposited into the protocol Vault ledger."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "funder",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "new_vault_balance",
+            "type": "u64"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    }
+  ]
+}

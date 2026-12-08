@@ -23,8 +23,9 @@ export default {
       2,
       "always",
       [
-        "contract", // Shared Solidity infrastructure
-        "binary", // BinaryEngine singleton
+        "contract", // Legacy Solidity scope (historical commits)
+        "program", // Solana Anchor program (agentic_market)
+        "binary", // Binary market engine / math
         "multi", // MultiEngine singleton
         "adapter", // AdapterRegistry / Agent ID gate
         "vault", // Vault controller & Leaky Bucket

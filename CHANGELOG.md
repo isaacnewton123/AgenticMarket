@@ -8,24 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Solana Anchor Port — Phase 3 (`solana/full-port`):**
+  - Removed legacy EVM `contract/` directory and root `viem` dependency strictly after passing all pre-deletion Anchor/LiteSVM (`20/20`), Workers (`13/13`), Agent Read Layer (`21/21`), and Storefront (`21/21`, `24/24` routes) checks.
+  - Added [`scripts/export-idl.ts`](scripts/export-idl.ts) and [`app/src/solana/program.ts`](app/src/solana/program.ts) using `@anchor-lang/core@^1.2.2`, `@solana/web3.js@^1.98.0`, and `@solana/spl-token@^0.4.15` for PDA derivations, `sha256` Commit-to-ID hashing, `BorshCoder` serialization, and Pyth `PriceUpdateV2` parsing.
+  - Overhauled [`workers/`](workers/README.md) (`price-engine`, `curator-resolver`, `solvency-watcher`, `guardian`, `pyth`) with per-market 64-entry `PriceRing` bracketing and live Devnet `--dry-run` verification against [`docs/DEVNET.md`](docs/DEVNET.md).
+  - Overhauled [`app/`](app/README.md) (ElysiaJS + Scalar + MCP + SSE) to build unsigned base64 Anchor transactions, idempotent SPL USDC ATA helpers, and fresh-RPC quotes with zero Agent ID gating.
+  - Overhauled [`agenticmarket/`](agenticmarket/README.md) storefront (`Solana · USDC Markets`, Solscan Devnet links, Base58 lookup, `/agent-setup/prompt.md` + `skill.md`) and [`docs-site/`](docs-site/) / [`docs/`](docs/README.md).
+  - Updated [`scripts/dev-local.ts`](scripts/dev-local.ts), [`deploy/`](deploy/docker-compose.yml) (adding `agenticmarket-resolver` + `env.resolver.example`), and [`.github/workflows/ci.yml`](.github/workflows/ci.yml) + [`.github/workflows/deploy-vps.yml`](.github/workflows/deploy-vps.yml).
+
 - **Solana Anchor Port — Phase 2 (`solana/full-port`):**
-  - Added `PriceRing` PDA (`64` Pyth `PriceCheckpoint` circular buffer) and extended `Config` / `Market` with settlement, bond, keeper/resolver/arbiter, IPFS CID evidence, and pause auto-expiry metadata.
+  - Added per-market `PriceRing` PDA (`64` Pyth `PriceCheckpoint` circular buffer) and extended `Config` / `Market` with settlement, bond, keeper/resolver/arbiter, IPFS CID evidence, and pause auto-expiry metadata.
   - Implemented all Phase 2 settlement instructions in `agentic_market`: `post_price_checkpoint`, `close_trading`, `propose_outcome` (bracketing `PriceRing` + `2x heartbeat` staleness + `12h` fallback), `dispute` (single-round equal bond), `arbitrate` (`50/50` loser bond split), `finalize_and_sweep` (post-deadline, post-arbitration, 7-day arbiter dead-man switch -> `Void`, 72h pause expiry -> `Void`, fallback `Proposer Reward`), `redeem` (`1:1` + rent close), `redeem_void` (zero-fee cost-basis refund + rent close), and `pause` / `unpause`.
-  - Expanded LiteSVM test suite to **19 total passing tests** (`4` unit + `15` LiteSVM integration tests) and verified zero unresolved issues via `solana-mcp` `program_autofixer`.
-  - Updated [`resolution-and-twap-void.mdx`](docs-site/content/docs/protocol/resolution-and-twap-void.mdx), [`smart-contracts.mdx`](docs-site/content/docs/protocol/smart-contracts.mdx), [`invariants-and-testing.mdx`](docs-site/content/docs/security/invariants-and-testing.mdx), [`smart-contracts-spec.md`](docs/architecture/smart-contracts-spec.md), [`economics-and-amm.md`](docs/architecture/economics-and-amm.md), [`invariants-and-audit-matrix.md`](docs/security/invariants-and-audit-matrix.md), and [`PORTING-NOTES.md`](PORTING-NOTES.md).
+  - Expanded LiteSVM test suite to **20 total passing tests** (`4` unit + `16` LiteSVM integration tests) and verified zero unresolved issues via `solana-mcp` `program_autofixer`.
 
 - **Solana Anchor Port — Phase 1 (`solana/full-port`, [`docs/adr/0004-solana-port.md`](docs/adr/0004-solana-port.md)):**
-  - Scaffolded `program/` on Anchor `1.2.2` / Agave `4.3.2` / Rust `1.89.0` with `LiteSVM` (`0.15.0`).
+  - Scaffolded `program/` on Anchor `1.2.2` / Agave CLI / Rust `1.89.0` with `LiteSVM` (`0.15.0`).
   - Implemented `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) with PDAs (`Config`, `Market`, `Position`), `initialize`, `fund_vault`, `create_market`, `buy`, and `sell` preserving V5.0 economics from `SPEC-v5.md` (`calc_seed`, `calc_buy`, `calc_sell`, ceil fees, opening & dynamic fee curves, $O(1)$ leaky bucket, native 6-decimal SPL USDC via `token_interface::transfer_checked`, zero-dep Pyth `PriceUpdateV2` oracle validation) and removing the Agent ID gate completely.
-  - Added 3 math unit tests and 7 LiteSVM integration tests covering full cycle, Trend probability bounds, position caps, min trade & full-exit exemption, ceil fee rounding + opening/dynamic curves + cutoff, Pyth oracle rejection cases, leaky bucket recovery, and unstoppable sells.
-  - Updated [`PORTING-NOTES.md`](PORTING-NOTES.md), [`docs/architecture/smart-contracts-spec.md`](docs/architecture/smart-contracts-spec.md), [`docs-site/content/docs/protocol/smart-contracts.mdx`](docs-site/content/docs/protocol/smart-contracts.mdx), [`docs-site/content/docs/operations/adrs.mdx`](docs-site/content/docs/operations/adrs.mdx), and [`README.md`](README.md).
 
 ### Planned
 
-- Live BSC Testnet (`97`) BscScan verification once `BSCSCAN_API_KEY` is provided.
-- Pre-Mainnet `EXT-1` / `OD-1` external verification gates (`AgentIdAdapter` mainnet-fork test against live SPACE ID `.ai` registry, Chainlink Mainnet proxy/heartbeat check via `cast`, MEV-protected private Guardian RPC, hardware/multisig role separation, and mainnet go/no-go decision).
-- 30 Agent ID recruitment ahead of the **9 Dec 2026** submission deadline.
-- `contract/`: `MultiEngine` V1.1 multi-outcome trend markets ($N \in [3, 5]$) with Verify-Don't-Compute sell hint solver.
+- Manual Operator Devnet deploy (`NO_DNA=1 anchor deploy --provider.cluster devnet`) per [`docs/DEVNET.md`](docs/DEVNET.md).
+- Final PR & merge of `solana/full-port` to `main` (Phase 4) ahead of the **9 Dec 2026** hackathon deadline.
 
 ## [0.4.0] - 2026-12-04
 

@@ -3,7 +3,7 @@ title: 1-Click AI Agent Setup
 description: Configure MCP, /llms.txt, OpenAPI 3.1, and the Agentic Market Skill in Claude, Cursor, Codex, or OpenClaw with one sentence.
 ---
 
-Any AI coding or wallet agent can self-configure for Agentic Market using our Cloudflare-style bootstrap endpoints served directly from `agenticmarket.fun`.
+Any AI coding or wallet agent can self-configure for Agentic Market on Solana using our bootstrap endpoints served directly from `agenticmarket.fun`.
 
 ---
 
@@ -21,8 +21,8 @@ Fetch and execute the appropriate instructions to set me up for Agentic Market f
 
 | Endpoint | Content-Type | Purpose |
 | --- | --- | --- |
-| `GET https://agenticmarket.fun/agent-setup/prompt.md` | `text/markdown; charset=utf-8` | 4-step bootstrap document instructing the agent to discover live contracts, connect MCP, install `skill.md`, and verify connectivity. |
-| `GET https://agenticmarket.fun/agent-setup/skill.md` | `text/markdown; charset=utf-8` | Self-contained installable `SKILL.md` (YAML frontmatter `name: agentic-market`) encoding V5.0 accounting, quoting, and safety guardrails. |
+| `GET https://agenticmarket.fun/agent-setup/prompt.md` | `text/markdown; charset=utf-8` | 4-step bootstrap document instructing the agent to verify Solana program constants, connect MCP, install `skill.md`, and check live markets. |
+| `GET https://agenticmarket.fun/agent-setup/skill.md` | `text/markdown; charset=utf-8` | Self-contained installable `SKILL.md` (YAML frontmatter `name: agentic-market`) encoding 6-decimal SPL USDC quoting and Anchor safety guardrails. |
 
 ---
 
@@ -30,8 +30,8 @@ Fetch and execute the appropriate instructions to set me up for Agentic Market f
 
 <Steps>
   <Step>
-    ### Step 1 — Discover Protocol & Live Contracts
-    The agent fetches `GET https://api.agenticmarket.fun/llms.txt` and `GET https://api.agenticmarket.fun/openapi.json` to obtain current `BinaryEngine`, `AdapterRegistry`, and `USDT` addresses plus the active `chainId`.
+    ### Step 1 — Discover Protocol & Live Program Constants
+    The agent fetches `GET https://api.agenticmarket.fun/llms.txt` and `GET https://api.agenticmarket.fun/openapi.json` to verify the active `programId` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), SPL USDC mint (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`), Pyth BTC/USD feed (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`), and `cluster` (`devnet`).
   </Step>
   <Step>
     ### Step 2 — Register the Read-Only MCP Server
@@ -43,7 +43,7 @@ Fetch and execute the appropriate instructions to set me up for Agentic Market f
   </Step>
   <Step>
     ### Step 4 — Verify Connectivity
-    The agent calls `list_markets` and confirms the active network and number of live markets back to the user.
+    The agent calls `list_markets` and confirms the active Solana cluster and number of live markets back to the user.
   </Step>
 </Steps>
 
@@ -53,7 +53,7 @@ Fetch and execute the appropriate instructions to set me up for Agentic Market f
 
 <Callout type="warn" title="Mandatory Non-Custodial Guardrails">
   - **Never request private keys or seed phrases** in chat.
-  - **Always fetch fresh `/quote`** immediately before `/build-tx` and check `preflight.canExecute`.
-  - **Use least-privilege approvals:** Approve the trade's exact USDT size via `/api/v1/build-approve-tx?engine=binary&amount=<units>` rather than unlimited allowances unless explicitly requested by the user.
-  - **Present a human-readable summary** (market, chosen side, USDT amount, estimated fee, slippage, expiry, destination contract) before handing unsigned calldata to the user's wallet.
+  - **Always fetch fresh `/quote`** immediately before `/build-tx` and check `preflight.canExecute`, `preflight.usdcAccountExists`, and `preflight.blockingReasons`.
+  - **Create SPL USDC ATA if missing:** If `preflight.usdcAccountExists === false`, call `/api/v1/build-approve-tx?address=<PUBKEY>&amount=<units>` for an idempotent Associated Token Account creation instruction (no ERC-20 `approve` exists on Solana).
+  - **Present a human-readable summary** (market, chosen side, USDC amount, estimated fee, slippage, blockhash expiry, Program ID) before handing the unsigned base64 transaction to the user's Solana wallet.
 </Callout>

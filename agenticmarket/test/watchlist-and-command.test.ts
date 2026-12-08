@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { resolveNetworkMeta } from "../components/ui/NetworkBadge";
-import { COMMAND_PAGES, detectEvmAddressQuery, filterCommandItems } from "../lib/command-search";
+import { COMMAND_PAGES, detectSolanaAddressQuery, filterCommandItems } from "../lib/command-search";
 import type { MarketSummary } from "../lib/types";
 import {
   isWatchlisted,
@@ -75,11 +75,11 @@ describe("watchlist localStorage helpers", () => {
 });
 
 describe("command palette search helpers", () => {
-  it("detects valid 42-char EVM addresses and ignores invalid strings", () => {
-    const valid = "0x1234567890abcdef1234567890abcdef12345678";
-    expect(detectEvmAddressQuery(`  ${valid}  `)).toBe(valid);
-    expect(detectEvmAddressQuery("0x1234")).toBeNull();
-    expect(detectEvmAddressQuery("bitcoin")).toBeNull();
+  it("detects valid Solana Base58 addresses and ignores invalid strings", () => {
+    const valid = "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP";
+    expect(detectSolanaAddressQuery(`  ${valid}  `)).toBe(valid);
+    expect(detectSolanaAddressQuery("0x1234567890abcdef1234567890abcdef12345678")).toBeNull();
+    expect(detectSolanaAddressQuery("bitcoin")).toBeNull();
   });
 
   it("matches markets by title, category, or ID and surfaces direct agent jumps", () => {
@@ -93,7 +93,7 @@ describe("command palette search helpers", () => {
       true,
     );
 
-    const addr = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+    const addr = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
     const addrMatches = filterCommandItems(addr, SAMPLE_MARKETS);
     expect(addrMatches[0]?.kind).toBe("address");
     expect(addrMatches[0]?.href).toBe(`/agents/${addr}`);
@@ -108,10 +108,12 @@ describe("command palette search helpers", () => {
 });
 
 describe("network indicator badge resolver", () => {
-  it("resolves Local Anvil, BSC Testnet, and BSC Mainnet cleanly", () => {
-    expect(resolveNetworkMeta("31337").label).toBe("Local Anvil");
-    expect(resolveNetworkMeta("97").label).toBe("BSC Testnet");
-    expect(resolveNetworkMeta("56").label).toBe("BSC Mainnet");
-    expect(resolveNetworkMeta(undefined).label).toBe("BSC Testnet");
+  it("resolves Solana Localnet, Devnet, and Mainnet cleanly", () => {
+    expect(resolveNetworkMeta("localnet").label).toBe("Solana Localnet");
+    expect(resolveNetworkMeta("devnet").label).toBe("Solana Devnet");
+    expect(resolveNetworkMeta("mainnet-beta").label).toBe("Solana Mainnet");
+    expect(resolveNetworkMeta("31337").label).toBe("Solana Localnet");
+    expect(resolveNetworkMeta("56").label).toBe("Solana Mainnet");
+    expect(resolveNetworkMeta(undefined).label).toBe("Solana Devnet");
   });
 });

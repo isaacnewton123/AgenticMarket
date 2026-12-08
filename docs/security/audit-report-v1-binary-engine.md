@@ -1,5 +1,7 @@
 # Security Audit Report — `BinaryEngine` & `AdapterRegistry` (V5.0)
 
+> **Historical EVM Archive:** Documents the completed Solidity V1 audit of the retired EVM contracts prior to the Solana Anchor overhaul ([ADR-0004](../adr/0004-solana-port.md)). Current Solana Anchor invariants and LiteSVM test suites are tracked in [`invariants-and-audit-matrix.md`](./invariants-and-audit-matrix.md).
+
 > **Target Protocol:** Agentic Market (`agenticmarket.fun`)  
 > **Audit Scope:** `BinaryEngine` V5.0, `EngineBase`, `AdapterRegistry`, and Core Libraries (`MarketKeyLib`, `BinaryFpmmLib`, `FeeMathLib`, `LeakyBucketLib`, `BinaryTwapLib`)  
 > **Baseline Commit Audited:** `1789196` (`main`)  

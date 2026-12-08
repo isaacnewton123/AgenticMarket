@@ -1,28 +1,28 @@
 export interface NetworkMeta {
-  chainId: number;
+  chainId: string;
   label: string;
   dotClass: string;
 }
 
 export function resolveNetworkMeta(rawChainId?: string): NetworkMeta {
-  const parsed = Number(rawChainId ?? "97");
-  if (parsed === 31337) {
+  const normalized = (rawChainId ?? "devnet").trim().toLowerCase();
+  if (normalized === "localnet" || normalized === "31337") {
     return {
-      chainId: 31337,
-      label: "Local Anvil",
+      chainId: "localnet",
+      label: "Solana Localnet",
       dotClass: "bg-accent",
     };
   }
-  if (parsed === 56) {
+  if (normalized === "mainnet-beta" || normalized === "mainnet" || normalized === "56") {
     return {
-      chainId: 56,
-      label: "BSC Mainnet",
+      chainId: "mainnet-beta",
+      label: "Solana Mainnet",
       dotClass: "bg-up",
     };
   }
   return {
-    chainId: 97,
-    label: "BSC Testnet",
+    chainId: "devnet",
+    label: "Solana Devnet",
     dotClass: "bg-accent",
   };
 }

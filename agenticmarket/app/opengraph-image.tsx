@@ -59,7 +59,7 @@ export default function OpenGraphImage() {
             fontWeight: 600,
           }}
         >
-          ● BSC · USDT Markets
+          ● Solana · USDC Markets
         </div>
       </div>
 

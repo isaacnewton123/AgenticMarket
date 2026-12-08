@@ -1,9 +1,9 @@
 ---
 title: Off-Chain Workers
-description: Isolated least-privilege operational workers for Price Engine, INV-1 Solvency Watcher, MEV-protected Guardian, and AI Curator/Resolver.
+description: Isolated least-privilege operational workers for Price Engine, INV-1 Solvency Watcher, Guardian pause, and AI Curator/Resolver on Solana.
 ---
 
-All privileged off-chain automation lives in the isolated `workers/` workspace (`Bun` + `viem`) and runs strictly as separate single-role processes. None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
+All privileged off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token`) and runs strictly as separate single-role processes. None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
 
 ---
 
@@ -11,16 +11,19 @@ All privileged off-chain automation lives in the isolated `workers/` workspace (
 
 | Mode Flag | Package Script | On-Chain Role | Allowed Operations |
 | --- | --- | --- | --- |
-| `--mode=watcher` | `bun run watcher` | *Read-only (no key)* | Continuous `INV-1` solvency audit (`USDT.balanceOf >= 1e12 * accountedUnits`), `1e12` boundary check, Vault & Leaky Bucket alerts |
-| `--mode=keeper` | `bun run keeper` | `KEEPER` | Deterministic BTC 1h/4h `launchPriceMarketBatch`, Chainlink bracketing (`phaseId + 1` rollover), and settlement sweeps |
-| `--mode=guardian` | `bun run guardian` | `GUARDIAN` | Emergency `pause(key)` routed **exclusively** over MEV-protected private BSC RPC (`PRIVATE_RPC_URL` + fallback) |
-| `--mode=curator` | `bun run curator` | *Off-chain / `RESOLVER`* | 3-tier LLM trend curation & cross-source proposals gated by the deterministic firewall and Phase 0 `DraftVetoQueue` |
+| `--mode=watcher` | `bun run watcher` | *Read-only (no keypair)* | Continuous `INV-1` solvency audit (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), exact 6-decimal parity, Vault & Leaky Bucket alerts |
+| `--mode=keeper` | `bun run keeper` | `Config.keeper` | Deterministic BTC 1h/4h `create_market` launches, Pyth per-market `PriceRing` checkpoints (`post_price_checkpoint` every `~120s`), and `close_trading` triggers |
+| `--mode=resolver` | `bun run resolver` | `Config.resolver` | Bracketing Pyth BTC/USD `PriceRing` resolution (`propose_outcome`), cross-source Trend proposals, and post-window `finalize_and_sweep` calls |
+| `--mode=guardian` | `bun run guardian` | `Config.authority` | Emergency `pause` routed over dedicated low-latency/private Solana RPC (`PRIVATE_RPC_URL` + fallback) |
+| `--mode=curator` | `bun run curator` | *Off-chain / `resolver`* | 3-tier LLM trend curation gated by the deterministic validation & prompt-injection firewall |
 
-Add `--once` for single-tick cron or post-deploy verification runs:
+Add `--once --dry-run` for zero-write Devnet verification runs:
 
 ```bash
 cd workers
-bun run src/index.ts --mode=watcher --once
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=keeper --once --dry-run
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=resolver --once --dry-run
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=watcher --once --dry-run
 ```
 
 ---
@@ -35,7 +38,7 @@ AI Curator and AI Resolver inference routes through structured JSON output mode 
 
 Every draft and resolution output must pass `workers/src/lib/validator.ts`:
 
-- **Adaptive Seed Bounds (`OD-6`):** `initialProbBps` sums to `10_000`; `[15%, 85%]` for lean seeds (`< 100 USDT`); `[10%, 90%]` for deep seeds (`>= 100 USDT`); post-seed `R_MIN >= 5 USDT`.
+- **Adaptive Seed Bounds (`OD-6`):** `initialProbBps` sums to `10_000`; `[15%, 85%]` for lean seeds (`< 100 USDC`); `[10%, 90%]` for deep seeds (`>= 100 USDC`); post-seed `R_MIN >= 5 USDC`.
 - **MECE Enforcement:** Requires slot 5 = `"Other"` whenever `contestantsCount > 5`.
 - **Whitelisted Domains & Quorum:** Rejects single-wiki or non-whitelisted URLs; requires `>= 2` independent allowlisted sources for high-value cross-source resolution quorum and `>= 10m` pre-match cutoff buffers for sports/esports.
 - **Prompt-Injection Sanitizer:** Strips HTML scripts/hidden nodes and neutralizes imperative instruction strings inside untrusted external web content.
@@ -46,6 +49,6 @@ Every draft and resolution output must pass `workers/src/lib/validator.ts`:
 
 ```bash
 cd workers
-bun run typecheck
-bun test   # chainlink.test.ts, validator.test.ts, and live Cancun Anvil solvency-watcher.test.ts
+bunx tsc --noEmit
+bun test   # pyth.test.ts, validator.test.ts, solvency-watcher.test.ts
 ```

@@ -105,7 +105,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Search markets, pages, or paste 0x agent address..."
+            placeholder="Search markets, pages, or paste Solana wallet address..."
             className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
           />
           <button
@@ -124,7 +124,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             <p className="px-3 py-6 text-center text-xs text-ink-muted">Loading live markets…</p>
           ) : items.length === 0 ? (
             <p className="px-3 py-6 text-center text-xs text-ink-muted">
-              No matching markets or pages. Paste a full 0x address to inspect any agent.
+              No matching markets or pages. Paste a Solana address to inspect any agent.
             </p>
           ) : (
             <ul className="space-y-1">

@@ -1,19 +1,33 @@
+import type { Keypair } from "@solana/web3.js";
 import {
-  type Address,
-  type Hex,
-  keccak256,
-  type PublicClient,
-  stringToBytes,
-  type WalletClient,
-} from "viem";
-import { BinaryEngineAbi } from "../../../app/src/abi/BinaryEngine.ts";
-import {
-  buildTrendMarketKey,
-  type CanonicalMarketRules,
-  canonicalizeJson,
+  ARBITER_TIMEOUT_SEC,
+  accountDiscriminatorBase58,
+  buildFinalizeAndSweepInstruction,
+  buildProposeOutcomeInstruction,
+  type CreateMarketParamsInput,
+  computeBondUnits,
   computeMarketId,
-  type MarketKeyTuple,
+  decodeConfigAccount,
+  decodeMarketAccount,
+  decodePriceRingAccount,
+  deriveConfigPda,
+  deriveMarketPda,
+  derivePriceRingPda,
+  deriveUsdcAta,
+  OUTCOME_DOWN,
+  OUTCOME_UP,
+  OUTCOME_VOID,
+  PAUSE_EXPIRY_SEC,
+} from "../../../app/src/solana/program.ts";
+import type { WorkerConfig } from "../config/env.ts";
+import {
+  buildTrendMarketParams,
+  type CanonicalMarketRules,
+  computeCompactEvidenceHash,
+  computeSolanaMarketId,
 } from "../lib/market-rules.ts";
+import { findBracketingCheckpoint, readFreshPythBtcPrice } from "../lib/pyth.ts";
+import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
 import {
   type SourceAttestation,
   type TrendDraftInput,
@@ -23,21 +37,21 @@ import {
 } from "../lib/validator.ts";
 
 export interface QueuedTrendDraft {
-  id: Hex;
+  id: `0x${string}`;
   draft: TrendDraftInput;
   rules: CanonicalMarketRules;
-  marketKey: MarketKeyTuple;
+  marketParams: CreateMarketParamsInput;
   status: "pending_veto" | "approved" | "vetoed";
   vetoReason?: string;
   createdAtIso: string;
 }
 
 /**
- * Phase 0 Operator veto queue for validated AI Curator trend market drafts.
+ * Phase 0 Operator veto queue for validated AI Curator binary trend market drafts.
  * Every draft MUST pass deterministic validateTrendDraft() before entering the queue.
  */
 export class DraftVetoQueue {
-  private readonly items = new Map<Hex, QueuedTrendDraft>();
+  private readonly items = new Map<`0x${string}`, QueuedTrendDraft>();
 
   enqueue(draft: TrendDraftInput): QueuedTrendDraft {
     const check = validateTrendDraft(draft);
@@ -48,7 +62,7 @@ export class DraftVetoQueue {
     }
     if (draft.outcomes.length !== 2) {
       throw new Error(
-        `V1 BinaryEngine only accepts binary (2-outcome) trend drafts; multi-outcome (${draft.outcomes.length}) is scheduled for V1.1.`,
+        `Current Solana agentic_market program only accepts binary (2-outcome) trend drafts; got ${draft.outcomes.length}.`,
       );
     }
 
@@ -67,7 +81,7 @@ export class DraftVetoQueue {
       throw new Error("Binary trend draft requires exactly 2 initialProbBps entries.");
     }
 
-    const marketKey = buildTrendMarketKey({
+    const marketParams = buildTrendMarketParams({
       startTime: draft.startTime,
       cutoffTime: draft.cutoffTime,
       estimatedEndTime: draft.estimatedEndTime,
@@ -75,17 +89,16 @@ export class DraftVetoQueue {
       sourceTimeout: draft.sourceTimeout,
       twapWindow: draft.twapWindow,
       seedUnits: draft.seedUnits,
-      maxPositionUnits: draft.maxPositionUnits,
       initialProbBps: [prob0, prob1],
       rules,
     });
 
-    const id = computeMarketId(marketKey);
+    const id = computeSolanaMarketId(marketParams);
     const entry: QueuedTrendDraft = {
       id,
       draft,
       rules,
-      marketKey,
+      marketParams,
       status: "pending_veto",
       createdAtIso: new Date().toISOString(),
     };
@@ -93,14 +106,14 @@ export class DraftVetoQueue {
     return entry;
   }
 
-  approve(id: Hex): QueuedTrendDraft {
+  approve(id: `0x${string}`): QueuedTrendDraft {
     const item = this.items.get(id);
     if (!item) throw new Error(`Draft ${id} not found.`);
     item.status = "approved";
     return item;
   }
 
-  veto(id: Hex, reason: string): QueuedTrendDraft {
+  veto(id: `0x${string}`, reason: string): QueuedTrendDraft {
     const item = this.items.get(id);
     if (!item) throw new Error(`Draft ${id} not found.`);
     item.status = "vetoed";
@@ -115,26 +128,27 @@ export class DraftVetoQueue {
 }
 
 export interface ResolutionProposalResult {
-  marketId: Hex;
+  marketId: `0x${string}`;
   outcome: number;
-  evidenceHash: Hex;
+  evidenceHash: string;
   verifiedDomains: string[];
-  txHash: Hex;
+  signature: string;
 }
 
 /**
  * Verifies cross-source (>= 2 official whitelisted domains) evidence deterministically,
- * hashes the canonical evidence bundle, pre-simulates BinaryEngine.propose(), and submits.
+ * produces a <= 64-byte SHA-256 evidence digest, and submits `propose_outcome`.
  */
 export async function verifyAndSubmitProposal(params: {
-  publicClient: PublicClient;
-  walletClient: WalletClient;
-  binaryEngineAddress: Address;
-  marketKey: MarketKeyTuple;
+  rpcPool: SolanaRpcPool;
+  config: WorkerConfig;
+  resolverKeypair: Keypair;
+  marketParams: CreateMarketParamsInput;
   category: WorkerMarketCategory;
   allowedSources: string[];
   attestations: SourceAttestation[];
   minQuorum?: number;
+  dryRun?: boolean;
 }): Promise<ResolutionProposalResult> {
   const verdict = validateResolutionEvidence({
     category: params.category,
@@ -148,41 +162,273 @@ export async function verifyAndSubmitProposal(params: {
       `Resolution evidence failed cross-source firewall: ${verdict.errors.join(" | ")}`,
     );
   }
+  if (
+    verdict.agreedOutcome !== OUTCOME_UP &&
+    verdict.agreedOutcome !== OUTCOME_DOWN &&
+    verdict.agreedOutcome !== OUTCOME_VOID
+  ) {
+    throw new Error(`Invalid binary outcome ${verdict.agreedOutcome}; expected 0, 1, or 2 (VOID).`);
+  }
 
-  const evidenceBundle = {
+  const { marketIdHex } = computeMarketId(params.marketParams);
+  const evidenceHash = computeCompactEvidenceHash({
     version: "1.0",
-    marketId: computeMarketId(params.marketKey),
+    marketId: marketIdHex,
     outcome: verdict.agreedOutcome,
     verifiedDomains: verdict.verifiedDomains,
     attestations: params.attestations,
-  };
-  const evidenceHash = keccak256(stringToBytes(canonicalizeJson(evidenceBundle)));
-
-  const account = params.walletClient.account;
-  if (!account) throw new Error("Resolver walletClient requires a configured account.");
-
-  await params.publicClient.simulateContract({
-    address: params.binaryEngineAddress,
-    abi: BinaryEngineAbi,
-    functionName: "propose",
-    args: [params.marketKey, verdict.agreedOutcome, evidenceHash],
-    account,
   });
 
-  const txHash = await params.walletClient.writeContract({
-    address: params.binaryEngineAddress,
-    abi: BinaryEngineAbi,
-    functionName: "propose",
-    args: [params.marketKey, verdict.agreedOutcome, evidenceHash],
-    account,
-    chain: params.walletClient.chain,
+  const { spec } = buildProposeOutcomeInstruction({
+    programId: params.config.programId,
+    proposer: params.resolverKeypair.publicKey.toBase58(),
+    marketIdHex,
+    usdcMint: params.config.usdcMint,
+    includePriceRing: false,
+    outcome: verdict.agreedOutcome as 0 | 1 | 2,
+    evidenceHash,
   });
 
+  if (params.dryRun) {
+    return {
+      marketId: marketIdHex,
+      outcome: verdict.agreedOutcome,
+      evidenceHash,
+      verifiedDomains: verdict.verifiedDomains,
+      signature: "DRY_RUN",
+    };
+  }
+
+  const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
   return {
-    marketId: evidenceBundle.marketId,
+    marketId: marketIdHex,
     outcome: verdict.agreedOutcome,
     evidenceHash,
     verifiedDomains: verdict.verifiedDomains,
-    txHash,
+    signature: txRes.signature,
+  };
+}
+
+export interface ResolverTickResult {
+  dryRun: boolean;
+  proposedMarketIds: `0x${string}`[];
+  finalizedMarketIds: `0x${string}`[];
+  skipped: Array<{ marketId: `0x${string}`; reason: string }>;
+  signatures: string[];
+}
+
+/**
+ * Solana Resolver tick:
+ * 1. For ended Price1h/Price4h markets, reads per-market `PriceRing` bracketing pair around `end_time`,
+ *    computes bond = clamp(max(10, 1% * vol), 10, 250) USDC, and calls `propose_outcome`.
+ * 2. Calls permissionless `finalize_and_sweep` once `dispute_deadline` / arbitrated / 7d dead-man /
+ *    72h pause expiry closes.
+ */
+export async function runResolverTick(params: {
+  rpcPool: SolanaRpcPool;
+  config: WorkerConfig;
+  resolverKeypair: Keypair | null;
+  dryRun?: boolean;
+  nowSec?: number;
+}): Promise<ResolverTickResult> {
+  const dryRun = Boolean(params.dryRun);
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+  const proposedMarketIds: `0x${string}`[] = [];
+  const finalizedMarketIds: `0x${string}`[] = [];
+  const skipped: Array<{ marketId: `0x${string}`; reason: string }> = [];
+  const signatures: string[] = [];
+
+  const configPda = deriveConfigPda(params.config.programId).toBase58();
+  const configInfo = await params.rpcPool.getAccountInfo(configPda);
+  const decodedConfig = configInfo ? decodeConfigAccount(configPda, configInfo.data) : null;
+  const maxAgeSec = (decodedConfig?.priceHeartbeatSecs ?? 120) * 2;
+  const resolverPubkey = params.resolverKeypair?.publicKey.toBase58() ?? params.config.programId;
+
+  let marketAccounts: ReadonlyArray<{ pubkey: { toBase58(): string }; account: { data: Buffer } }> =
+    [];
+  try {
+    marketAccounts = await params.rpcPool.getProgramAccounts(params.config.programId, [
+      { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
+    ]);
+  } catch (err) {
+    if (!dryRun) throw err;
+  }
+
+  for (const item of marketAccounts) {
+    const m = decodeMarketAccount(item.pubkey.toBase58(), item.account.data);
+    if (m.swept) continue;
+
+    // Step 1: Propose ended Price markets
+    if (
+      (m.state === "Active" || m.state === "Closed") &&
+      (m.kind === "Price1h" || m.kind === "Price4h") &&
+      nowSec >= m.endTime
+    ) {
+      const ringPda = derivePriceRingPda(params.config.programId, m.address).toBase58();
+      const ringInfo = await params.rpcPool.getAccountInfo(ringPda);
+      if (!ringInfo) {
+        skipped.push({ marketId: m.marketId, reason: "Missing per-market PriceRing" });
+        continue;
+      }
+      const ring = decodePriceRingAccount(ringPda, ringInfo.data);
+      try {
+        const { prev } = findBracketingCheckpoint(ring, m.endTime, maxAgeSec, m.startPriceExpo);
+        const outcome: 0 | 1 = prev.price >= m.startPrice ? OUTCOME_UP : OUTCOME_DOWN;
+        const bondUnits = computeBondUnits(m.volumeUnits);
+        const evidenceHash = `pyth:${prev.timestamp}:${prev.price.toString()}`;
+
+        const { spec } = buildProposeOutcomeInstruction({
+          programId: params.config.programId,
+          proposer: resolverPubkey,
+          marketIdHex: m.marketId,
+          usdcMint: params.config.usdcMint,
+          includePriceRing: true,
+          outcome,
+          evidenceHash,
+        });
+
+        if (dryRun) {
+          proposedMarketIds.push(m.marketId);
+          console.log(
+            JSON.stringify({
+              type: "RESOLVER_DRY_RUN_PROPOSE",
+              marketId: m.marketId,
+              marketPda: m.address,
+              outcome,
+              endPrice: prev.price.toString(),
+              bondUnits: bondUnits.toString(),
+              evidenceHash,
+            }),
+          );
+          continue;
+        }
+
+        if (!params.resolverKeypair) {
+          throw new Error("RESOLVER_KEYPAIR is required to submit propose_outcome.");
+        }
+        const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
+        signatures.push(txRes.signature);
+        proposedMarketIds.push(m.marketId);
+      } catch (err) {
+        skipped.push({
+          marketId: m.marketId,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
+    // Step 2: Permissionless finalize_and_sweep when terminal condition reached
+    const readyProposed = m.state === "Proposed" && nowSec > m.disputeDeadline;
+    const readyDisputed =
+      m.state === "Disputed" && (m.arbitrated || nowSec >= m.disputeTime + ARBITER_TIMEOUT_SEC);
+    const readyPaused = m.state === "Paused" && nowSec >= m.pauseTime + PAUSE_EXPIRY_SEC;
+
+    if (readyProposed || readyDisputed || readyPaused) {
+      const zeroPubkey = "11111111111111111111111111111111";
+      const proposerUsdc =
+        m.proposer && m.proposer !== zeroPubkey && m.state !== "Paused"
+          ? deriveUsdcAta(m.proposer, params.config.usdcMint).toBase58()
+          : null;
+      const disputerUsdc =
+        readyDisputed && !m.arbitrated && m.disputer && m.disputer !== zeroPubkey
+          ? deriveUsdcAta(m.disputer, params.config.usdcMint).toBase58()
+          : null;
+
+      const { spec } = buildFinalizeAndSweepInstruction({
+        programId: params.config.programId,
+        caller: resolverPubkey,
+        marketIdHex: m.marketId,
+        usdcMint: params.config.usdcMint,
+        proposerUsdc,
+        disputerUsdc,
+      });
+
+      if (dryRun) {
+        finalizedMarketIds.push(m.marketId);
+        console.log(
+          JSON.stringify({
+            type: "RESOLVER_DRY_RUN_FINALIZE",
+            marketId: m.marketId,
+            marketPda: m.address,
+            state: m.state,
+          }),
+        );
+        continue;
+      }
+
+      if (!params.resolverKeypair) {
+        throw new Error("RESOLVER_KEYPAIR is required to submit finalize_and_sweep.");
+      }
+      try {
+        const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
+        signatures.push(txRes.signature);
+        finalizedMarketIds.push(m.marketId);
+      } catch (err) {
+        skipped.push({
+          marketId: m.marketId,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
+  // In dry-run mode before any markets are live on devnet, log deterministic proposal simulation
+  if (dryRun && marketAccounts.length === 0) {
+    const pyth = await readFreshPythBtcPrice({
+      rpcPool: params.rpcPool,
+      feedAccount: params.config.pythBtcUsdFeed,
+      nowSec,
+      maxStalenessSec: params.config.feedMaxStalenessSec,
+      maxConfBps: params.config.maxConfBps,
+    });
+    const hourFloor = Math.floor(nowSec / 3600) * 3600;
+    const prevEnd = hourFloor;
+    const sampleRulesHash = `0x${"aa".repeat(32)}` as const;
+    const { marketIdHex } = computeMarketId({
+      kind: "Price1h",
+      startTime: prevEnd - 3600,
+      cutoffTime: prevEnd - 300,
+      endTime: prevEnd,
+      disputeWindow: 0,
+      sourceTimeout: 86_400,
+      twapWindow: 1800,
+      seedUnits: 30_000_000n,
+      initialProbUpBps: 5000,
+      rulesHashHex: sampleRulesHash,
+    });
+    const sampleMarketPda = deriveMarketPda(params.config.programId, marketIdHex).toBase58();
+    const bondUnits = computeBondUnits(125_000_000n);
+    const evidenceHash = `pyth:${pyth.parsed.publishTime}:${pyth.parsed.price.toString()}`;
+    buildProposeOutcomeInstruction({
+      programId: params.config.programId,
+      proposer: resolverPubkey,
+      marketIdHex,
+      usdcMint: params.config.usdcMint,
+      includePriceRing: true,
+      outcome: OUTCOME_UP,
+      evidenceHash,
+    });
+    proposedMarketIds.push(marketIdHex);
+    console.log(
+      JSON.stringify({
+        type: "RESOLVER_DRY_RUN_PROPOSE",
+        previewOnly: true,
+        marketId: marketIdHex,
+        marketPda: sampleMarketPda,
+        outcome: OUTCOME_UP,
+        pythPriceUsd: pyth.usdPrice,
+        bondUnits: bondUnits.toString(),
+        evidenceHash,
+      }),
+    );
+  }
+
+  return {
+    dryRun,
+    proposedMarketIds,
+    finalizedMarketIds,
+    skipped,
+    signatures,
   };
 }

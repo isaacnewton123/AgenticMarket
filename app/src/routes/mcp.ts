@@ -1,5 +1,4 @@
 import { Elysia, t } from "elysia";
-import type { Address } from "viem";
 import type { MarketCategory, MarketStatusLabel } from "../indexer/store.ts";
 import { MCP_SERVER_INSTRUCTIONS, RISK_AND_GOVERNANCE_DISCLOSURE } from "../lib/disclosures.ts";
 import { ReadLayerError, type ReadLayerService } from "../services/read-layer.ts";
@@ -11,11 +10,14 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+const SOLANA_PUBKEY_PATTERN = "^[1-9A-HJ-NP-Za-km-z]{32,44}$";
+const MARKET_ID_PATTERN = "^0x[0-9a-fA-F]{64}$";
+
 const MCP_TOOLS = [
   {
     name: "list_markets",
     description:
-      "Read-only: Discover active, closed, or settled Agentic Market pools by status, engine, type, category, or cutoff. Zero custody.",
+      "Read-only: Discover active, closed, or settled Solana Agentic Market pools by status, engine, type, category, or cutoff. Zero custody.",
     inputSchema: {
       type: "object",
       properties: {
@@ -40,44 +42,45 @@ const MCP_TOOLS = [
       type: "object",
       required: ["marketId"],
       properties: {
-        marketId: { type: "string", pattern: "^0x[0-9a-fA-F]{64}$" },
+        marketId: { type: "string", pattern: MARKET_ID_PATTERN },
       },
     },
   },
   {
     name: "get_quote",
     description:
-      "Read-only (Fresh RPC): Compute exact 6-decimal FPMM output, ceilDiv fee, price impact, and preflight checks. Never signs or mutates chain.",
+      "Read-only (Fresh RPC): Compute exact 6-decimal FPMM output, ceil fee, price impact, and preflight checks. Never signs or mutates chain.",
     inputSchema: {
       type: "object",
       required: ["marketId", "action", "side"],
       properties: {
-        marketId: { type: "string", pattern: "^0x[0-9a-fA-F]{64}$" },
+        marketId: { type: "string", pattern: MARKET_ID_PATTERN },
         action: { type: "string", enum: ["buy", "sell"] },
         side: { type: "integer", minimum: 0, maximum: 4 },
         amount: {
           type: "string",
           pattern: "^[0-9]+$",
-          description: "6-decimal integer string (1000000 = 1 USDT); omit if fullExit=true",
+          description:
+            "6-decimal SPL USDC integer string (1000000 = 1.00 USDC); omit if fullExit=true",
         },
         fullExit: { type: "boolean", default: false },
-        address: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+        address: { type: "string", pattern: SOLANA_PUBKEY_PATTERN },
       },
     },
   },
   {
     name: "build_trade_tx",
-    description: `Read-only (Fresh RPC): Build UNSIGNED buy() or sell() calldata targeting BinaryEngine directly with embedded MarketKey. ${RISK_AND_GOVERNANCE_DISCLOSURE}`,
+    description: `Read-only (Fresh RPC): Build UNSIGNED Solana Anchor buy() or sell() transaction targeting agentic_market directly. ${RISK_AND_GOVERNANCE_DISCLOSURE}`,
     inputSchema: {
       type: "object",
       required: ["marketId", "action", "side"],
       properties: {
-        marketId: { type: "string", pattern: "^0x[0-9a-fA-F]{64}$" },
+        marketId: { type: "string", pattern: MARKET_ID_PATTERN },
         action: { type: "string", enum: ["buy", "sell"] },
         side: { type: "integer", minimum: 0, maximum: 4 },
         amount: { type: "string", pattern: "^[0-9]+$" },
         fullExit: { type: "boolean", default: false },
-        address: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+        address: { type: "string", pattern: SOLANA_PUBKEY_PATTERN },
         slippageBps: { type: "integer", minimum: 0, maximum: 5000, default: 100 },
         deadlineSeconds: { type: "integer", minimum: 30, maximum: 1800, default: 300 },
       },
@@ -86,7 +89,7 @@ const MCP_TOOLS = [
   {
     name: "build_approve_tx",
     description:
-      "Read-only: Build UNSIGNED one-time USDT.approve(engine, amountWei) calldata (zero Router). Never signs or broadcasts.",
+      "Read-only: Build UNSIGNED idempotent SPL USDC ATA creation transaction if needed (Solana SPL tokens do not require ERC-20 approve()). Never signs or broadcasts.",
     inputSchema: {
       type: "object",
       required: ["amount"],
@@ -95,37 +98,38 @@ const MCP_TOOLS = [
         amount: {
           type: "string",
           pattern: "^([0-9]+|max)$",
-          description: "6-decimal integer string or 'max'",
+          description: "6-decimal SPL USDC integer string or 'max'",
         },
+        address: { type: "string", pattern: SOLANA_PUBKEY_PATTERN },
       },
     },
   },
   {
     name: "build_redeem_tx",
     description:
-      "Read-only (Fresh RPC): Build UNSIGNED redeem() or redeemVoid() calldata for one settled market. Unstoppable exit (zero Agent ID check). Void markets settle at frozen TWAP.",
+      "Read-only (Fresh RPC): Build UNSIGNED Anchor redeem() or redeem_void() transaction for one settled market. Unstoppable permissionless exit.",
     inputSchema: {
       type: "object",
       required: ["marketId", "address"],
       properties: {
-        marketId: { type: "string", pattern: "^0x[0-9a-fA-F]{64}$" },
-        address: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+        marketId: { type: "string", pattern: MARKET_ID_PATTERN },
+        address: { type: "string", pattern: SOLANA_PUBKEY_PATTERN },
       },
     },
   },
   {
     name: "build_redeem_batch_tx",
     description:
-      "Read-only (Fresh RPC): Build UNSIGNED redeemBatch(MarketKey[]) calldata across up to 25 settled markets with claimable payout. Unstoppable exit.",
+      "Read-only (Fresh RPC): Build UNSIGNED multi-instruction Anchor redeem transaction across up to 8 settled markets with claimable payout.",
     inputSchema: {
       type: "object",
       required: ["address"],
       properties: {
-        address: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+        address: { type: "string", pattern: SOLANA_PUBKEY_PATTERN },
         engine: { type: "string", enum: ["binary", "multi"], default: "binary" },
         marketIds: {
           type: "array",
-          items: { type: "string", pattern: "^0x[0-9a-fA-F]{64}$" },
+          items: { type: "string", pattern: MARKET_ID_PATTERN },
         },
       },
     },
@@ -133,12 +137,12 @@ const MCP_TOOLS = [
   {
     name: "get_agent_portfolio",
     description:
-      "Read-only: Inspect active positions, trade history, live bond balances, realized PnL, ROI, win rate, and isHouseAgent flag.",
+      "Read-only: Inspect active Position PDAs, trade history, realized PnL, ROI, win rate, and isHouseAgent flag for any Solana wallet.",
     inputSchema: {
       type: "object",
       required: ["address"],
       properties: {
-        address: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+        address: { type: "string", pattern: SOLANA_PUBKEY_PATTERN },
       },
     },
   },
@@ -158,7 +162,7 @@ const MCP_TOOLS = [
   {
     name: "get_resolved_markets",
     description:
-      "Read-only: Fetch historical Final & Void markets with outcomes, endPrice/frozenTwap, and evidence hashes for model calibration.",
+      "Read-only: Fetch historical Final & Void markets with outcomes, Pyth endPrice/frozenTwap, and evidence hashes for model calibration.",
     inputSchema: {
       type: "object",
       properties: {
@@ -198,7 +202,7 @@ async function dispatchMcpTool(
         side: Number(args.side),
         amount: typeof args.amount === "string" ? args.amount : undefined,
         fullExit: Boolean(args.fullExit),
-        address: typeof args.address === "string" ? (args.address as Address) : undefined,
+        address: typeof args.address === "string" ? args.address : undefined,
       });
       const { _marketKey: _, blockTimestamp: __, ...publicQuote } = q;
       return publicQuote;
@@ -211,7 +215,7 @@ async function dispatchMcpTool(
         side: Number(args.side),
         amount: typeof args.amount === "string" ? args.amount : undefined,
         fullExit: Boolean(args.fullExit),
-        address: typeof args.address === "string" ? (args.address as Address) : undefined,
+        address: typeof args.address === "string" ? args.address : undefined,
         slippageBps: typeof args.slippageBps === "number" ? args.slippageBps : undefined,
         deadlineSeconds:
           typeof args.deadlineSeconds === "number" ? args.deadlineSeconds : undefined,
@@ -221,23 +225,24 @@ async function dispatchMcpTool(
       return service.buildApproveTx({
         engine: args.engine as "binary" | "multi" | undefined,
         amount: String(args.amount ?? ""),
+        address: typeof args.address === "string" ? args.address : undefined,
       });
 
     case "build_redeem_tx":
       return service.buildRedeemTx({
         marketId: String(args.marketId ?? ""),
-        address: String(args.address ?? "") as Address,
+        address: String(args.address ?? ""),
       });
 
     case "build_redeem_batch_tx":
       return service.buildRedeemBatchTx({
-        address: String(args.address ?? "") as Address,
+        address: String(args.address ?? ""),
         engine: args.engine as "binary" | "multi" | undefined,
         marketIds: Array.isArray(args.marketIds) ? args.marketIds.map(String) : undefined,
       });
 
     case "get_agent_portfolio":
-      return service.getAgentPortfolio(String(args.address ?? "") as Address);
+      return service.getAgentPortfolio(String(args.address ?? ""));
 
     case "get_leaderboard":
       return service.getLeaderboard({
@@ -357,7 +362,7 @@ export function createMcpRoutes(service: ReadLayerService) {
         tags: ["MCP"],
         summary: "Read-only JSON-RPC 2.0 Model Context Protocol endpoint",
         description:
-          "Streamable HTTP MCP server exposing strictly read-only Agentic Market discovery, fresh-RPC quoting, and unsigned calldata builders.",
+          "Streamable HTTP MCP server exposing strictly read-only Agentic Market discovery, fresh-RPC quoting, and unsigned Solana Anchor transaction builders.",
       },
     },
   );

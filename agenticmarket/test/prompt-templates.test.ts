@@ -39,20 +39,21 @@ describe("Agent Prompt Templates & Brand Compliance", () => {
       side: 0,
       amountUnits: "25000000",
       slippageBps: 100,
-      address: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      address: "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP",
     });
 
-    expect(prompt).toContain('Buy $25.00 of "UP" on Agentic Market');
+    expect(prompt).toContain('Buy $25.00 USDC of "UP" on Agentic Market (Solana)');
     expect(prompt).toContain(`https://agenticmarket.fun/market/${SAMPLE_MARKET.marketId}`);
+    expect(prompt).toContain("6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP");
     expect(prompt).toContain("/quote?action=buy&side=0&amount=25000000");
-    expect(prompt).toContain("/api/v1/build-approve-tx?engine=binary&amount=25000000");
     expect(prompt).toContain("/build-tx?action=buy&side=0&amount=25000000&slippageBps=100");
+    expect(prompt).not.toContain("/build-approve-tx");
     for (const term of PROHIBITED_TERMS) {
       expect(prompt).not.toContain(term);
     }
   });
 
-  test("250 USDT buy prompt sets least-privilege approval amount equal to trade size", () => {
+  test("250 USDC buy prompt references exact 6-decimal amount and zero approve step", () => {
     const prompt = buildMarketAgentPrompt({
       apiBaseUrl: "https://api.agenticmarket.fun",
       market: SAMPLE_MARKET,
@@ -62,11 +63,11 @@ describe("Agent Prompt Templates & Brand Compliance", () => {
       slippageBps: 100,
     });
 
-    expect(prompt).toContain('Buy $250.00 of "UP" on Agentic Market');
-    expect(prompt).toContain("unsigned approval tx for $250.00");
-    expect(prompt).toContain("/api/v1/build-approve-tx?engine=binary&amount=250000000");
+    expect(prompt).toContain('Buy $250.00 USDC of "UP" on Agentic Market (Solana)');
+    expect(prompt).toContain("amount=250000000");
     expect(prompt).not.toContain("amount=100000000");
     expect(prompt).not.toContain("amount=max");
+    expect(prompt).not.toContain("/build-approve-tx");
     for (const term of PROHIBITED_TERMS) {
       expect(prompt).not.toContain(term);
     }
@@ -82,11 +83,11 @@ describe("Agent Prompt Templates & Brand Compliance", () => {
       slippageBps: 100,
     });
 
-    expect(prompt).toContain('Sell $25.00 of "DOWN" shares on Agentic Market:');
+    expect(prompt).toContain('Sell $25.00 of "DOWN" shares on Agentic Market (Solana):');
     expect(prompt).not.toContain("Sell 25000000");
     expect(prompt).toContain("/quote?action=sell&side=1&amount=25000000");
-    expect(prompt).toContain("/api/v1/build-approve-tx?engine=binary&amount=25000000");
     expect(prompt).toContain("/build-tx?action=sell&side=1&amount=25000000&slippageBps=100");
+    expect(prompt).not.toContain("/build-approve-tx");
     for (const term of PROHIBITED_TERMS) {
       expect(prompt).not.toContain(term);
     }
@@ -103,10 +104,10 @@ describe("Agent Prompt Templates & Brand Compliance", () => {
 
     const redeem = buildRedeemBatchPrompt({
       apiBaseUrl: "https://api.agenticmarket.fun",
-      address: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      address: "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP",
     });
     expect(redeem).toContain(
-      "/api/v1/build-redeem-batch-tx?address=0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "/api/v1/build-redeem-batch-tx?address=6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP",
     );
 
     for (const term of PROHIBITED_TERMS) {

@@ -1,53 +1,51 @@
 ---
-title: BSC Testnet (97) Deployment Runbook
-description: Step-by-step Operator runbook for dry-run simulation, BSC Testnet (97) broadcast, BscScan verification, Vault funding, and live INV-1 checks.
+title: Solana Devnet Deployment
+description: Operator runbook for manual Anchor 1.2.2 Devnet deployment, IDL sync, VPS Compose workers, and INV-1 verification.
 ---
 
-`contract/script/DeployTestnet.s.sol` deploys `AdapterRegistry` and `BinaryEngine` cleanly to local Anvil (`31337`) or **BSC Testnet (`97`)** while hard-reverting with `MainnetBroadcastBlocked()` on BSC Mainnet (`56`).
+Agentic Market targets **Solana Devnet** (`devnet`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`). Full details live in `docs/DEVNET.md` in the repository root.
 
-<Callout type="warn" title="Operator Broadcast Policy">
-  AI coding agents execute dry-run simulations only. Live broadcasts to BSC Testnet (`97`) and BSC Mainnet (`56`) are executed manually by the human Operator using encrypted keystores (`--account deployer`).
+<Callout type="warn" title="Manual Program Deployment Only">
+  CI **never** runs `anchor deploy`. Deployments to Solana Devnet (and future `mainnet-beta` releases) are executed manually in one command by the Operator after confirming the program ID. Devnet iterations may retain upgrade authority; `mainnet-beta` will revoke upgrade authority (`--final`).
 </Callout>
 
 ---
 
-## Step 1 — Dry-Run Simulation
+## Canonical Devnet Addresses
+
+| Component | Address | Notes |
+| --- | --- | --- |
+| **`agentic_market` Program ID** | `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` | Anchor `1.2.2` / Rust `1.89.0` |
+| **SPL USDC Mint (6 decimals)** | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` | Token Program (`TokenkegQ...`) |
+| **Pyth BTC/USD `PriceUpdateV2`** | `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` | Owner `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ` |
+| **`Config` PDA (`["config"]`)** | `2SfVDKzkGVEvtV4uoi73txDeTjJJLFSsfSZHxZNfKfaE` | Global singleton state |
+| **`Vault` PDA (`["vault"]`)** | `WrTqtiJTXDTgjKStNznqqtAUKztrZ1XESFjcK3JpbF4` | SPL USDC vault audited by `INV-1` |
+
+---
+
+## Step 1 — Build & Test Program (`program/`)
 
 ```bash
-cd contract
-forge fmt --check
-forge build --sizes
-
-# Pure local dry-run (deploys mocks automatically on chainId 31337)
-forge script script/DeployTestnet.s.sol:DeployTestnet
-
-# Forked dry-run against BSC Testnet (97) with self-contained mocks
-export DEPLOY_MOCKS=true
-export GOVERNANCE_ADDRESS="0x<YOUR_GOVERNANCE_ADDRESS>"
-export KEEPER_ADDRESS="0x<YOUR_KEEPER_ADDRESS>"
-export GUARDIAN_ADDRESS="0x<YOUR_GUARDIAN_ADDRESS>"
-export RESOLVER_ADDRESS="0x<YOUR_RESOLVER_ADDRESS>"
-export ARBITER_ADDRESS="0x<YOUR_ARBITER_ADDRESS>"
-
-forge script script/DeployTestnet.s.sol:DeployTestnet \
-  --rpc-url "$BSC_TESTNET_RPC_URL"
+cd program
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+NO_DNA=1 anchor build
+cargo test
 ```
 
 ---
 
-## Step 2 — Broadcast & Verify on BSC Testnet (`97`)
+## Step 2 — Manual One-Command Devnet Deploy
 
 ```bash
-forge script script/DeployTestnet.s.sol:DeployTestnet \
-  --rpc-url "$BSC_TESTNET_RPC_URL" \
-  --account deployer \
-  --broadcast \
-  --verify \
-  --etherscan-api-key "$BSCSCAN_API_KEY" \
-  --chain-id 97
-```
+# Run manually by Operator with funded Devnet deployer keypair
+NO_DNA=1 anchor deploy --provider.cluster devnet
+solana program show 6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP --url devnet
 
-Record all emitted addresses (`USDT`, `BtcUsdFeed`, `InitialAdapter`, `AdapterRegistry`, `BinaryEngine`) and deployment block in `docs/adr/0003-network-deployments.md`.
+# Refresh shared IDL in app/src/solana/idl/agentic_market.json
+cd ..
+bun scripts/export-idl.ts
+```
 
 ---
 
@@ -55,24 +53,16 @@ Record all emitted addresses (`USDT`, `BtcUsdFeed`, `InitialAdapter`, `AdapterRe
 
 <Steps>
   <Step>
-    ### Authorize Testnet Agents in Adapter
-    With `DEPLOY_MOCKS=true`, `MockAgentIdAdapter` is registered at construction (zero 48h timelock wait). Authorize test wallets with `cast send "$INITIAL_ADAPTER" "setVerified(address,bool)" "$AGENT" true`.
+    ### Initialize `Config` & Fund the Vault
+    Execute `initialize` once with your role pubkeys (`keeper`, `resolver`, `arbiter`), Devnet USDC mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, `feed_max_staleness`, and `max_conf_bps = 100`, then call `fund_vault` to seed liquidity.
   </Step>
   <Step>
-    ### Fund the BinaryEngine Vault
-    Approve `BinaryEngine` for `5,000 USDT` (`18` decimals) and call `fundVault(5000000000)` (`6`-decimal internal units), then verify `vault()` Leaky Bucket caps via `cast call`.
+    ### Configure Workspace `.env` Files (`chmod 600` on VPS)
+    Copy `deploy/env.*.example` on the VPS (configuring OrbitFlare or Helius Devnet RPC URLs privately in `.env.*`): `deploy/.env.api` (**zero keys**), `deploy/.env.watcher` (**zero keys**), `deploy/.env.keeper` (`KEEPER_KEYPAIR_JSON` only), `deploy/.env.resolver` (`RESOLVER_KEYPAIR_JSON` only), and `deploy/.env.tunnel`.
   </Step>
   <Step>
-    ### Configure Workspace `.env` Files
-    Populate `app/.env` (**zero keys**), `agenticmarket/.env.local` (**zero keys**), and isolated `workers/.env` (**single role key per process**).
-  </Step>
-  <Step>
-    ### Confirm Live INV-1 Global Solvency
-    Run `cd workers && bun run src/index.ts --mode=watcher --once` and confirm `"solvencyOk":true`, `"exactScalingOk":true`, and `"alertCount":0`.
-  </Step>
-  <Step>
-    ### Run Endpoint Smoke Checks
-    Verify HTTP `200` across `/health`, `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp`, `/api/v1/markets`, `/market`, `/developers`, `/agent-setup/prompt.md`, and `/agent-setup/skill.md`.
+    ### Confirm Live Devnet Health & Worker Dry-Runs
+    Run `bun scripts/dev-local.ts --smoke-test` or run `workers/` `--mode=keeper|resolver|watcher --once --dry-run` against Devnet RPC.
   </Step>
 </Steps>
 
@@ -80,8 +70,5 @@ Record all emitted addresses (`USDT`, `BtcUsdFeed`, `InitialAdapter`, `AdapterRe
 
 ## Step 4 — CI/CD & Push-to-Deploy
 
-Merging to `main` automatically deploys the web apps and VPS services while keeping smart contracts strictly manual:
-
-- **No Contract Auto-Deploy:** Changes under `contract/**` never trigger any deployment or `forge script --broadcast`.
-- **Cloudflare Workers Builds (`agenticmarket` & `agenticmarket-docs`):** Connected to `main` with monorepo watch paths (`agenticmarket/*` and `docs-site/*`, excluding `contract/*`) and `CLOUDFLARE_BUILD=1`. Roll back anytime via Cloudflare Dashboard Deployments or `cf workers deployments`.
-- **VPS Stack (`.github/workflows/deploy-vps.yml`):** Triggers on `push` to `main` touching `app/**`, `workers/**`, or `deploy/**` once `ci.yml` passes, runs sequential compose builds (`--parallel 1`) strictly scoped to `~/agenticmarket/deploy/docker-compose.yml`, and verifies `chainId: 97` health plus pre-existing host containers. Roll back via `agenticmarket-runtime:previous` or `git revert` on `main`.
+- **No Program Auto-Deploy:** `.github/workflows/ci.yml` validates formatting (`cargo fmt --check`), `cargo clippy`, unit tests, API/workers/storefront builds, Biome, and compliance—never broadcasting on-chain deployments.
+- **Cloudflare Workers & VPS Compose (`.github/workflows/deploy-vps.yml`):** Serves `agenticmarket.fun`, `docs.agenticmarket.fun`, and the isolated VPS stack (`agenticmarket-api`, `agenticmarket-watcher`, `agenticmarket-workers`, `agenticmarket-resolver`, `agenticmarket-cloudflared`).

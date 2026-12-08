@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { LuChevronDown, LuCode, LuSearch, LuSparkles } from "react-icons/lu";
 import { API_BASE_URL, fetchBuildRedeemBatchTx } from "../../lib/api";
-import { isValidEvmAddress } from "../../lib/format";
+import { isValidSolanaAddress } from "../../lib/format";
 import { buildRedeemBatchPrompt } from "../../lib/prompt-templates";
 import type { AddressString, UnsignedTxPayload } from "../../lib/types";
 import { CopyButton } from "../ui/CopyButton";
@@ -17,8 +17,8 @@ export function AddressLookupBar({ initialAddress = "" }: { initialAddress?: str
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const trimmed = value.trim();
-    if (!isValidEvmAddress(trimmed)) {
-      setError("Please enter a valid 0x wallet address.");
+    if (!isValidSolanaAddress(trimmed)) {
+      setError("Please enter a valid Solana Base58 wallet address.");
       return;
     }
     setError(null);
@@ -34,7 +34,7 @@ export function AddressLookupBar({ initialAddress = "" }: { initialAddress?: str
             type="text"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="Paste any public 0x agent wallet address..."
+            placeholder="Paste any public Solana wallet address..."
             className="w-full rounded-lg border border-hairline bg-canvas py-2.5 pr-3 pl-10 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
           />
         </div>

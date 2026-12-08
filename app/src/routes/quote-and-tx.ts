@@ -1,5 +1,4 @@
 import { Elysia, t } from "elysia";
-import type { Address } from "viem";
 import {
   AddressSchema,
   AmountOrMaxSchema,
@@ -36,7 +35,7 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
             side: query.side,
             amount: query.amount,
             fullExit: parseBoolQuery(query.fullExit),
-            address: query.address as Address | undefined,
+            address: query.address,
           });
           const { _marketKey: _, blockTimestamp: __, ...publicQuote } = quote;
           return publicQuote;
@@ -57,7 +56,7 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
           tags: ["Quote & Tx Builder"],
           summary: "Fresh-RPC FPMM quote & preflight checks",
           description:
-            "Reads live on-chain reserves, position, Agent ID status, and USDT allowance directly from fresh RPC (never cached indexer DB). Supports fullExit=true on sells.",
+            "Reads live on-chain reserves, Position PDA, and SPL USDC balance directly from fresh Solana RPC (never cached indexer DB). Supports fullExit=true on sells.",
         },
       },
     )
@@ -72,7 +71,7 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
             side: query.side,
             amount: query.amount,
             fullExit: parseBoolQuery(query.fullExit),
-            address: query.address as Address | undefined,
+            address: query.address,
             slippageBps: query.slippageBps,
             deadlineSeconds: query.deadlineSeconds,
           });
@@ -93,9 +92,9 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
         }),
         detail: {
           tags: ["Quote & Tx Builder"],
-          summary: "Build unsigned buy() or sell() calldata (Fresh RPC)",
+          summary: "Build unsigned Anchor buy() or sell() transaction (Fresh RPC)",
           description:
-            "Returns unsigned transaction calldata targeting BinaryEngine directly with embedded canonical MarketKey, slippage-protected minOut, and deadline. Never signs or broadcasts.",
+            "Returns an UNSIGNED serialized Solana transaction and Anchor instruction spec targeting agentic_market with slippage-protected minOut. Never signs or broadcasts.",
         },
       },
     )
@@ -106,7 +105,7 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
         try {
           return await service.buildRedeemTx({
             marketId: params.id,
-            address: query.address as Address,
+            address: query.address,
           });
         } catch (err) {
           return handleRouteError(err, set);
@@ -119,9 +118,9 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
         }),
         detail: {
           tags: ["Quote & Tx Builder"],
-          summary: "Build unsigned redeem() or redeemVoid() calldata (Fresh RPC)",
+          summary: "Build unsigned Anchor redeem() or redeem_void() transaction (Fresh RPC)",
           description:
-            "Checks live settlement status (Final or Void) and encodes unsigned redemption calldata for unstoppable permissionless exit.",
+            "Checks live settlement status (Final or Void) and encodes an unsigned Solana redemption transaction for unstoppable permissionless exit.",
         },
       },
     )
@@ -137,7 +136,7 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
                 .filter(Boolean)
             : undefined;
           return await service.buildRedeemBatchTx({
-            address: query.address as Address,
+            address: query.address,
             engine: query.engine,
             marketIds,
           });
@@ -153,20 +152,21 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
         }),
         detail: {
           tags: ["Quote & Tx Builder"],
-          summary: "Build unsigned redeemBatch(MarketKey[]) calldata (Fresh RPC)",
+          summary: "Build unsigned multi-instruction Anchor redeem transaction (Fresh RPC)",
           description:
-            "Verifies live on-chain positions across up to 25 settled markets, filters strictly to claimable payouts, and returns unsigned redeemBatch calldata.",
+            "Verifies live on-chain Position PDAs across up to 8 settled markets and packs claimable redeem/redeem_void instructions into one unsigned Solana transaction.",
         },
       },
     )
     .get(
       "/api/v1/build-approve-tx",
-      ({ query, set }) => {
+      async ({ query, set }) => {
         set.headers["cache-control"] = "no-store";
         try {
-          return service.buildApproveTx({
+          return await service.buildApproveTx({
             engine: query.engine,
             amount: query.amount,
+            address: query.address,
           });
         } catch (err) {
           return handleRouteError(err, set);
@@ -176,12 +176,13 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
         query: t.Object({
           engine: t.Optional(t.Union([t.Literal("binary"), t.Literal("multi")])),
           amount: AmountOrMaxSchema,
+          address: t.Optional(AddressSchema),
         }),
         detail: {
           tags: ["Quote & Tx Builder"],
-          summary: "Build unsigned one-time USDT.approve(engine, amountWei) calldata",
+          summary: "Initialize SPL USDC Associated Token Account (no approval needed on Solana)",
           description:
-            "Converts 6-decimal units (or 'max') into 18-decimal BSC USDT wei and returns unsigned ERC-20 approve calldata targeting BinaryEngine directly (zero Router).",
+            "SPL USDC requires no ERC-20 approve() step. Returns an unsigned idempotent createAssociatedTokenAccountIdempotent transaction if the user needs an ATA initialized.",
         },
       },
     );

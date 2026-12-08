@@ -1,3 +1,5 @@
+import type { SolanaCluster } from "../solana/program.ts";
+
 export type CandleInterval = "1m" | "5m" | "15m";
 
 export interface OhlcCandle {
@@ -16,7 +18,7 @@ export interface MarketPriceFeedResponse {
   currentPrice: number;
   deltaUsd: number;
   deltaPercent: number;
-  source: "live-market" | "chainlink-sim";
+  source: "live-market" | "pyth-sim";
   candles: OhlcCandle[];
 }
 
@@ -37,10 +39,6 @@ function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
-/**
- * Deterministic pseudo-random PRNG (mulberry32) seeded by marketId + bucket index
- * so local Anvil / offline candles stay consistent across polls while smoothly ticking the open bar.
- */
 function seededUnit(seed: number): number {
   let t = (seed + 0x6d2b79f5) | 0;
   t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -59,7 +57,7 @@ function hashSeed(input: string): number {
 
 /**
  * Generates smooth, strictly-increasing OHLC candles anchored to the market's on-chain
- * Chainlink startPrice, with a gentle live micro-tick on the current open candle.
+ * Pyth BTC/USD startPrice, with a gentle live micro-tick on the current open candle.
  */
 export function buildSimulatedCandles(params: {
   marketId: string;
@@ -82,7 +80,6 @@ export function buildSimulatedCandles(params: {
   const volatility =
     basePrice * (params.interval === "1m" ? 0.00085 : params.interval === "5m" ? 0.0014 : 0.0022);
 
-  // Start slightly near targetPrice and evolve deterministically per bucket
   let prevClose = round2(basePrice * (1 - 0.0012 + (seededUnit(baseSeed) - 0.5) * 0.0015));
   const candles: OhlcCandle[] = [];
 
@@ -90,11 +87,9 @@ export function buildSimulatedCandles(params: {
     const bucketTime = startBucket + i * stepSec;
     const s = baseSeed ^ Math.imul(bucketTime / stepSec, 2654435761);
     const drift = (seededUnit(s + 1) - 0.485) * volatility;
-    // Mean-revert gently toward basePrice so the target line stays cleanly in view
     const reversion = (basePrice - prevClose) * 0.06;
     let close = round2(Math.max(1, prevClose + drift + reversion));
 
-    // Apply live 3-second micro-tick on the active open candle
     if (i === count - 1) {
       const tickStep = Math.floor(nowMs / 3000);
       const micro = Math.sin(tickStep * 0.9 + (baseSeed % 17)) * volatility * 0.32;
@@ -140,7 +135,6 @@ async function fetchCoinbaseCandles(
     const raw = (await res.json()) as Array<[number, number, number, number, number, number]>;
     if (!Array.isArray(raw) || raw.length === 0) return null;
 
-    // Coinbase returns [time, low, high, open, close, volume] descending
     const sorted = [...raw]
       .filter((r) => Array.isArray(r) && r.length >= 5)
       .sort((a, b) => a[0] - b[0])
@@ -208,22 +202,23 @@ async function fetchKrakenCandles(
 
 /**
  * Dual-mode live OHLC price feed:
- * - Local Anvil (chainId 31337): deterministic Chainlink-anchored live ticking candles
- * - Testnet/Mainnet (97/56): Coinbase -> Kraken live candles (5s cache), graceful Chainlink-sim fallback
+ * - Localnet: deterministic Pyth-anchored live ticking candles
+ * - Devnet / Mainnet-beta: Coinbase -> Kraken live candles (5s cache), Pyth-sim fallback
  */
 export async function fetchMarketPriceFeed(params: {
-  chainId: number;
+  chainId: SolanaCluster;
   marketId: string;
   symbol: string;
   targetPrice: number;
+  anchorPrice?: number;
   interval: CandleInterval;
   limit: number;
 }): Promise<MarketPriceFeedResponse> {
   const limit = Math.min(Math.max(params.limit, 10), 120);
   let candles: OhlcCandle[] | null = null;
-  let source: "live-market" | "chainlink-sim" = "chainlink-sim";
+  let source: "live-market" | "pyth-sim" = "pyth-sim";
 
-  if (params.chainId !== 31337) {
+  if (params.chainId !== "localnet") {
     const cacheKey = `${params.symbol}:${params.interval}:${limit}`;
     const cached = upstreamCache.get(cacheKey);
     if (cached && cached.expiresAtMs > Date.now()) {
@@ -248,10 +243,11 @@ export async function fetchMarketPriceFeed(params: {
     candles = buildSimulatedCandles({
       marketId: params.marketId,
       targetPrice: params.targetPrice,
+      anchorPrice: params.anchorPrice,
       interval: params.interval,
       limit,
     });
-    source = "chainlink-sim";
+    source = "pyth-sim";
   }
 
   const latestCandle = candles[candles.length - 1];

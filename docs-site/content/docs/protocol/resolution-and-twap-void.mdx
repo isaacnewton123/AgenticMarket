@@ -3,13 +3,13 @@ title: Resolution, Disputes & Void Settlement
 description: Pyth 64-checkpoint PriceRing bracketing, symmetric 1% volume bonds, single-round disputes, 50/50 arbiter slashes, fallback proposer rewards, 7-day dead-man switch, and cost-basis Void refunds on Solana.
 ---
 
-Every market on Agentic Market (`agentic_market`, Anchor `1.2.2`) has a deterministic settlement path and permissionless timeout backstops so user funds can never be permanently locked (`INV-11`). On Solana, Chainlink aggregators are replaced by **Pyth Pull Oracle (`PriceUpdateV2`)** reads stored in the `PriceRing` PDA.
+Every market on Agentic Market (`agentic_market`, Anchor `1.2.2`) has a deterministic settlement path and permissionless timeout backstops so user funds can never be permanently locked (`INV-11`). On Solana, price markets read verified **Pyth Pull Oracle (`PriceUpdateV2`)** accounts stored in each market's isolated `PriceRing` PDA.
 
 ---
 
 ## Price Market Resolution (`PriceRing` Bracketing)
 
-BTC `1h` and `4h` markets settle deterministically after `end_time` using keeper-posted **Pyth BTC/USD** observations:
+BTC `1h` and `4h` markets settle deterministically after `end_time` using keeper-posted **Pyth BTC/USD** observations (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`):
 
 1. **Keeper Per-Market `PriceRing` Checkpoints (~120s Cadence):** `post_price_checkpoint` is restricted to `Config.keeper` and writes validated Pyth `PriceUpdateV2` observations (`(timestamp, price, expo)`) into each market's **per-market** 64-entry circular `PriceRing` PDA (`seeds = ["price_ring", market.key()]`, created inside `create_market`). Posts are permitted while `MarketState` is `Active` or `Closed` (allowing the post-`end_time` bracketing point to land) and rejected in `Proposed`, `Disputed`, `Final`, `Void`, or `Paused`. Stale, partially verified, non-positive, non-monotonic, or overly wide confidence updates revert automatically.
 2. **Bracketing Checkpoints Around `end_time`:** `propose_outcome` scans `PriceRing` chronologically to verify an adjacent pair `(prev, next)` bracketing `market.end_time`:
@@ -47,9 +47,9 @@ $$
 
 ## Per-Market `PriceRing` Equivalence & `SPEC-v5.md` Alignment
 
-In EVM, `_rings[marketId]` held per-market AMM probability accumulators while BTC settlement queried Chainlink `getRoundData(roundId)` directly. On Solana, Phase 2 gives each market its own dedicated **per-market `PriceRing` PDA** (`seeds = ["price_ring", market.key()]`, 64 entries) created in `create_market` and written by `Config.keeper` via `post_price_checkpoint` while the market is `Active` or `Closed`, paired with the per-market `N-1` accumulator `Market.twap_cum_up` (`DOWN = PRICE_SCALE - UP`, stopped at $t_{\text{stop}} = \min(\text{now},\ \text{cutoff\_time},\ \text{pause\_time})$):
+Each market owns its own dedicated **per-market `PriceRing` PDA** (`seeds = ["price_ring", market.key()]`, 64 entries) created inside `create_market` and written by `Config.keeper` via `post_price_checkpoint` while the market is `Active` or `Closed`, paired with the per-market $N-1$ accumulator `Market.twap_cum_up` (`DOWN = PRICE_SCALE - UP`, stopped at $t_{\text{stop}} = \min(\text{now},\ \text{cutoff\_time},\ \text{pause\_time})$):
 
-- **Zero Cross-Market Eviction (`12h` Fallback Preserved):** Because each market owns its own isolated `PriceRing` (and writes stop once `Proposed`), concurrent BTC `1h` and `4h` markets on the same Pyth feed can never overwrite another market's bracketing pair — even after >64 checkpoints and >12 hours (`FALLBACK_PROPOSE_DELAY`). Cross-market ring substitution reverts deterministically on PDA seed / `has_one = market` validation (`test_phase2_per_market_price_ring_isolation_and_12h_fallback`).
+- **Zero Cross-Market Eviction (`12h` Fallback Preserved):** Because each market owns its own isolated `PriceRing` (and writes stop once `Proposed`), concurrent BTC `1h` and `4h` markets on the same Pyth feed can never overwrite another market's bracketing pair—even after >64 checkpoints and >12 hours (`FALLBACK_PROPOSE_DELAY`). Cross-market ring substitution reverts deterministically on PDA seed / `has_one = market` validation (`test_phase2_per_market_price_ring_isolation_and_12h_fallback`).
 - **Remaining Design Scope (`PORTING-NOTES.md` §6):** `Market.twap_cum_up` tracks the cumulative probability across `[start_time, t_stop]` (`twap_window` is stored/validated on `Market`), while `redeem_void` refunds `Position.net_cost_basis` directly per `SPEC-v5.md` §3.
 
 ---
@@ -59,8 +59,8 @@ In EVM, `_rings[marketId]` held per-market AMM probability accumulators while BT
 - **`redeem` (`Final`):** Unstoppable claim paying winning shares **1:1 in SPL USDC** from the vault and closing `Position` (refunding SOL rent to the trader); losers receive `0` and reclaim rent.
 - **`redeem_void` (`Void`):** Unstoppable exit refunding every trader's `Position.net_cost_basis` with **zero fee** (`full exit`, closing `Position` for rent). If fallback rewards reduce available fees below total cost basis, payouts scale cleanly pro-rata via floor division so `INV-1` never breaks.
 - **Two Distinct Pause Mechanisms (`pause` / `unpause`):**
-  - **Per-market `Paused` state (`pause(Some(market))`):** One-way authority/guardian pause (`MarketState::Paused`, `pause_time = now`, TWAP frozen), max **72h** (`PAUSE_EXPIRY`). **No unpause exists** — `unpause(Some(market))` always rejects with `PauseIsOneWay`. Leaves `sell`, `redeem`, and `redeem_void` open; exits via rapid `VOID` proposal (`6h` window), Trend proposal post-`end_time`, or permissionless `finalize_and_sweep` -> `Void` after 72h.
-  - **Global `Config` pause (`pause(None)` / `unpause(None)`):** Protocol-level authority switch (`Config.paused`, `Config.paused_at`), distinct from `SPEC-v5.md`'s market `Paused` state. Blocks `create_market` and `buy` only (`ProtocolPaused` — never `sell`, `redeem`, `redeem_void`, or settlement), **auto-expires after 72h**, and can be cleared early via `unpause(None)`.
+  - **Per-market `Paused` state (`pause(Some(market))`):** One-way authority/guardian pause (`MarketState::Paused`, `pause_time = now`, TWAP frozen), max **72h** (`PAUSE_EXPIRY`). **No unpause exists**—`unpause(Some(market))` always rejects with `PauseIsOneWay`. Leaves `sell`, `redeem`, and `redeem_void` open; exits via rapid `VOID` proposal (`6h` window), Trend proposal post-`end_time`, or permissionless `finalize_and_sweep` -> `Void` after 72h.
+  - **Global `Config` pause (`pause(None)` / `unpause(None)`):** Protocol-level authority switch (`Config.paused`, `Config.paused_at`), distinct from market `Paused` state. Blocks `create_market` and `buy` only (`ProtocolPaused`—never `sell`, `redeem`, `redeem_void`, or settlement), **auto-expires after 72h**, and can be cleared early via `unpause(None)`.
 
 ---
 

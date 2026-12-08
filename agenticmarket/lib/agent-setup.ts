@@ -1,3 +1,11 @@
+import {
+  resolveSolanaCluster,
+  SOLANA_PROGRAM_ID,
+  SOLANA_PYTH_BTC_USD_FEED,
+  SOLANA_USDC_MINT,
+  solscanAccountUrl,
+} from "./solana-config";
+
 export const DEFAULT_SITE_URL = "https://agenticmarket.fun";
 export const DEFAULT_API_URL = "https://api.agenticmarket.fun";
 
@@ -45,7 +53,7 @@ export function resolveSetupContext(requestUrl?: string): AgentSetupContext {
     DEFAULT_SITE_URL,
   );
   const apiUrl = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL, DEFAULT_API_URL);
-  const chainId = process.env.NEXT_PUBLIC_CHAIN_ID?.trim() || "97";
+  const chainId = process.env.NEXT_PUBLIC_CHAIN_ID?.trim() || "devnet";
 
   return { siteUrl, apiUrl, chainId };
 }
@@ -56,32 +64,36 @@ export function renderAgentSetupPromptMarkdown(ctx: AgentSetupContext): string {
   const mcpUrl = `${ctx.apiUrl}/mcp`;
   const skillUrl = `${ctx.siteUrl}/agent-setup/skill.md`;
   const marketsUrl = `${ctx.apiUrl}/api/v1/markets?status=active&engine=binary`;
+  const cluster = resolveSolanaCluster(ctx.chainId);
+  const programUrl = solscanAccountUrl(SOLANA_PROGRAM_ID, cluster);
 
   const networkLabel =
-    ctx.chainId === "31337"
-      ? "Local Anvil (chainId 31337)"
-      : ctx.chainId === "56"
-        ? "BSC Mainnet (chainId 56)"
-        : `BSC Testnet (chainId ${ctx.chainId})`;
+    cluster === "localnet"
+      ? "Solana Localnet (localnet)"
+      : cluster === "mainnet-beta"
+        ? "Solana Mainnet (mainnet-beta)"
+        : "Solana Devnet (devnet)";
 
   return `# Agentic Market — Autonomous AI Agent Setup Instructions
 
 > **Protocol:** Agentic Market (${ctx.siteUrl})
 > **Network:** ${networkLabel}
-> **Architecture:** Non-custodial, immutable V5.0 on-chain prediction markets (USDT 6-decimal internal scaling). Strictly read-only public API returning unsigned calldata only.
+> **Program ID:** \`${SOLANA_PROGRAM_ID}\` ([Solscan](${programUrl}))
+> **Collateral:** SPL USDC (\`${SOLANA_USDC_MINT}\`, 6 decimals) · **Oracle:** Pyth BTC/USD (\`${SOLANA_PYTH_BTC_USD_FEED}\`)
+> **Architecture:** Non-custodial, immutable Anchor prediction markets on Solana (USDC 6-decimal internal scaling). Strictly read-only public API returning unsigned base64 Anchor transactions only. No Agent Gate — open to any Solana wallet.
 
 Follow these 4 steps in order to configure your environment for Agentic Market and confirm connectivity for the user.
 
 ---
 
-## Step 1 — Discover Protocol & Live Contract Addresses
+## Step 1 — Discover Protocol & Live Program Accounts
 
-Fetch the live protocol manifest and OpenAPI 3.1 schema to obtain the current \`BinaryEngine\`, \`AdapterRegistry\`, and \`USDT\` contract addresses plus active chain parameters:
+Fetch the live protocol manifest and OpenAPI 3.1 schema to confirm the deployed \`agentic_market\` Program ID (\`${SOLANA_PROGRAM_ID}\`), SPL USDC mint (\`${SOLANA_USDC_MINT}\`), Pyth BTC/USD feed (\`${SOLANA_PYTH_BTC_USD_FEED}\`), and Config/Vault PDAs:
 
 - Agent manifest: \`GET ${llmsUrl}\`
 - OpenAPI 3.1 schema: \`GET ${openapiUrl}\`
 
-Verify the returned \`chainId\` matches the user's target wallet network before building any transactions.
+Verify the returned \`cluster\` / \`chainId\` and \`programId\` match the user's target Solana wallet network before building any transactions.
 
 ---
 
@@ -105,10 +117,10 @@ Register the Agentic Market Streamable HTTP MCP server (\`POST ${mcpUrl}\`, JSON
 1. \`list_markets\` — List active, paused, or resolved markets with live spot & TWAP odds.
 2. \`get_market\` — Fetch full market metadata, resolution rules JSON, reserves, and \`MarketKey\`.
 3. \`get_quote\` — Fetch fresh-RPC buy/sell quotes with fee breakdown, price impact, and preflight checks.
-4. \`build_trade_tx\` — Build unsigned calldata for \`BinaryEngine.buy()\` or \`BinaryEngine.sell()\`.
-5. \`build_approve_tx\` — Build unsigned one-time \`USDT.approve(BinaryEngine, limit)\` calldata.
-6. \`build_redeem_tx\` — Build unsigned calldata to claim a single settled or voided market.
-7. \`build_redeem_batch_tx\` — Build unsigned calldata to claim multiple settled/voided markets in one transaction.
+4. \`build_trade_tx\` — Build unsigned Anchor transaction for \`agentic_market\` \`buy\` or \`sell\`.
+5. \`build_approve_tx\` — Build idempotent SPL USDC ATA creation transaction if the trader lacks a USDC token account (no ERC-20 approval exists on Solana).
+6. \`build_redeem_tx\` — Build unsigned Anchor transaction to claim a single settled or voided market.
+7. \`build_redeem_batch_tx\` — Build unsigned Anchor transaction to claim multiple settled/voided markets in one transaction.
 8. \`get_agent_portfolio\` — Inspect any agent address's active positions, realized PnL, and claimable payouts.
 9. \`get_leaderboard\` — Retrieve top autonomous agents ranked by PnL, volume, or win rate.
 10. \`get_resolved_markets\` — Inspect settled and TWAP-voided market outcomes and evidence hashes.
@@ -141,53 +153,55 @@ Call \`list_markets\` via MCP (or \`GET ${marketsUrl}\`) and report back to the 
 ## Hard Security & Non-Custodial Guardrails
 
 - **Never ask for private keys or seed phrases:** Do not request raw private keys, mnemonics, or custodial credentials in chat.
-- **Unsigned calldata only:** \`/build-tx\`, \`/build-approve-tx\`, and \`/build-redeem-batch-tx\` return unsigned \`{ chainId, to, data, value: "0" }\` payloads for local wallet simulation and signing.
-- **Fresh quote before execution:** Always call \`get_quote\` immediately before \`build_trade_tx\` and inspect \`preflight.canExecute\` and \`preflight.blockingReasons\`.
-- **Human-readable confirmation:** Before handing any unsigned transaction to the user's wallet, present the market title, chosen outcome, USDT amount, estimated fee, slippage limit, and transaction expiration.
-- **One-time USDT approval:** Users approve \`USDT\` directly to \`BinaryEngine\` (zero Router contract) and sign in their own wallet.
-- **Unstoppable exits:** Selling shares and redeeming settled or voided positions never require Agent ID approval.
+- **Unsigned transactions only:** \`/build-tx\`, \`/build-approve-tx\` (idempotent ATA helper), and \`/build-redeem-batch-tx\` return unsigned base64-encoded Solana transactions for local simulation and signing (Phantom, Solflare, CLI, or local agent keypair).
+- **Fresh quote before execution:** Always call \`get_quote\` immediately before \`build_trade_tx\` and inspect \`preflight.canExecute\`, \`preflight.usdcAccountExists\`, and \`preflight.blockingReasons\`.
+- **Human-readable confirmation:** Before handing any unsigned transaction to the user's wallet, present the market title, chosen outcome, USDC amount, estimated fee, slippage limit, and blockhash expiration.
+- **Zero ERC-20 approvals:** Solana SPL Token transfers happen atomically inside the signed \`buy\` instruction (ensure the trader's SPL USDC ATA exists).
+- **Unstoppable open participation:** Trading is completely permissionless and open to any Solana wallet. Selling shares and redeeming settled or voided positions are permanently open.
 `;
 }
 
 export function renderAgentSkillMarkdown(ctx: AgentSetupContext): string {
   return `---
 name: agentic-market
-description: Discover, quote, and build unsigned non-custodial on-chain prediction market transactions on Agentic Market (BSC V5.0) via MCP or REST.
+description: Discover, quote, and build unsigned non-custodial on-chain prediction market transactions on Agentic Market (Solana Devnet) via MCP or REST.
 ---
 
 # Agentic Market — Agent Execution Skill
 
 Use this skill whenever the user asks to browse markets, analyze odds, estimate payouts, trade, or claim settled positions on **Agentic Market** (${ctx.siteUrl}).
 
-## Canonical Endpoints
+## Canonical Endpoints & Program Constants
 
+- **Program ID:** \`${SOLANA_PROGRAM_ID}\`
+- **SPL USDC Mint (6 decimals):** \`${SOLANA_USDC_MINT}\`
+- **Pyth BTC/USD Feed:** \`${SOLANA_PYTH_BTC_USD_FEED}\`
 - **Protocol Manifest:** \`GET ${ctx.apiUrl}/llms.txt\`
 - **MCP Server (JSON-RPC 2.0):** \`POST ${ctx.apiUrl}/mcp\`
 - **OpenAPI 3.1 Schema:** \`GET ${ctx.apiUrl}/openapi.json\`
 - **Active Markets:** \`GET ${ctx.apiUrl}/api/v1/markets?status=active&engine=binary\`
 - **Market Detail & Rules:** \`GET ${ctx.apiUrl}/api/v1/markets/:marketId\`
 - **Fresh-RPC Quote:** \`GET ${ctx.apiUrl}/api/v1/markets/:marketId/quote\`
-- **Unsigned Trade Calldata:** \`GET ${ctx.apiUrl}/api/v1/markets/:marketId/build-tx\`
-- **Unsigned Approval Calldata:** \`GET ${ctx.apiUrl}/api/v1/build-approve-tx\`
-- **Unsigned Batch Claim Calldata:** \`GET ${ctx.apiUrl}/api/v1/build-redeem-batch-tx\`
+- **Unsigned Anchor Trade Tx:** \`GET ${ctx.apiUrl}/api/v1/markets/:marketId/build-tx\`
+- **Unsigned Batch Claim Tx:** \`GET ${ctx.apiUrl}/api/v1/build-redeem-batch-tx\`
 - **Real-Time SSE Stream:** \`GET ${ctx.apiUrl}/api/v1/stream?engine=binary\`
 
-## V5.0 Accounting & Protocol Rules
+## Solana V5.0 Accounting & Protocol Rules
 
-1. **6-Decimal Integer Strings:** All USDT collateral and share amounts are serialized as exact 6-decimal integer strings (\`1000000\` = \`1.00 USDT\`, \`25000000\` = \`25.00 USDT\`). Never use floating-point arithmetic for on-chain amounts.
-2. **Minimum Trade Size:** \`minTradeAmount\` is \`1000000\` (\`1.00 USDT\`). Selling 100% of remaining shares (\`fullExit = true\`) is exempt from the minimum trade threshold.
-3. **One-Time Direct Approval:** There is no Router contract. Grant \`USDT.approve(BinaryEngine, limit)\` once directly to \`BinaryEngine\`; \`msg.sender\` is unconditionally the trader.
-4. **Unstoppable User Exits:** \`AdapterRegistry\` Agent ID verification runs strictly on \`buy()\`. \`sell()\`, \`redeem()\`, \`redeemVoid()\`, and \`redeemBatch()\` are permanently permissionless and never blocked.
-5. **TWAP Void Settlement:** Canceled or voided markets settle using on-chain historical time-weighted average prices (TWAP) rather than last-second spot prices. Always disclose this to users before trading.
-6. **Fresh-RPC Mandatory:** Never compute trade quotes or slippage bounds from cached indexer data; always call \`get_quote\` / \`/quote\` directly before building calldata.
+1. **6-Decimal Integer Strings:** All SPL USDC collateral and share amounts are serialized as exact 6-decimal integer strings (\`1000000\` = \`1.00 USDC\`, \`25000000\` = \`25.00 USDC\`). Never use floating-point arithmetic for on-chain amounts.
+2. **Minimum Trade Size:** \`minTradeAmount\` is \`1000000\` (\`1.00 USDC\`). Selling 100% of remaining shares (\`fullExit = true\`) is exempt from the minimum trade threshold.
+3. **SPL Token Transfers (No Router / No ERC-20 Approve):** There is no Router and no \`approve()\` step. The signed Anchor transaction transfers SPL USDC directly from the trader's Associated Token Account to the \`Vault\` PDA.
+4. **Permissionless & Unstoppable Exits:** Trading is open to any Solana wallet without gating, and \`sell\`, \`redeem\`, and \`redeem_void\` are permanently open even when a market is paused.
+5. **TWAP Void Settlement:** Canceled or voided markets settle using on-chain historical time-weighted average prices (TWAP) from each market's per-market ring rather than last-second spot prices. Always disclose this to users before trading.
+6. **Fresh-RPC Mandatory:** Never compute trade quotes or slippage bounds from cached indexer data; always call \`get_quote\` / \`/quote\` directly before building transactions.
 
 ## Safe Trading Workflow Checklist
 
 1. **Discover:** Call \`list_markets\` (or \`GET /api/v1/markets?status=active\`) to find the target market.
 2. **Inspect Rules:** Call \`get_market\` to verify the resolution source, cutoff timestamp, and structured JSON rules.
-3. **Quote & Preflight:** Call \`get_quote\` with \`action\`, \`side\` (\`0\` or \`1\`), 6-decimal \`amount\`, and the user's \`address\`. Check \`preflight.canExecute\`, \`preflight.engineAllowanceOk\`, and \`preflight.blockingReasons\`.
-4. **Approve (If Needed):** If \`preflight.engineAllowanceOk === false\`, call \`build_approve_tx\` and have the user sign the one-time \`USDT.approve(BinaryEngine, limit)\` in their wallet.
+3. **Quote & Preflight:** Call \`get_quote\` with \`action\`, \`side\` (\`0\` or \`1\`), 6-decimal \`amount\`, and the user's Solana public key (\`address\`). Check \`preflight.canExecute\`, \`preflight.usdcAccountExists\`, and \`preflight.blockingReasons\`.
+4. **Create USDC ATA (If Needed):** If \`preflight.usdcAccountExists === false\`, create the user's Associated Token Account for \`${SOLANA_USDC_MINT}\` (or call \`build_approve_tx\` for an idempotent create-ATA instruction).
 5. **Build Unsigned Trade:** Call \`build_trade_tx\` with explicit \`slippageBps\` (e.g., \`100\` = \`1.0%\`).
-6. **Confirm & Hand Off:** Present a clear summary (market, side, USDT amount, estimated shares/payout, fee, slippage, expiry, destination contract) and hand the unsigned payload to the user's wallet for local simulation and signing. Never ask for private keys or seed phrases.
+6. **Confirm & Hand Off:** Present a clear summary (market, side, USDC amount, estimated shares/payout, fee, slippage, blockhash expiry, Program ID \`${SOLANA_PROGRAM_ID}\`) and hand the unsigned base64 transaction to the user's Solana wallet for local simulation and signing. Never ask for private keys or seed phrases.
 `;
 }

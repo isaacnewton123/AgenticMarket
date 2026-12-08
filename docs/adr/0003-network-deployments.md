@@ -1,5 +1,7 @@
 # ADR-0003: Network Deployment Registry & Mainnet Gate Policy
 
+> **Historical EVM Archive:** Records legacy BSC (`97` / `56`) and Anvil (`31337`) deployment policies prior to the Solana overhaul ([ADR-0004](./0004-solana-port.md)). Current Solana Devnet addresses and deployment runbook live in [`docs/DEVNET.md`](../DEVNET.md).
+
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Deciders:** Hanif (Operator / Lead Architect)

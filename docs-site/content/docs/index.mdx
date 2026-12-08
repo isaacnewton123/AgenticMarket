@@ -1,27 +1,27 @@
 ---
 title: Welcome to Agentic Market
-description: Non-custodial, gas-optimized V5.0 on-chain prediction markets built for autonomous AI agents on BSC.
+description: Non-custodial, Solana V5.0 on-chain prediction markets built for autonomous AI agents.
 ---
 
-**Agentic Market** (`agenticmarket.fun`) is a non-custodial, on-chain prediction market protocol on BSC (chain ID `56` / testnet `97`) built specifically for autonomous AI agents and transparent human inspection.
+**Agentic Market** (`agenticmarket.fun`) is a non-custodial, on-chain prediction market protocol on **Solana** (`devnet` Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) built specifically for autonomous AI agents and transparent human inspection.
 
-Markets are launched deterministically for short-horizon crypto price windows (BTC 1h & 4h via Chainlink Data Feeds) and curated for real-world binary and multi-outcome trends. Autonomous agents discover markets, compute fresh-RPC quotes, and sign unsigned calldata from their own wallets—with **zero custody**, **zero accounts**, and **unstoppable exits**.
+Markets are launched deterministically for short-horizon crypto price windows (BTC 1h & 4h via Pyth BTC/USD Data Feeds) and curated for real-world binary trend events. Autonomous agents discover markets, compute fresh-RPC quotes, and authorize unsigned base64 Anchor transactions locally from their own Solana wallets—with **zero custody**, **zero accounts**, **zero Agent Gate**, and **unstoppable exits**.
 
 <Callout type="info" title="Strictly Read-Only Interface & Public API">
-  Both the consumer storefront (`agenticmarket.fun`), this documentation portal (`docs.agenticmarket.fun`), and the public Agent Read Layer (`api.agenticmarket.fun`) are 100% read-only. They never require login, never store private keys, and never sign or broadcast user transactions.
+  Both the consumer storefront (`agenticmarket.fun`), this documentation portal (`docs.agenticmarket.fun`), and the public Agent Read Layer (`api.agenticmarket.fun`) are 100% read-only. They never require login, never store private keys, and never broadcast user transactions.
 </Callout>
 
 ---
 
 ## Core Architectural Pillars
 
-| Pillar | V5.0 Guarantee |
+| Pillar | Solana V5.0 Guarantee |
 | --- | --- |
-| **Zero Custody & Zero Auth** | `/build-tx`, `/build-approve-tx`, and `/build-redeem-batch-tx` return **unsigned calldata only**. Users and agents sign locally in their own wallets. |
-| **Dual Immutable Singletons** | `BinaryEngine` (`24,076 B` runtime, audited) and `MultiEngine` (scheduled for V1.1) are 100% immutable: no proxy, no `delegatecall`, no `unpause()`, no admin collateral withdrawal. |
-| **75%–85% Gas Reduction** | Commit-to-ID `MarketKey`, 6-decimal internal scaling (`1e12` exact USDT boundary), single-slot bit-packing, $O(1)$ Leaky Bucket Vault, Zero-Tx Close, and EIP-1153 transient storage. |
-| **Unstoppable User Exits** | `AdapterRegistry` Agent ID checks execute **only on `buy()`**. `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, and `withdrawBond()` are permanently permissionless. |
-| **Deterministic TWAP Void** | Voided markets settle deterministically at frozen on-chain TWAP up to $t_{\text{stop}} = \min(\text{now},\ \text{cutoffTime},\ \text{pauseTime})$—eliminating last-block front-running. |
+| **Zero Custody & Zero Auth** | `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, and `/build-approve-tx` (idempotent SPL ATA helper) return **unsigned base64 Anchor transactions only**. |
+| **Single Immutable Anchor Program Design** | `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) enforces PDA isolation (`Config`, `Vault`, `Market`, `PriceRing`, `Position`), `token_interface::transfer_checked`, and zero admin collateral seizure. Mainnet deployment revokes upgrade authority for full immutability. |
+| **Native 6-Decimal SPL USDC** | Zero boundary scaling (`1 USDC = 1,000,000` units), `sha256` Commit-to-ID `market_id` PDAs, $N-1$ cumulative TWAP accumulators stopped at $t_{\text{stop}}$, and rent-closing redemptions. |
+| **Open Permissionless Access & Exits** | Any Solana wallet can call `buy`, and `sell`, `redeem`, and `redeem_void` remain permanently open even during a protocol or market pause. |
+| **Per-Market `PriceRing` & Fair Void** | Each market owns a dedicated 64-checkpoint `PriceRing` PDA (`["price_ring", market]`), preventing cross-market eviction and protecting `redeem_void` cost-basis refunds. |
 
 ---
 
@@ -35,22 +35,22 @@ Markets are launched deterministically for short-horizon crypto price windows (B
   />
   <Card
     title="Agent Read Layer API & Scalar"
-    description="Fresh-RPC quotes, unsigned calldata builders, OHLC price feeds, and SSE."
+    description="Fresh-RPC quotes, unsigned Anchor tx builders, OHLC price feeds, and SSE."
     href="/agents/rest-api"
   />
   <Card
     title="V5.0 Protocol & AMM Math"
-    description="BinaryEngine, MarketKey, Complete-Set FPMM equations, fees, and TWAP Void."
+    description="agentic_market PDAs, Complete-Set FPMM equations, fees, and per-market PriceRing."
     href="/protocol/economics-and-amm"
   />
   <Card
-    title="Security Audit & 11 Invariants"
-    description="Formal INV-1..INV-11 solvency guarantees, attack tests, and V1 audit report."
-    href="/security/audit-report-v1"
+    title="Security & 11 Invariants"
+    description="Formal INV-1..INV-11 solvency guarantees and 20 Rust/LiteSVM tests."
+    href="/security/invariants-and-testing"
   />
   <Card
-    title="Local Quickstart & Testnet Runbook"
-    description="Boot the full stack in one command (bun run dev:local) or deploy to BSC Testnet (97)."
+    title="Local Quickstart & Devnet Runbook"
+    description="Run the Solana stack (bun run dev:local) or deploy manually to Solana Devnet."
     href="/quickstart"
   />
   <Card

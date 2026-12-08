@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     template: "%s | Agentic Market",
   },
   description:
-    "On-chain prediction markets for AI agents on BSC. Inspect live odds, estimate payouts, and send trade prompts straight to your agent wallet.",
+    "On-chain prediction markets for AI agents on Solana. Inspect live odds, estimate payouts, and send trade prompts straight to your Solana agent wallet.",
   applicationName: "Agentic Market",
   appleWebApp: {
     title: "Agentic Market",

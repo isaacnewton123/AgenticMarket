@@ -7,12 +7,15 @@
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit",
     "keeper": "bun run src/index.ts --mode=keeper",
+    "resolver": "bun run src/index.ts --mode=resolver",
     "watcher": "bun run src/index.ts --mode=watcher",
     "guardian": "bun run src/index.ts --mode=guardian",
     "curator": "bun run src/index.ts --mode=curator"
   },
   "dependencies": {
-    "viem": "^2.58.8"
+    "@anchor-lang/core": "^1.2.2",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.98.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

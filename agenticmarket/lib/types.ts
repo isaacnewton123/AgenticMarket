@@ -3,9 +3,9 @@
  * Zero `any`; all monetary values use 6-decimal integer strings (`UnitString`).
  */
 
-export type HexString = `0x${string}`;
-export type AddressString = `0x${string}`;
-export type UnitString = string; // Base-10 integer string (1 USDT = "1000000")
+export type HexString = string;
+export type AddressString = string;
+export type UnitString = string; // Base-10 integer string (1 USDC = "1000000")
 export type PriceScaleString = string; // Base-10 integer string (PRICE_SCALE = 1e9)
 
 export type EngineKind = "binary" | "multi";
@@ -106,8 +106,8 @@ export interface MarketDetail extends MarketSummary {
 
 export interface QuotePreflight {
   minTradeOk: boolean;
+  usdcAccountExists?: boolean;
   engineAllowanceOk: boolean | null;
-  agentIdVerified: boolean | null;
   remainingQuotaUnits: UnitString;
   fullExitApplied: boolean;
   internalBalanceUnits: UnitString;
@@ -135,9 +135,19 @@ export interface TradeQuoteResponse {
 }
 
 export interface UnsignedTxPayload {
-  chainId: number;
+  chainId: string;
+  cluster?: string;
+  programId?: AddressString;
   to: AddressString;
-  data: HexString;
+  data: string;
+  serializedTransaction?: string;
+  recentBlockhash?: string;
+  lastValidBlockHeight?: number;
+  instructions?: Array<{
+    programId: AddressString;
+    keys: Array<{ pubkey: AddressString; isSigner: boolean; isWritable: boolean }>;
+    dataBase64: string;
+  }>;
   value: "0";
   expiresAt: number | null;
   summary: Record<string, unknown>;
@@ -219,16 +229,25 @@ export interface HealthResponse {
   status: "ok" | "degraded";
   service: string;
   version: string;
-  chainId: number;
+  chainId: string;
+  cluster?: string;
+  programId?: AddressString;
+  programDeployed?: boolean;
   rpcHealthy: boolean;
   latestBlock: number | null;
   lastIndexedBlock: number;
   indexerLagBlocks: number | null;
+  latestSlot?: number | null;
+  lastIndexedSlot?: number;
+  indexerLagSlots?: number | null;
   contracts?: {
+    programId?: AddressString;
     binaryEngine: AddressString;
     multiEngine: AddressString | null;
-    adapterRegistry: AddressString;
-    usdt: AddressString;
+    usdcMint?: AddressString;
+    pythBtcUsdFeed?: AddressString;
+    configPda?: AddressString;
+    vaultPda?: AddressString;
   };
 }
 
@@ -304,7 +323,7 @@ export interface MarketPriceFeedResponse {
   currentPrice: number;
   deltaUsd: number;
   deltaPercent: number;
-  source: "live-market" | "chainlink-sim";
+  source: "live-market" | "pyth-sim";
   candles: OhlcCandle[];
 }
 

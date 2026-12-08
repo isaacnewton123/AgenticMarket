@@ -4,7 +4,7 @@
 - **Date:** 2026-12-08
 - **Decision Makers:** Core Architecture & Engineering
 - **Supersedes (on Solana branch):** Chain layer & Agent Gate sections of [ADR-0001](./0001-v5-architecture-and-toolchain.md) and [ADR-0003](./0003-network-deployments.md) (EVM artifacts remain untouched until Phase 3 cleanup)
-- **Phases Completed:** Phase 1 (Core AMM & Oracle) + Phase 2 (Full Settlement Lifecycle, Per-Market `PriceRing`, Disputes, Pause & Redemptions) — 15 instructions, 20/20 Rust/LiteSVM tests passing.
+- **Phases Completed:** Phases 1–3 Complete — On-chain `agentic_market` (15 instructions, `20/20` Rust/LiteSVM tests), off-chain Solana stack (`app/` Read Layer, `workers/` Keeper/Resolver/Watcher, `agenticmarket/` storefront), CI (`ci.yml`), `docs/DEVNET.md`, and docs overhaul (legacy `contract/` removed).
 
 ---
 
@@ -48,4 +48,4 @@ Rather than initializing an empty repository and rewriting the API, storefront, 
 ## 3. Consequences
 
 - **Positive:** Preserves all V5.0 invariants (`INV-1` through `INV-11`) across 15 on-chain instructions and 20 Rust/LiteSVM tests without rewriting application workflows; eliminates `1e12` decimal scaling overhead; removes Agent ID gate friction so any Solana wallet/agent can trade immediately.
-- **Trade-offs / Deferred to Phase 3:** Off-chain API, Worker, and Storefront Solana wiring (`app/`, `workers/`, `agenticmarket/`) plus legacy EVM `contract/` cleanup follow in Phase 3; per-market `PriceRing` alignment details are documented in `PORTING-NOTES.md` §6.
+- **Trade-offs & Status:** Phase 1 (`program/`), Phase 2 (full settlement lifecycle & per-market `PriceRing` isolation), and Phase 3 (off-chain `app/`, `workers/`, `agenticmarket/`, CI, `deploy/`, docs overhaul, and legacy `contract/` removal) are complete on `solana/full-port`. See [`docs/DEVNET.md`](../DEVNET.md) for manual Operator Devnet deployment and `PORTING-NOTES.md` §§6–8.

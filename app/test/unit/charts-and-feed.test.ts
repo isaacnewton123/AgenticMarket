@@ -1,18 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import type { Hex } from "viem";
+import { Keypair } from "@solana/web3.js";
 import { createApp } from "../../src/app.ts";
 import type { IndexedMarket } from "../../src/indexer/store.ts";
+import { DEFAULT_PROGRAM_ID } from "../../src/solana/program.ts";
 
-const PRICE_MARKET_ID = `0x${"11".repeat(32)}` as Hex;
-const TREND_MARKET_ID = `0x${"22".repeat(32)}` as Hex;
-const ENGINE_ADDR = "0x1111111111111111111111111111111111111111" as const;
-const TRADER_A = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const PRICE_MARKET_ID = `0x${"11".repeat(32)}` as const;
+const TREND_MARKET_ID = `0x${"22".repeat(32)}` as const;
+const TRADER_A = Keypair.generate().publicKey.toBase58();
 
 function seedMarkets() {
   const runtime = createApp({
     config: {
-      chainId: 31337,
-      binaryEngineAddress: ENGINE_ADDR,
+      chainId: "localnet",
+      cluster: "localnet",
+      programId: DEFAULT_PROGRAM_ID,
       indexerEnabled: false,
     },
   });
@@ -21,7 +22,7 @@ function seedMarkets() {
   const priceMarket: IndexedMarket = {
     marketId: PRICE_MARKET_ID,
     engine: "binary",
-    engineAddress: ENGINE_ADDR,
+    engineAddress: DEFAULT_PROGRAM_ID,
     marketType: 0,
     title: "Will Bitcoin be above $95,420 in 1 hour?",
     category: "crypto",
@@ -41,7 +42,7 @@ function seedMarkets() {
       maxPosition: "45000000",
       initialProbBps: [5000, 5000, 0, 0, 0],
       startPrice: "9542000000000",
-      rulesHash: `0x${"aa".repeat(32)}` as Hex,
+      rulesHash: `0x${"aa".repeat(32)}`,
     },
     statusCode: 1,
     pauseTime: 0,
@@ -62,7 +63,7 @@ function seedMarkets() {
       version: "1.0",
       question: "Will Bitcoin be above $95,420 in 1 hour?",
       outcomes: ["UP", "DOWN"],
-      truthSources: ["https://data.chain.link/feeds/bsc/mainnet/btc-usd"],
+      truthSources: ["https://pyth.network/price-feeds/crypto-btc-usd"],
       resolutionLogic: "UP if endPrice >= startPrice",
       tieRule: "UP",
       voidConditions: ["Stale feed"],
@@ -102,7 +103,7 @@ function seedMarkets() {
     price0After: 580_000_000n,
     blockNumber: 5n,
     timestamp: nowSec - 600,
-    txHash: `0x${"ab".repeat(32)}` as Hex,
+    txHash: "5wJ6f4Z9x8y2m1k9p3q7r2s4t6v8w1x3y5z7a9b1c3d5e7f9g1h3j5k7m9n1p3q",
   });
   runtime.store.recordTrade({
     marketId: PRICE_MARKET_ID,
@@ -115,13 +116,13 @@ function seedMarkets() {
     price0After: 640_000_000n,
     blockNumber: 8n,
     timestamp: nowSec - 240,
-    txHash: `0x${"cd".repeat(32)}` as Hex,
+    txHash: "2aB3c4D5e6F7g8H9j1K2m3N4p5Q6r7S8t9U1v2W3x4Y5z6A7b8C9d1E2f3G4h5J",
   });
 
   return runtime;
 }
 
-describe("Market History, Live OHLC Price Feed & Visual Metadata APIs", () => {
+describe("Solana Market History, Live OHLC Price Feed & Visual Metadata APIs", () => {
   test("GET /api/v1/markets includes iconKey, assetSymbol, and sparkline points", async () => {
     const { app } = seedMarkets();
     const res = await app.handle(new Request("http://localhost/api/v1/markets"));
@@ -181,6 +182,7 @@ describe("Market History, Live OHLC Price Feed & Visual Metadata APIs", () => {
     expect(latestTrade.timestamp).toBeGreaterThanOrEqual(olderTrade.timestamp);
     expect(latestTrade.action).toBe("buy");
     expect(latestTrade.priceBps).toBe(6400);
+    expect(latestTrade.trader).toBe(TRADER_A);
   });
 
   test("GET /api/v1/markets/:id/price-feed returns strictly-increasing OHLC candles with targetPrice & deltaUsd", async () => {
@@ -203,9 +205,9 @@ describe("Market History, Live OHLC Price Feed & Visual Metadata APIs", () => {
       candles: Array<{ time: number; open: number; high: number; low: number; close: number }>;
     };
 
-    expect(json.symbol).toBe("BTC/USD");
+    expect(json.symbol).toBe("BTC");
     expect(json.targetPrice).toBe(95_420);
-    expect(json.source).toBe("chainlink-sim");
+    expect(json.source).toBe("pyth-sim");
     expect(json.candles.length).toBe(40);
     expect(Math.abs(json.deltaUsd - (json.currentPrice - json.targetPrice))).toBeLessThan(0.02);
 
@@ -221,7 +223,6 @@ describe("Market History, Live OHLC Price Feed & Visual Metadata APIs", () => {
       }
     }
 
-    // Trend market rejects price-feed cleanly with 400 NOT_A_PRICE_MARKET
     const trendRes = await app.handle(
       new Request(`http://localhost/api/v1/markets/${TREND_MARKET_ID}/price-feed`),
     );

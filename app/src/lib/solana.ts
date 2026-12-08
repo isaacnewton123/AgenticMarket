@@ -1,0 +1,243 @@
+import { AccountLayout } from "@solana/spl-token";
+import {
+  type AccountInfo,
+  Connection,
+  type GetProgramAccountsFilter,
+  PublicKey,
+} from "@solana/web3.js";
+import type { AppConfig } from "../config/env.ts";
+import {
+  type DecodedConfig,
+  type DecodedMarket,
+  type DecodedPosition,
+  decodeConfigAccount,
+  decodeMarketAccount,
+  decodePositionAccount,
+  deriveConfigPda,
+  deriveMarketPda,
+  derivePositionPda,
+  deriveUsdcAta,
+  OUTCOME_DOWN,
+  OUTCOME_NONE,
+  OUTCOME_UP,
+  OUTCOME_VOID,
+  parsePythPriceUpdateV2,
+} from "../solana/program.ts";
+import { BPS, mulDiv, PRICE_SCALE, spotPrice0 } from "./math.ts";
+
+export interface SolanaReadClient {
+  endpoints: string[];
+  primary: Connection;
+  getSlot(): Promise<number>;
+  getBlockTime(slot: number): Promise<number | null>;
+  getLatestBlockhash(): Promise<{ blockhash: string; lastValidBlockHeight: number }>;
+  getAccountInfo(address: string): Promise<AccountInfo<Buffer> | null>;
+  getMultipleAccountsInfo(addresses: string[]): Promise<(AccountInfo<Buffer> | null)[]>;
+  getProgramAccounts(
+    programId: string,
+    filters?: GetProgramAccountsFilter[],
+  ): Promise<ReadonlyArray<{ pubkey: PublicKey; account: AccountInfo<Buffer> }>>;
+  onProgramAccountChange(
+    programId: string,
+    cb: (pubkey: string, data: Uint8Array, slot: number) => void,
+  ): number;
+  removeProgramAccountChangeListener(id: number): Promise<void>;
+}
+
+export function createReadClient(config: AppConfig): SolanaReadClient {
+  const endpoints = [config.rpcUrl, ...config.fallbackRpcUrls].filter(Boolean);
+  const connections = endpoints.map(
+    (url, idx) =>
+      new Connection(url, {
+        commitment: "confirmed",
+        wsEndpoint: idx === 0 && config.wsRpcUrl ? config.wsRpcUrl : undefined,
+      }),
+  );
+  const primary = connections[0];
+  if (!primary) {
+    throw new Error("No Solana RPC URLs configured for Read Layer.");
+  }
+
+  const call = async <T>(fn: (c: Connection) => Promise<T>): Promise<T> => {
+    let lastError: unknown;
+    for (const conn of connections) {
+      try {
+        return await fn(conn);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  };
+
+  return {
+    endpoints,
+    primary,
+    getSlot: () => call((c) => c.getSlot("confirmed")),
+    getBlockTime: (slot) => call((c) => c.getBlockTime(slot)),
+    getLatestBlockhash: () => call((c) => c.getLatestBlockhash("confirmed")),
+    getAccountInfo: (address) => call((c) => c.getAccountInfo(new PublicKey(address), "confirmed")),
+    getMultipleAccountsInfo: (addresses) =>
+      call((c) =>
+        c.getMultipleAccountsInfo(
+          addresses.map((a) => new PublicKey(a)),
+          "confirmed",
+        ),
+      ),
+    getProgramAccounts: (programId, filters) =>
+      call((c) =>
+        c.getProgramAccounts(new PublicKey(programId), { commitment: "confirmed", filters }),
+      ),
+    onProgramAccountChange: (programId, cb) =>
+      primary.onProgramAccountChange(
+        new PublicKey(programId),
+        (keyed, context) => {
+          cb(keyed.accountId.toBase58(), keyed.accountInfo.data, context.slot);
+        },
+        "confirmed",
+      ),
+    removeProgramAccountChangeListener: (id) => primary.removeProgramAccountChangeListener(id),
+  };
+}
+
+export function marketStateToStatusCode(state: DecodedMarket["state"]): number {
+  switch (state) {
+    case "Active":
+    case "Closed":
+      return 1;
+    case "Paused":
+      return 2;
+    case "Proposed":
+      return 3;
+    case "Disputed":
+      return 4;
+    case "Final":
+      return 5;
+    case "Void":
+      return 6;
+  }
+}
+
+export function computeLiveTwap0(market: DecodedMarket, nowSec: number): bigint {
+  if (market.frozenTwapUp > 0n) return market.frozenTwapUp;
+  let tStop = Math.min(nowSec, market.cutoffTime);
+  if (market.pauseTime > 0) tStop = Math.min(tStop, market.pauseTime);
+  if (tStop <= market.startTime) {
+    return mulDiv(BigInt(market.initialProbUpBps), PRICE_SCALE, BPS);
+  }
+  const currentSpot = spotPrice0(market.reserveUpUnits, market.reserveDownUnits);
+  const dt = tStop > market.twapLastTs ? BigInt(tStop - market.twapLastTs) : 0n;
+  const totalCum = market.twapCumUp + currentSpot * dt;
+  const elapsed = BigInt(tStop - market.startTime);
+  return elapsed > 0n ? totalCum / elapsed : currentSpot;
+}
+
+export interface LiveSolanaMarketSnapshot {
+  slot: number;
+  blockTimestamp: number;
+  config: DecodedConfig;
+  market: DecodedMarket;
+  position: DecodedPosition | null;
+  usdcBalanceUnits: bigint | null;
+  usdcAccountExists: boolean | null;
+  twap0: bigint;
+}
+
+/**
+ * Fetches live on-chain state directly from fresh Solana RPC (never from cached indexer memory).
+ * Open permissionless wallet access (zero allowlist queries).
+ */
+export async function fetchLiveSolanaMarketSnapshot(params: {
+  client: SolanaReadClient;
+  config: AppConfig;
+  marketId: string;
+  address?: string;
+}): Promise<LiveSolanaMarketSnapshot> {
+  const configPda = deriveConfigPda(params.config.programId).toBase58();
+  const marketPda = deriveMarketPda(params.config.programId, params.marketId).toBase58();
+
+  const keysToFetch = [configPda, marketPda];
+  let positionPda: string | null = null;
+  let traderUsdcAta: string | null = null;
+
+  if (params.address) {
+    positionPda = derivePositionPda(params.config.programId, marketPda, params.address).toBase58();
+    traderUsdcAta = deriveUsdcAta(params.address, params.config.usdcMint).toBase58();
+    keysToFetch.push(positionPda, traderUsdcAta);
+  }
+
+  const [slot, accountInfos] = await Promise.all([
+    params.client.getSlot(),
+    params.client.getMultipleAccountsInfo(keysToFetch),
+  ]);
+
+  const configInfo = accountInfos[0];
+  const marketInfo = accountInfos[1];
+  if (!configInfo) {
+    throw new Error(`Protocol Config PDA not initialized on-chain (${configPda}).`);
+  }
+  if (!marketInfo) {
+    throw new Error(`Market PDA not found on-chain (${marketPda}).`);
+  }
+
+  const decodedConfig = decodeConfigAccount(configPda, configInfo.data);
+  const decodedMarket = decodeMarketAccount(marketPda, marketInfo.data);
+
+  let decodedPosition: DecodedPosition | null = null;
+  let usdcBalanceUnits: bigint | null = null;
+  let usdcAccountExists: boolean | null = null;
+
+  if (params.address && positionPda && traderUsdcAta) {
+    const posInfo = accountInfos[2];
+    const ataInfo = accountInfos[3];
+    decodedPosition = posInfo ? decodePositionAccount(positionPda, posInfo.data) : null;
+    if (ataInfo) {
+      usdcAccountExists = true;
+      usdcBalanceUnits = AccountLayout.decode(ataInfo.data).amount;
+    } else {
+      usdcAccountExists = false;
+      usdcBalanceUnits = 0n;
+    }
+  }
+
+  const chainTime = await params.client.getBlockTime(slot).catch(() => null);
+  const blockTimestamp = chainTime ?? Math.floor(Date.now() / 1000);
+  const twap0 = computeLiveTwap0(decodedMarket, blockTimestamp);
+
+  return {
+    slot,
+    blockTimestamp,
+    config: decodedConfig,
+    market: decodedMarket,
+    position: decodedPosition,
+    usdcBalanceUnits,
+    usdcAccountExists,
+    twap0,
+  };
+}
+
+export async function fetchLivePythSpotUsd(
+  client: SolanaReadClient,
+  feedAccount: string,
+): Promise<number | null> {
+  try {
+    const info = await client.getAccountInfo(feedAccount);
+    if (!info) return null;
+    const parsed = parsePythPriceUpdateV2(info.data, info.owner.toBase58());
+    return Number(parsed.price) * 10 ** parsed.exponent;
+  } catch {
+    return null;
+  }
+}
+
+export function resolvedOutcomeNumber(market: DecodedMarket): number | null {
+  if (market.resolvedOutcome === OUTCOME_NONE) return null;
+  if (
+    market.resolvedOutcome === OUTCOME_UP ||
+    market.resolvedOutcome === OUTCOME_DOWN ||
+    market.resolvedOutcome === OUTCOME_VOID
+  ) {
+    return market.resolvedOutcome;
+  }
+  return market.resolvedOutcome;
+}

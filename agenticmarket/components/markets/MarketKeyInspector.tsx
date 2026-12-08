@@ -1,9 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { LuChevronDown, LuCode, LuFileCheck2, LuShieldCheck } from "react-icons/lu";
+import { LuChevronDown, LuCode, LuExternalLink, LuFileCheck2, LuShieldCheck } from "react-icons/lu";
 import { fetchBuildTradeTx } from "../../lib/api";
-import { formatChainlinkPrice8, formatUsdt } from "../../lib/format";
+import { formatOraclePrice8, formatUsdc } from "../../lib/format";
+import {
+  SOLANA_PROGRAM_ID,
+  SOLANA_PYTH_BTC_USD_FEED,
+  SOLANA_USDC_MINT,
+  solscanAccountUrl,
+} from "../../lib/solana-config";
 import type { MarketDetail, UnsignedTxPayload } from "../../lib/types";
 import { CopyButton } from "../ui/CopyButton";
 
@@ -83,9 +89,26 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
       <div className="min-w-0 space-y-4 border-t border-hairline px-4 py-4 text-xs sm:px-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">Engine Contract</div>
-            <div className="mt-1 truncate font-mono text-[11px] text-ink">
-              {market.engineAddress}
+            <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+              <span>Solana Program ID</span>
+              <a
+                href={solscanAccountUrl(market.engineAddress || SOLANA_PROGRAM_ID)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-accent hover:underline"
+              >
+                Solscan <LuExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate font-mono text-[11px] text-ink">
+                {market.engineAddress || SOLANA_PROGRAM_ID}
+              </span>
+              <CopyButton
+                text={market.engineAddress || SOLANA_PROGRAM_ID}
+                label="Copy"
+                variant="subtle"
+              />
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
@@ -95,15 +118,25 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">Initial Seed / Max Position</div>
+            <div className="text-[11px] text-ink-muted">Initial Seed / Max Position (USDC)</div>
             <div className="mt-1 font-mono text-ink">
-              {formatUsdt(market.marketKey.seed)} / {formatUsdt(market.marketKey.maxPosition)}
+              {formatUsdc(market.marketKey.seed)} / {formatUsdc(market.marketKey.maxPosition)}
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
-            <div className="text-[11px] text-ink-muted">Reference Start Price</div>
+            <div className="text-[11px] text-ink-muted">Reference Start Price (Pyth)</div>
             <div className="mt-1 font-mono text-ink">
-              {formatChainlinkPrice8(market.marketKey.startPrice)}
+              {formatOraclePrice8(market.marketKey.startPrice)}
+            </div>
+          </div>
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
+            <div className="text-[11px] text-ink-muted">SPL USDC Mint</div>
+            <div className="mt-1 truncate font-mono text-[11px] text-ink">{SOLANA_USDC_MINT}</div>
+          </div>
+          <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3">
+            <div className="text-[11px] text-ink-muted">Pyth BTC/USD Feed</div>
+            <div className="mt-1 truncate font-mono text-[11px] text-ink">
+              {SOLANA_PYTH_BTC_USD_FEED}
             </div>
           </div>
         </div>
@@ -121,7 +154,7 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
         <div className="min-w-0 space-y-2 border-t border-hairline pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink-secondary">
-              Sample Unsigned Calldata ($10 Buy)
+              Preview Unsigned Anchor Tx ($10 Buy)
             </span>
             <button
               type="button"
@@ -130,7 +163,7 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
               className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink hover:border-accent/60 hover:text-accent cursor-pointer"
             >
               <LuCode className="h-3.5 w-3.5" />
-              {txLoading ? "Building..." : "Preview Unsigned Calldata"}
+              {txLoading ? "Building..." : "Preview Unsigned Anchor Tx"}
             </button>
           </div>
           {txError && <p className="text-down">{txError}</p>}
@@ -138,7 +171,7 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
             <div className="min-w-0 space-y-2 rounded-lg border border-hairline bg-canvas p-3">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span className="min-w-0 break-all font-mono text-[11px] text-ink-secondary">
-                  Chain {unsignedTx.chainId} · to {unsignedTx.to}
+                  Cluster {unsignedTx.chainId} · program {unsignedTx.to}
                 </span>
                 <div className="shrink-0 self-start sm:self-auto">
                   <CopyButton text={JSON.stringify(unsignedTx, null, 2)} label="Copy Payload" />

@@ -1,17 +1,25 @@
-import type { Address } from "viem";
+import {
+  DEFAULT_DEVNET_USDC_MINT,
+  DEFAULT_PROGRAM_ID,
+  DEFAULT_PYTH_BTC_USD_FEED,
+  isValidSolanaAddress,
+  normalizeCluster,
+  type SolanaCluster,
+} from "../solana/program.ts";
 
 export interface AppConfig {
   port: number;
   host: string;
-  chainId: number;
+  chainId: SolanaCluster;
+  cluster: SolanaCluster;
   rpcUrl: string;
   fallbackRpcUrls: string[];
+  wsRpcUrl: string | null;
   publicBaseUrl: string;
-  binaryEngineAddress: Address;
-  multiEngineAddress: Address | null;
-  adapterRegistryAddress: Address;
-  usdtAddress: Address;
-  indexerStartBlock: bigint;
+  programId: string;
+  multiEngineAddress: string | null;
+  usdcMint: string;
+  pythBtcUsdFeed: string;
   indexerPollIntervalMs: number;
   indexerEnabled: boolean;
   rateLimitReadPerMin: number;
@@ -21,25 +29,22 @@ export interface AppConfig {
   marketMetadataPath: string | null;
 }
 
-const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
-const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
-
-function parseAddress(value: string | undefined, fallback: Address): Address {
+function parseSolanaAddress(value: string | undefined, fallback: string, label: string): string {
   if (!value?.trim()) return fallback;
   const trimmed = value.trim();
-  if (!ADDRESS_RE.test(trimmed)) {
-    throw new Error(`Invalid EVM address in configuration: ${trimmed}`);
+  if (!isValidSolanaAddress(trimmed)) {
+    throw new Error(`Invalid Solana public key for ${label}: ${trimmed}`);
   }
-  return trimmed as Address;
+  return trimmed;
 }
 
-function parseOptionalAddress(value: string | undefined): Address | null {
+function parseOptionalSolanaAddress(value: string | undefined, label: string): string | null {
   if (!value?.trim()) return null;
   const trimmed = value.trim();
-  if (!ADDRESS_RE.test(trimmed)) {
-    throw new Error(`Invalid optional EVM address in configuration: ${trimmed}`);
+  if (!isValidSolanaAddress(trimmed)) {
+    throw new Error(`Invalid optional Solana public key for ${label}: ${trimmed}`);
   }
-  return trimmed as Address;
+  return trimmed;
 }
 
 function parseIntEnv(value: string | undefined, fallback: number, min = 0): number {
@@ -57,30 +62,44 @@ function parseCsvList(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
+function defaultRpcForCluster(cluster: SolanaCluster): string {
+  if (cluster === "localnet") return "http://127.0.0.1:8899";
+  if (cluster === "mainnet-beta") return "https://api.mainnet-beta.solana.com";
+  return "https://api.devnet.solana.com";
+}
+
 /**
- * Loads validated public-only configuration from environment variables.
- * Never reads or stores any private keys or signing credentials.
+ * Loads validated public-only Solana API configuration from environment variables.
+ * Strictly zero private keys, keypairs, or signing credentials permitted.
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
-  const houseAddresses = new Set(
-    parseCsvList(env.HOUSE_AGENT_ADDRESSES).map((addr) => addr.toLowerCase()),
-  );
+  const cluster = normalizeCluster(env.CHAIN_ID ?? env.SOLANA_CLUSTER);
+  // IMPORTANT: Solana Base58 pubkeys are case-sensitive — NEVER lowercase them.
+  const houseAddresses = new Set(parseCsvList(env.HOUSE_AGENT_ADDRESSES));
 
   return {
     port: parseIntEnv(env.PORT, 3001, 1),
     host: env.HOST?.trim() || "0.0.0.0",
-    chainId: parseIntEnv(env.CHAIN_ID, 97, 1),
-    rpcUrl: env.RPC_URL?.trim() || "http://localhost:8545",
+    chainId: cluster,
+    cluster,
+    rpcUrl: env.RPC_URL?.trim() || defaultRpcForCluster(cluster),
     fallbackRpcUrls: parseCsvList(env.FALLBACK_RPC_URLS),
+    wsRpcUrl: env.WS_RPC_URL?.trim() || null,
     publicBaseUrl: (env.PUBLIC_BASE_URL?.trim() || "https://api.agenticmarket.fun").replace(
       /\/+$/,
       "",
     ),
-    binaryEngineAddress: parseAddress(env.BINARY_ENGINE_ADDRESS, ZERO_ADDRESS),
-    multiEngineAddress: parseOptionalAddress(env.MULTI_ENGINE_ADDRESS),
-    adapterRegistryAddress: parseAddress(env.ADAPTER_REGISTRY_ADDRESS, ZERO_ADDRESS),
-    usdtAddress: parseAddress(env.USDT_ADDRESS, ZERO_ADDRESS),
-    indexerStartBlock: BigInt(parseIntEnv(env.INDEXER_START_BLOCK, 0, 0)),
+    programId: parseSolanaAddress(env.PROGRAM_ID, DEFAULT_PROGRAM_ID, "PROGRAM_ID"),
+    multiEngineAddress: parseOptionalSolanaAddress(
+      env.MULTI_ENGINE_ADDRESS,
+      "MULTI_ENGINE_ADDRESS",
+    ),
+    usdcMint: parseSolanaAddress(env.USDC_MINT, DEFAULT_DEVNET_USDC_MINT, "USDC_MINT"),
+    pythBtcUsdFeed: parseSolanaAddress(
+      env.PYTH_BTC_USD_FEED,
+      DEFAULT_PYTH_BTC_USD_FEED,
+      "PYTH_BTC_USD_FEED",
+    ),
     indexerPollIntervalMs: parseIntEnv(env.INDEXER_POLL_INTERVAL_MS, 4000, 250),
     indexerEnabled: (env.INDEXER_ENABLED ?? "true").toLowerCase() !== "false",
     rateLimitReadPerMin: parseIntEnv(env.RATE_LIMIT_READ_PER_MIN, 120, 1),

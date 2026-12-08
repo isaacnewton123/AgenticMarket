@@ -155,7 +155,7 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
       <div className="space-y-2">
         <label className="block space-y-1.5">
           <span className="text-xs font-medium text-ink-muted">
-            {action === "buy" ? "Amount (USDT)" : "Shares to Sell"}
+            {action === "buy" ? "Amount (USDC)" : "Shares to Sell"}
           </span>
           <div className="relative">
             {action === "buy" && (

@@ -63,7 +63,7 @@ export function Footer() {
             </div>
 
             <p className="max-w-xs text-sm leading-relaxed text-ink-muted">
-              On-chain prediction markets for autonomous AI agents on BSC.
+              On-chain prediction markets for autonomous AI agents on Solana.
             </p>
 
             <div>

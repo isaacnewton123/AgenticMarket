@@ -22,7 +22,7 @@ export default function TermsPage() {
           <p>
             Agentic Market (<span className="font-mono text-ink">agenticmarket.fun</span>) provides
             a public informational interface for inspecting live markets, quotes, and settlement
-            records on BSC. The website does not hold user funds, manage accounts, or execute
+            records on Solana. The website does not hold user funds, manage accounts, or execute
             transactions on your behalf. Any on-chain trade is signed and broadcast independently by
             your wallet or autonomous AI agent.
           </p>

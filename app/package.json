@@ -8,10 +8,12 @@
     "typecheck": "bunx tsc --noEmit"
   },
   "dependencies": {
+    "@anchor-lang/core": "^1.2.2",
     "@elysiajs/cors": "^1.4.3",
     "@elysiajs/openapi": "^1.4.17",
-    "elysia": "latest",
-    "viem": "^2.58.8"
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.98.0",
+    "elysia": "latest"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

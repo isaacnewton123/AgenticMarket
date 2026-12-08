@@ -42,7 +42,7 @@ describe("Deterministic AI Curator & Resolver Validation Firewall", () => {
     expect(res.errors).toEqual([]);
   });
 
-  test("rejects lean seed (< 100 USDT) outside [1500, 8500] bps, accepts deep seed (>= 100 USDT) in [1000, 9000] bps", () => {
+  test("rejects lean seed (< 100 USDC) outside [1500, 8500] bps, accepts deep seed (>= 100 USDC) in [1000, 9000] bps", () => {
     const leanExtreme = validateTrendDraft(
       makeValidDraft({
         seedUnits: 60_000_000n,
@@ -63,8 +63,8 @@ describe("Deterministic AI Curator & Resolver Validation Firewall", () => {
     expect(deepExtreme.ok).toBe(true);
   });
 
-  test("enforces R_min >= 5 USDT (5_000_000 units) on post-seed reserves", () => {
-    // 30 USDT seed with [8500, 1500] gives r0 = floor(30e6 * 1500 / 8500) = 5_294_117 >= 5e6 (PASS)
+  test("enforces R_min >= 5 USDC (5_000_000 units) on post-seed reserves", () => {
+    // 30 USDC seed with [8500, 1500] gives r0 = floor(30e6 * 1500 / 8500) = 5_294_117 >= 5e6 (PASS)
     const okEdge = validateTrendDraft(
       makeValidDraft({
         seedUnits: 30_000_000n,
@@ -74,7 +74,7 @@ describe("Deterministic AI Curator & Resolver Validation Firewall", () => {
     );
     expect(okEdge.ok).toBe(true);
 
-    // 30 USDT multi-3 [8000, 1000, 1000] fails both lean bound AND R_min (3.75 USDT < 5 USDT)
+    // 30 USDC multi-3 [8000, 1000, 1000] fails both lean bound AND R_min (3.75 USDC < 5 USDC)
     const badDepth = validateTrendDraft(
       makeValidDraft({
         outcomes: ["A", "B", "C"],

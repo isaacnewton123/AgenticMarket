@@ -41,6 +41,10 @@ describe("GET /agent-setup/prompt.md route handler", () => {
     expect(body).toContain("build_redeem_batch_tx");
     expect(body.toLowerCase()).toContain("non-custodial");
     expect(body.toLowerCase()).toContain("unsigned");
+    expect(body).toContain("6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP");
+    expect(body).toContain("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+    expect(body).not.toContain("AdapterRegistry");
+    expect(body).not.toMatch(/agent id/i);
     expect(body).not.toMatch(PROHIBITED_BRAND_REGEX);
   });
 });
@@ -63,6 +67,10 @@ describe("GET /agent-setup/skill.md route handler", () => {
     expect(body).toContain("1000000");
     expect(body.toLowerCase()).toContain("non-custodial");
     expect(body.toLowerCase()).toContain("unsigned");
+    expect(body).toContain("6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP");
+    expect(body).toContain("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+    expect(body).not.toContain("AdapterRegistry");
+    expect(body).not.toMatch(/agent id/i);
     expect(body).not.toMatch(PROHIBITED_BRAND_REGEX);
   });
 });

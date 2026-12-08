@@ -1,5 +1,7 @@
 # ADR-0002: Monorepo Layout, Engineering Conventions & Guardrails
 
+> **Historical EVM Archive:** Superseded for the Solana Anchor workspace (`program/`) and stack in [ADR-0004](./0004-solana-port.md). Retained for historical convention context.
+
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Deciders:** Hanif (Operator / Lead Architect)

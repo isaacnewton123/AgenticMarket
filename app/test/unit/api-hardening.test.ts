@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { Keypair, Transaction } from "@solana/web3.js";
 import { createApp } from "../../src/app.ts";
+import { DEFAULT_DEVNET_USDC_MINT, DEFAULT_PROGRAM_ID } from "../../src/solana/program.ts";
 
-const TEST_ENGINE = "0x1111111111111111111111111111111111111111" as const;
-const TEST_REGISTRY = "0x2222222222222222222222222222222222222222" as const;
-const TEST_USDT = "0x3333333333333333333333333333333333333333" as const;
-const TEST_USER = "0x4444444444444444444444444444444444444444" as const;
+const TEST_PROGRAM = DEFAULT_PROGRAM_ID;
+const TEST_USDC = DEFAULT_DEVNET_USDC_MINT;
+const TEST_USER = Keypair.generate().publicKey.toBase58();
 
 function makeTestApp(rateLimitOverrides?: {
   rateLimitReadPerMin?: number;
@@ -13,10 +14,10 @@ function makeTestApp(rateLimitOverrides?: {
 }) {
   return createApp({
     config: {
-      chainId: 97,
-      binaryEngineAddress: TEST_ENGINE,
-      adapterRegistryAddress: TEST_REGISTRY,
-      usdtAddress: TEST_USDT,
+      chainId: "devnet",
+      cluster: "devnet",
+      programId: TEST_PROGRAM,
+      usdcMint: TEST_USDC,
       indexerEnabled: false,
       rateLimitReadPerMin: rateLimitOverrides?.rateLimitReadPerMin ?? 120,
       rateLimitRpcPerMin: rateLimitOverrides?.rateLimitRpcPerMin ?? 60,
@@ -25,8 +26,8 @@ function makeTestApp(rateLimitOverrides?: {
   });
 }
 
-describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", () => {
-  test("GET /llms.txt returns text/plain with dynamic addresses and zero legacy branding", async () => {
+describe("Solana API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", () => {
+  test("GET /llms.txt returns text/plain with Solana Program ID and zero legacy/Agent ID refs", async () => {
     const { app } = makeTestApp();
     const res = await app.handle(new Request("http://localhost/llms.txt"));
     expect(res.status).toBe(200);
@@ -35,9 +36,9 @@ describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", ()
 
     const text = await res.text();
     expect(text).toContain("Agentic Market (agenticmarket.fun)");
-    expect(text).toContain(TEST_ENGINE);
-    expect(text).toContain(TEST_REGISTRY);
-    expect(text).toContain(TEST_USDT);
+    expect(text).toContain(TEST_PROGRAM);
+    expect(text).toContain(TEST_USDC);
+    expect(text).toContain("solscan.io");
     expect(text).toContain("/docs");
     expect(text).toContain("/openapi.json");
     expect(text).toContain("/mcp");
@@ -45,11 +46,10 @@ describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", ()
     expect(text).toContain("/agent-setup/skill.md");
     expect(text).toContain("/history");
     expect(text).toContain("/price-feed");
-    const legacyNameA = ["Agent", "Predict"].join("");
-    const legacyNameB = ["Agentic", " Predict"].join("");
-    expect(text).not.toContain(legacyNameA);
-    expect(text).not.toContain(legacyNameB);
+    expect(text).toContain("/api/v1/portfolio/");
+    expect(text).not.toContain("AdapterRegistry");
     expect(text).not.toContain("Binance");
+    expect(text).not.toContain("BscScan");
   });
 
   test("GET /docs serves Scalar API Reference HTML and GET /openapi.json serves OpenAPI 3.1 schema", async () => {
@@ -77,6 +77,8 @@ describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", ()
     expect(spec.paths["/api/v1/markets/{id}/build-tx"]).toBeDefined();
     expect(spec.paths["/api/v1/build-approve-tx"]).toBeDefined();
     expect(spec.paths["/api/v1/build-redeem-batch-tx"]).toBeDefined();
+    expect(spec.paths["/api/v1/agents/{address}"]).toBeDefined();
+    expect(spec.paths["/api/v1/portfolio/{address}"]).toBeDefined();
     expect(spec.paths["/mcp"]).toBeDefined();
     expect(spec.paths["/llms.txt"]).toBeDefined();
   });
@@ -99,7 +101,7 @@ describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", ()
     }
   });
 
-  test("Cache-Control headers and validation errors match V5.0 spec", async () => {
+  test("Validation errors reject non-Solana addresses and /portfolio alias works", async () => {
     const { app } = makeTestApp();
 
     const marketsRes = await app.handle(new Request("http://localhost/api/v1/markets"));
@@ -107,28 +109,40 @@ describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", ()
     expect(marketsRes.headers.get("cache-control")).toContain("max-age=3");
 
     const approveRes = await app.handle(
-      new Request("http://localhost/api/v1/build-approve-tx?engine=binary&amount=50000000"),
+      new Request(
+        `http://localhost/api/v1/build-approve-tx?engine=binary&amount=50000000&address=${TEST_USER}`,
+      ),
     );
     expect(approveRes.status).toBe(200);
     expect(approveRes.headers.get("cache-control")).toBe("no-store");
     const approveBody = (await approveRes.json()) as {
       to: string;
-      value: string;
       data: string;
+      serializedTransaction: string;
       disclosure: string;
+      summary: { approvalRequired: boolean };
     };
-    expect(approveBody.to).toBe(TEST_USDT);
-    expect(approveBody.value).toBe("0");
-    expect(approveBody.data.startsWith("0x095ea7b3")).toBe(true); // ERC20 approve selector
-    expect(approveBody.disclosure).toContain("Unsigned calldata only");
+    expect(approveBody.to).toBe(TEST_USDC);
+    expect(approveBody.summary.approvalRequired).toBe(false);
+    expect(approveBody.disclosure).toContain("Unsigned Solana");
+    const tx = Transaction.from(Buffer.from(approveBody.serializedTransaction, "base64"));
+    expect(tx.signatures.every((s) => s.signature === null)).toBe(true);
 
-    // Invalid address on /agents/:address -> 400 VALIDATION_ERROR
-    const badAddrRes = await app.handle(
-      new Request("http://localhost/api/v1/agents/not-an-address"),
+    // Reject EVM 0x address on Solana /agents/:address & /portfolio/:address
+    const badRes1 = await app.handle(
+      new Request("http://localhost/api/v1/agents/0x1111111111111111111111111111111111111111"),
     );
-    expect(badAddrRes.status).toBe(400);
-    const badBody = (await badAddrRes.json()) as { error: { code: string } };
-    expect(badBody.error.code).toBe("VALIDATION_ERROR");
+    expect(badRes1.status).toBe(400);
+    expect(((await badRes1.json()) as { error: { code: string } }).error.code).toBe(
+      "VALIDATION_ERROR",
+    );
+
+    const portfolioRes = await app.handle(
+      new Request(`http://localhost/api/v1/portfolio/${TEST_USER}`),
+    );
+    expect(portfolioRes.status).toBe(200);
+    const portfolioJson = (await portfolioRes.json()) as { address: string };
+    expect(portfolioJson.address).toBe(TEST_USER);
   });
 
   test("Per-IP sliding-window rate limiter enforces 429 RATE_LIMITED", async () => {
@@ -159,7 +173,6 @@ describe("API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limits", ()
     const s2 = await app.handle(new Request("http://localhost/api/v1/stream", { headers }));
     expect(s2.status).toBe(429);
 
-    // Cancel first stream -> slot released
     await s1.body?.cancel();
     const s3 = await app.handle(new Request("http://localhost/api/v1/stream", { headers }));
     expect(s3.status).toBe(200);

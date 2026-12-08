@@ -1,5 +1,3 @@
-import type { Hex } from "viem";
-
 export type StreamEventType =
   | "market.created"
   | "price.updated"
@@ -11,7 +9,7 @@ export type StreamEventType =
 
 export interface StreamEvent {
   type: StreamEventType;
-  marketId: Hex;
+  marketId: `0x${string}`;
   engine: "binary" | "multi";
   timestamp: number;
   data: Record<string, unknown>;

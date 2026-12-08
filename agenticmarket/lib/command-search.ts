@@ -77,11 +77,11 @@ export const COMMAND_PAGES: readonly CommandItem[] = [
   },
 ];
 
-const EVM_ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;
+const SOLANA_ADDRESS_REGEX = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
-export function detectEvmAddressQuery(query: string): string | null {
+export function detectSolanaAddressQuery(query: string): string | null {
   const trimmed = query.trim();
-  return EVM_ADDRESS_REGEX.test(trimmed) ? trimmed : null;
+  return SOLANA_ADDRESS_REGEX.test(trimmed) ? trimmed : null;
 }
 
 export function filterCommandItems(
@@ -93,12 +93,12 @@ export function filterCommandItems(
   const normalized = trimmed.toLowerCase();
   const results: CommandItem[] = [];
 
-  const address = detectEvmAddressQuery(trimmed);
+  const address = detectSolanaAddressQuery(trimmed);
   if (address) {
     results.push({
-      id: `address-${address.toLowerCase()}`,
+      id: `address-${address}`,
       kind: "address",
-      label: `Inspect Agent ${address.slice(0, 8)}…${address.slice(-6)}`,
+      label: `Inspect Agent ${address.slice(0, 6)}…${address.slice(-4)}`,
       subtitle: "Jump directly to on-chain positions & PnL",
       href: `/agents/${address}`,
     });

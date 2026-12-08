@@ -1,70 +1,69 @@
 # Agentic Market — Off-Chain Operational Workers (`workers/`)
 
-> **Runtime:** Bun + TypeScript + `viem`
-> **Architecture Spec:** [Keeper, Resolver & Guardian Ops](../docs/operations/keeper-resolver-guardian.md) · [BSC Testnet Runbook](../docs/guides/testnet-deployment.md)
-> **Security Mandate:** Run **each mode in an isolated process** with its own least-privilege key. None of these keys may ever exist in `app/` or `agenticmarket/`.
+> **Runtime:** Bun + TypeScript + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token`
+> **Architecture Spec:** [Keeper, Resolver & Guardian Ops](../docs/operations/keeper-resolver-guardian.md) · [Devnet Runbook](../docs/DEVNET.md)
+> **Security Mandate:** Run **each mode in an isolated process** with its own least-privilege keypair. None of these keys may ever exist in `app/` or `agenticmarket/`.
 
 ---
 
 ## 1. Worker Modes & Commands
 
-Every worker launches through `workers/src/index.ts` using `--mode=<mode>` (and optional `--once` for single-tick execution / cron jobs):
+Every worker launches through `workers/src/index.ts` using `--mode=<mode>` (with optional `--once` and `--dry-run`):
 
-| Mode           | Script                                 | On-Chain Role            | Allowed Operations                                                                                                                                                 |
-| -------------- | -------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **`watcher`**  | `bun run watcher` (`--mode=watcher`)   | _Read-only (no key)_     | Continuous `INV-1` global solvency audit (`USDT.balanceOf(BinaryEngine) >= 1e12 * accountedUnits`), `1e12` boundary check, Vault & Leaky Bucket utilization alerts |
-| **`keeper`**   | `bun run keeper` (`--mode=keeper`)     | `KEEPER`                 | Deterministic BTC 1h & 4h `Price Engine` launches (`launchPriceMarketBatch`), Chainlink `endRoundId` bracketing (`phaseId + 1` rollover), and settlement sweeps    |
-| **`guardian`** | `bun run guardian` (`--mode=guardian`) | `GUARDIAN`               | Emergency `pause(key)` routed **exclusively** over MEV-protected private BSC RPC (`PRIVATE_RPC_URL` + `PRIVATE_RPC_FALLBACK_URL`)                                  |
-| **`curator`**  | `bun run curator` (`--mode=curator`)   | _Off-chain / `RESOLVER`_ | 3-tier LLM trend curation & cross-source resolution proposals gated by the deterministic validation & prompt-injection firewall + Phase 0 `DraftVetoQueue`         |
+| Mode           | Script                                 | On-Chain Role            | Allowed Operations                                                                                                                                                                     |
+| -------------- | -------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`watcher`**  | `bun run watcher` (`--mode=watcher`)   | _Read-only (no keypair)_ | Continuous `INV-1` global solvency audit (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), exact 6-decimal parity, Vault & Leaky Bucket utilization alerts            |
+| **`keeper`**   | `bun run keeper` (`--mode=keeper`)     | `Config.keeper`          | Deterministic BTC 1h & 4h `Price Engine` launches (`create_market`), per-market 64-entry `PriceRing` checkpoints (`post_price_checkpoint` every `~120s`), and `close_trading` triggers |
+| **`resolver`** | `bun run resolver` (`--mode=resolver`) | `Config.resolver`        | Bracketing Pyth BTC/USD `PriceRing` resolution (`propose_outcome`), cross-source Trend proposals, and post-window `finalize_and_sweep` calls                                           |
+| **`guardian`** | `bun run guardian` (`--mode=guardian`) | `Config.authority`       | Emergency `pause` routed over dedicated low-latency/private Solana RPC (`PRIVATE_RPC_URL` + `PRIVATE_RPC_FALLBACK_URL`)                                                                |
+| **`curator`**  | `bun run curator` (`--mode=curator`)   | _Off-chain / `resolver`_ | 3-tier LLM trend curation gated by the deterministic validation & prompt-injection firewall                                                                                            |
 
 ```bash
 cd workers
 bun install
 cp env.example .env
 
-# Verify types and all 13 unit + live Cancun Anvil INV-1 tests
+# Verify types and all 13 Pyth, validator & INV-1 watcher tests
 bun run typecheck
 bun test
 
-# One-shot live INV-1 global solvency check (exits non-zero on deficit)
-bun run src/index.ts --mode=watcher --once
+# One-shot Solana Devnet dry-runs (zero on-chain writes)
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=keeper --once --dry-run
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=resolver --once --dry-run
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=watcher --once --dry-run
 ```
 
 ---
 
 ## 2. Environment Variables (`workers/env.example`)
 
-Copy [`env.example`](./env.example) to `.env` locally (never commit `.env`). Provision **only** the private key needed by the active `--mode`:
+Copy [`env.example`](./env.example) to `.env` locally (never commit `.env`). Provision **only** the keypair needed by the active `--mode`:
 
-| Variable                                                                                                      | Default / Required                | Description                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `CHAIN_ID`                                                                                                    | `97` (`31337` local, `56` locked) | Target BSC chain ID                                                                                                |
-| `ALLOW_MAINNET_BROADCAST`                                                                                     | `false`                           | Safety lock; blocks chain `56` unless explicitly set to `true` by the Operator                                     |
-| `RPC_URL`, `FALLBACK_RPC_URLS`                                                                                | Required                          | Primary + comma-separated fallback BSC RPC URLs for Keeper / Watcher / Resolver                                    |
-| `PRIVATE_RPC_URL`, `PRIVATE_RPC_FALLBACK_URL`                                                                 | Required in `--mode=guardian`     | Dedicated MEV-protected private BSC RPC endpoints for `pause()`                                                    |
-| `BINARY_ENGINE_ADDRESS`, `ADAPTER_REGISTRY_ADDRESS`, `USDT_ADDRESS`, `BTC_USD_FEED_ADDRESS`                   | Required                          | Deployed V5.0 contract & Chainlink proxy addresses                                                                 |
-| `KEEPER_PRIVATE_KEY`                                                                                          | `--mode=keeper` only              | Dedicated `KEEPER` EOA signer                                                                                      |
-| `GUARDIAN_PRIVATE_KEY`                                                                                        | `--mode=guardian` only            | Dedicated `GUARDIAN` EOA signer                                                                                    |
-| `RESOLVER_PRIVATE_KEY`                                                                                        | Resolver submissions only         | Dedicated `RESOLVER` EOA signer                                                                                    |
-| `POLL_INTERVAL_MS`, `FEED_MAX_STALENESS_SEC`, `MIN_KEEPER_GAS_WEI`, `ACTIVE_FLOAT_UNITS`, `ALERT_WEBHOOK_URL` | Configurable                      | Polling cadence, Chainlink staleness cap (`7200s`), gas warning floor, and alert webhook                           |
-| `LLM_PRIMARY_*`, `LLM_NIM_*`, `LLM_GEMINI_*`, `LLM_TIMEOUT_MS`                                                | `--mode=curator` only             | 3-tier structured JSON LLM failover (`Nemotron 3 Ultra 550B` -> `NVIDIA NIM` -> `Gemini 3.5 Flash`, `30s` timeout) |
+| Variable                                                                                                           | Default / Required                           | Description                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `CHAIN_ID`                                                                                                         | `devnet` (`localnet`, `mainnet-beta` locked) | Target Solana cluster                                                                                          |
+| `ALLOW_MAINNET_BROADCAST`                                                                                          | `false`                                      | Safety lock; blocks `mainnet-beta` transactions unless explicitly set to `true`                                |
+| `RPC_URL`, `FALLBACK_RPC_URLS`                                                                                     | `https://api.devnet.solana.com`              | Primary + fallback Solana RPC URLs (OrbitFlare / Helius in production)                                         |
+| `PRIVATE_RPC_URL`, `PRIVATE_RPC_FALLBACK_URL`                                                                      | Required in `--mode=guardian`                | Dedicated Solana RPC endpoints for emergency `pause`                                                           |
+| `PROGRAM_ID`, `USDC_MINT`, `PYTH_BTC_USD_FEED`                                                                     | Canonical Devnet defaults                    | `agentic_market` program ID, SPL USDC mint, and Pyth `PriceUpdateV2` feed                                      |
+| `KEEPER_KEYPAIR_JSON` / `RESOLVER_KEYPAIR_JSON` / `AUTHORITY_KEYPAIR_JSON`                                         | Single-role only                             | Solana keypair JSON byte array or Base58 secret (never share across modes)                                     |
+| `POLL_INTERVAL_MS`, `CHECKPOINT_INTERVAL_SEC`, `FEED_MAX_STALENESS_SEC`, `MAX_CONF_BPS`, `MIN_KEEPER_SOL_LAMPORTS` | Configurable                                 | Cadence, `120s` checkpoint cadence, Pyth staleness/confidence bounds (`100` bps = `1%`), SOL fee warning floor |
+| `LLM_PRIMARY_*`, `LLM_NIM_*`, `LLM_GEMINI_*`, `LLM_TIMEOUT_MS`                                                     | `--mode=curator` only                        | 3-tier structured JSON LLM failover (`Nemotron 3 Ultra` -> `NVIDIA NIM` -> `Gemini Flash`, `30s` timeout)      |
 
 ---
 
 ## 3. Deterministic Validation & Prompt-Injection Firewall (`src/lib/validator.ts`)
 
-No LLM output ever reaches the chain without passing deterministic checks:
-
-- **Adaptive Seed & Probability Bounds (`OD-6`):** Enforces `initialProbBps` sum `== 10_000`, `[15%, 85%]` for lean seeds (`< 100 USDT`), `[10%, 90%]` for deep seeds (`>= 100 USDT`), and hard post-seed reserve floor `R_min >= 5 USDT`.
+- **Adaptive Seed & Probability Bounds:** Enforces `initialProbBps` sum `== 10_000`, `[15%, 85%]` for lean seeds (`< 100 USDC`), `[10%, 90%]` for deep seeds (`>= 100 USDC`), and hard post-seed reserve floor `R_min >= 5 USDC`.
 - **MECE Enforcement:** Requires outcome slot 5 = `"Other"` whenever `contestantsCount > 5`.
-- **Truth Source Whitelist & Quorum:** Rejects non-whitelisted domains and single-wiki sources (e.g., Liquipedia alone); enforces `>= 2` independent whitelisted domains for high-value cross-source resolution quorum and `>= 10m` pre-match cutoff buffers for sports/esports.
-- **Prompt-Injection Sanitizer:** Strips HTML scripts/hidden nodes and neutralizes imperative instruction strings before passing external source text to the Resolver model.
-- **Canonical Rules Hashing (`src/lib/market-rules.ts`):** Canonicalizes `rules` JSON and computes `rulesHash = keccak256(...)`.
+- **Truth Source Whitelist & Quorum:** Rejects non-whitelisted domains and single-wiki sources; enforces `>= 2` independent whitelisted domains and `>= 10m` pre-match cutoff buffers for sports/esports.
+- **Prompt-Injection Sanitizer:** Strips HTML scripts/hidden nodes and neutralizes imperative instruction strings.
+- **Canonical Rules Hashing (`src/lib/market-rules.ts`):** Canonicalizes `rules` JSON and computes `sha256` (`rulesHash`) matching the Anchor program.
 
 ---
 
 ## 4. Test Suite (`13 / 13` Passing)
 
-- `test/chainlink.test.ts` — `packRoundId`/`unpackRoundId`, same-phase bracketing, `phaseId + 1` rollover, and stale/non-positive `startPrice` rejection.
-- `test/solvency-watcher.test.ts` — Live Cancun Anvil `BinaryEngine` `INV-1` pass & simulated deficit detection.
-- `test/validator.test.ts` — Seed depth bounds, `R_min >= 5 USDT`, MECE slot-5 `"Other"`, domain whitelist, pre-match buffer, cross-source quorum, and prompt-injection sanitization.
+- `test/pyth.test.ts` — `PriceUpdateV2` parsing, owner/discriminator/full-verification/staleness/confidence guards, per-market 64-entry `PriceRing` bracketing, and `sha256` PDAs.
+- `test/solvency-watcher.test.ts` — `INV-1` global solvency audit checks and P0/P1 alert triggers.
+- `test/validator.test.ts` — Seed depth bounds, `R_min >= 5 USDC`, MECE slot-5 `"Other"`, domain whitelist, pre-match buffer, cross-source quorum, and prompt-injection sanitization.

@@ -11,20 +11,33 @@ All notable changes to **Agentic Market** (`agenticmarket.fun`) are tracked here
 
 ---
 
-## Unreleased
+## Unreleased — Solana Anchor Overhaul (`solana/full-port`)
+
+### Added
+
+- **Phase 3 — Off-Chain Stack, CI, Deploy & Docs Overhaul:**
+  - Removed legacy EVM contracts directory (`contract/`) after passing all pre-deletion Anchor/LiteSVM (`20/20`), Workers (`13/13`), Read Layer API (`21/21`), and Storefront (`21/21`) checks.
+  - Added `scripts/export-idl.ts` syncing `program/target/idl/agentic_market.json` into `app/src/solana/program.ts` (Anchor `BorshCoder`, PDA helpers, `sha256` Commit-to-ID hasher, `PriceUpdateV2` parser).
+  - Migrated `workers/` (`@anchor-lang/core`, `@solana/web3.js`, `@solana/spl-token`) for Keeper (`create_market` + per-market `PriceRing` checkpoints), Resolver (`propose_outcome` + `finalize_and_sweep`), and read-only `INV-1` Watcher; verified live Devnet dry-runs.
+  - Migrated `app/` (`ElysiaJS`) to fresh Solana Devnet RPC quoting, unsigned base64 Anchor transaction builders (`/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx` ATA helper), Anchor PDA/event indexer, and zero Agent Gate.
+  - Migrated `agenticmarket/` storefront UI, Solscan Devnet explorer links, Base58 lookup/command palette, `/agent-setup/*.md`, `scripts/dev-local.ts --smoke-test`, `deploy/`, `.github/workflows/ci.yml`, `docs/DEVNET.md`, and documentation suites.
+- **Phases 1–2 — Solana Anchor `1.2.2` Program (`agentic_market`):**
+  - Implemented all 15 instructions, per-market 64-entry `PriceRing` PDAs, native 6-decimal SPL USDC (`token_interface::transfer_checked`), Pyth `PriceUpdateV2` reader, two distinct pause switches, and `20/20` Rust/LiteSVM tests.
 
 ### Planned
 
-- Live BSC Testnet (`97`) BscScan verification pending `BSCSCAN_API_KEY` (addresses tracked in [ADRs & Deployments](/operations/adrs)).
-- Pre-Mainnet `EXT-1` / `OD-1` external verification gates (`AgentIdAdapter` mainnet-fork test against live SPACE ID `.ai` registry, Chainlink Mainnet proxy/heartbeat check via `cast`, MEV-protected private Guardian RPC, hardware/multisig role separation, and mainnet go/no-go decision).
-- 30 Agent ID recruitment ahead of the **9 Dec 2026** submission deadline.
-- `contract/`: `MultiEngine` V1.1 multi-outcome trend markets ($N \in [3, 5]$) with Verify-Don't-Compute sell hint solver.
+- Manual Operator Devnet deploy (`NO_DNA=1 anchor deploy --provider.cluster devnet`) per `docs/DEVNET.md`.
+- Final PR & merge of `solana/full-port` to `main` (Phase 4) ahead of the **9 Dec 2026** hackathon deadline.
 
 ---
 
+## Historical EVM Releases (`v0.4.0` & Earlier Archive)
+
+> The entries below record historical pre-port EVM testnet milestones on `main`. Legacy EVM contracts have been superseded by Solana (`ADR-0004`).
+
 ## `v0.4.0` — 2026-12-04
 
-First live **BSC Testnet (`chainId = 97`)** full-stack deployment, Cloudflare Workers storefront & docs (`agenticmarket.fun`, `docs.agenticmarket.fun`), isolated VPS Docker stack (`api.agenticmarket.fun`), end-to-end on-chain smoke cycle, `INV-1` solvency verification, and push-to-deploy CI/CD.
+First live **historical EVM testnet** deployment, Cloudflare Workers storefront & docs (`agenticmarket.fun`, `docs.agenticmarket.fun`), isolated VPS Docker stack (`api.agenticmarket.fun`), end-to-end smoke cycle, and push-to-deploy CI/CD.
 
 ### Added
 
