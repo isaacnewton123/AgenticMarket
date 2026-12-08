@@ -83,7 +83,8 @@ export function feeBps(
 ): bigint {
   const dyn = dynamicFeeBps(marketType, cutoffTime, nowTs);
   const open = openingFeeBps(marketType, startTime, nowTs);
-  return dyn > open ? dyn : open;
+  if (dyn > open) return dyn;
+  return open;
 }
 
 /** Strict ceiling division fee in 6-decimal units (matches `math.rs::compute_fee`). */

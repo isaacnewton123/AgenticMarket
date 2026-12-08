@@ -66,7 +66,7 @@ export function buildPriceMarketRules(
   const endIso = new Date(estimatedEndTime * 1000).toISOString().slice(11, 16);
   return {
     version: "1.0",
-    question: `BTC/USD ${label} >= ${formatPrice8(startPrice8)} at ${endIso} UTC?`,
+    question: `BTC/USD ${label} ≥ ${formatPrice8(startPrice8)} by ${endIso} UTC?`,
     outcomes: ["UP", "DOWN"],
     truthSources: ["https://pyth.network/price-feeds/crypto-btc-usd"],
     resolutionLogic: `Resolves UP (outcome 0) if the bracketing Pyth PriceRing checkpoint at or before ${endIso} UTC has price >= startPrice (${formatPrice8(startPrice8)}); otherwise DOWN (outcome 1).`,
@@ -119,6 +119,25 @@ export async function runKeeperTick(params: {
   const authorityPubkey = params.authorityKeypair?.publicKey.toBase58() ?? params.config.programId;
   const keeperPubkey = params.keeperKeypair?.publicKey.toBase58() ?? params.config.programId;
 
+  // Fetch all on-chain Market accounts once up front so slot deduplication survives worker restarts
+  // and fails closed if RPC enumeration errors in live mode.
+  let marketAccounts: ReadonlyArray<{ pubkey: { toBase58(): string }; account: { data: Buffer } }> =
+    [];
+  try {
+    marketAccounts = await params.rpcPool.getProgramAccounts(params.config.programId, [
+      { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
+    ]);
+  } catch (err) {
+    if (!dryRun) throw err;
+  }
+
+  const decodedMarkets = marketAccounts.map((item) =>
+    decodeMarketAccount(item.pubkey.toBase58(), item.account.data),
+  );
+  const existingSlotKeys = new Set<string>(
+    decodedMarkets.filter((m) => m.kind !== "TrendBinary").map((m) => `${m.kind}:${m.endTime}`),
+  );
+
   // 1. Hourly BTC Market Launch
   const slots = computeAlignedPriceSlots(nowSec);
   let primarySlotMarketPda: string | null = null;
@@ -139,6 +158,15 @@ export async function runKeeperTick(params: {
     if (!primarySlotMarketPda) {
       primarySlotMarketPda = marketPda;
       primarySlotMarketId = marketIdHex;
+    }
+
+    const slotKey = `${input.kind}:${input.endTime}`;
+    if (existingSlotKeys.has(slotKey)) {
+      skipped.push({
+        marketId: marketIdHex,
+        reason: `Slot already has a market (${input.kind} endTime=${input.endTime})`,
+      });
+      continue;
     }
 
     const existing = await params.rpcPool.getAccountInfo(marketPda);
@@ -187,6 +215,7 @@ export async function runKeeperTick(params: {
       const txRes = await params.rpcPool.sendSpecs([spec], [params.authorityKeypair]);
       signatures.push(txRes.signature);
       launchedMarketIds.push(marketIdHex);
+      existingSlotKeys.add(slotKey);
     } catch (err) {
       skipped.push({
         marketId: marketIdHex,
@@ -196,18 +225,7 @@ export async function runKeeperTick(params: {
   }
 
   // 2. Per-Market PriceRing Checkpoints (120s cadence across Active | Closed Price markets)
-  let marketAccounts: ReadonlyArray<{ pubkey: { toBase58(): string }; account: { data: Buffer } }> =
-    [];
-  try {
-    marketAccounts = await params.rpcPool.getProgramAccounts(params.config.programId, [
-      { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
-    ]);
-  } catch (err) {
-    if (!dryRun) throw err;
-  }
-
-  for (const item of marketAccounts) {
-    const m = decodeMarketAccount(item.pubkey.toBase58(), item.account.data);
+  for (const m of decodedMarkets) {
     if (m.kind === "TrendBinary") continue;
     if (m.state !== "Active" && m.state !== "Closed") continue;
 

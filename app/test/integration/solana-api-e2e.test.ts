@@ -303,7 +303,9 @@ describe("Solana Read Layer End-to-End Integration (Indexer + Fresh-RPC Quote + 
     expect(buyBuildJson.programId).toBe(programId);
     const buyTx = Transaction.from(Buffer.from(buyBuildJson.serializedTransaction, "base64"));
     expect(buyTx.signatures.every((s) => s.signature === null)).toBe(true);
-    expect(BORSH_CODER.instruction.decode(buyTx.instructions[0]!.data)?.name).toBe("buy");
+    const buyIx = buyTx.instructions[0];
+    if (!buyIx) throw new Error("expected buy instruction");
+    expect(BORSH_CODER.instruction.decode(buyIx.data)?.name).toBe("buy");
 
     // 5. /quote fullExit=true works for sell
     const fullSellQuote = await app.handle(
@@ -361,7 +363,9 @@ describe("Solana Read Layer End-to-End Integration (Indexer + Fresh-RPC Quote + 
     expect(redeemJson.summary.estimatedPayoutUnits).toBe("17343609");
     const redeemTx = Transaction.from(Buffer.from(redeemJson.serializedTransaction, "base64"));
     expect(redeemTx.signatures.every((s) => s.signature === null)).toBe(true);
-    expect(BORSH_CODER.instruction.decode(redeemTx.instructions[0]!.data)?.name).toBe("redeem");
+    const redeemIx = redeemTx.instructions[0];
+    if (!redeemIx) throw new Error("expected redeem instruction");
+    expect(BORSH_CODER.instruction.decode(redeemIx.data)?.name).toBe("redeem");
 
     const batchRes = await app.handle(
       new Request(

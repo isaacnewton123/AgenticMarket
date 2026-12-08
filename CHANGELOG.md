@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Design Fidelity Layout Alignment:** Aligned `Navbar`, `Footer`, full-bleed `4px`-bordered Home sections (`56px` grid canvas, `max-w-6xl px-5` containers, `py-20 lg:py-24` / `py-24` vertical rhythm, traffic-light orderboard/demo windows, `4px`-divided `SecurityStatsStrip`, blue-header `<details>` FAQ accordions), and dashboard app pages (`PageHeader` full-bleed toolbar, `DashboardShell` `gap-5` layout, `StatGrid`/`StatCard` `text-3xl` KPI cards, and `Card`-wrapped tables) directly with `neobrutalism.dev` `saas-landing` and `dashboard` layout metrics.
   - **Responsive Breakpoint Fix Pass:** Fixed `cn(...)` class merging on badge primitives (`NetworkBadge` `hidden xl:inline-flex` now properly hides below `xl`), eliminated `768px`/`834px` tablet header and `360px` mobile viewport overflows, added intermediate 2-column tablet layouts (`Protocol Pillars`, `SecurityStatsStrip`, `/leaderboard`, `/developers`, `Footer`), ordered `/market/[id]` blocks as Header/Chart → Trade Panel → Activity/Rules below `lg` without vertical gaps on desktop, and ensured scrollable bordered tables and single-column stacking on mobile (`360px`–`390px`).
 
+### Fixed
+
+- **Keeper Slot Idempotency & Price Market Title Format ([`workers/src/services/price-engine.ts`](workers/src/services/price-engine.ts), [`docs/operations/keeper-resolver-guardian.md`](docs/operations/keeper-resolver-guardian.md)):**
+  - Deduplicated `Price1h` / `Price4h` slot launches in `runKeeperTick` by scanning on-chain `Market` accounts via `rpcPool.getProgramAccounts` and keying by `(kind, endTime)` before `create_market` (failing closed on live RPC enumeration errors), preventing duplicate markets for the same slot when live Pyth prices move across ticks or worker restarts.
+  - Updated auto-generated price market titles to use `≥` and `by HH:MM UTC?` (e.g., `BTC/USD 1H ≥ $46,543.97 by 16:00 UTC?`), covered by regression and unit tests in [`workers/test/price-engine.test.ts`](workers/test/price-engine.test.ts).
+
 ## [0.5.0] - 2026-12-08
 
 Full Solana Anchor (`1.2.2`) overhaul, Agent Gate removal, live **Solana Devnet** deployment, complete funded end-to-end settlement verification, and hackathon production release.

@@ -1,0 +1,251 @@
+import { describe, expect, test } from "bun:test";
+import { BN } from "@anchor-lang/core";
+import { type AccountInfo, Keypair, PublicKey } from "@solana/web3.js";
+import {
+  BORSH_CODER,
+  DEFAULT_DEVNET_USDC_MINT,
+  DEFAULT_PROGRAM_ID,
+  DEFAULT_PYTH_BTC_USD_FEED,
+  PYTH_BTC_USD_FEED_ID_HEX,
+  PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+  PYTH_RECEIVER_PROGRAM_ID,
+  type SerializedInstructionSpec,
+} from "../../app/src/solana/program.ts";
+import type { WorkerConfig } from "../src/config/env.ts";
+import type { SolanaRpcPool } from "../src/lib/rpc-pool.ts";
+import { buildPriceMarketRules, runKeeperTick } from "../src/services/price-engine.ts";
+
+function buildMockPythBuffer(price8: bigint, publishTime: number): Buffer {
+  const buf = Buffer.alloc(134);
+  Buffer.from(PYTH_PRICE_UPDATE_V2_DISCRIMINATOR).copy(buf, 0);
+  buf.writeUInt8(1, 40); // Full verification
+  const cleanFeed = PYTH_BTC_USD_FEED_ID_HEX.replace(/^0x/, "");
+  Buffer.from(cleanFeed, "hex").copy(buf, 41);
+  buf.writeBigInt64LE(price8, 73);
+  buf.writeBigUInt64LE(25_0000_0000n, 81);
+  buf.writeInt32LE(-8, 89);
+  buf.writeBigInt64LE(BigInt(publishTime), 93);
+  return buf;
+}
+
+function makeWorkerConfig(): WorkerConfig {
+  return {
+    chainId: "devnet",
+    allowMainnetBroadcast: false,
+    rpcUrl: "https://api.devnet.solana.com",
+    fallbackRpcUrls: [],
+    privateRpcUrl: null,
+    privateRpcFallbackUrl: null,
+    programId: DEFAULT_PROGRAM_ID,
+    usdcMint: DEFAULT_DEVNET_USDC_MINT,
+    pythBtcUsdFeed: DEFAULT_PYTH_BTC_USD_FEED,
+    authorityKeypairRaw: null,
+    keeperKeypairRaw: null,
+    guardianKeypairRaw: null,
+    resolverKeypairRaw: null,
+    pollIntervalMs: 15_000,
+    checkpointIntervalSec: 120,
+    feedMaxStalenessSec: 60,
+    maxConfBps: 100,
+    minKeeperSolLamports: 50_000_000n,
+    activeFloatUnits: 0n,
+    alertWebhookUrl: null,
+    llmTiers: [],
+    llmTimeoutMs: 15_000,
+  };
+}
+
+async function encodeMockMarketAccount(params: {
+  marketIdBytes: number[];
+  kind: "Price1h" | "Price4h";
+  startTime: number;
+  cutoffTime: number;
+  endTime: number;
+  startPrice8: bigint;
+  rulesHashBytes: number[];
+}): Promise<Buffer> {
+  const pub = Keypair.generate().publicKey;
+  return BORSH_CODER.accounts.encode("Market", {
+    market_id: params.marketIdBytes,
+    config: pub,
+    rules_hash: params.rulesHashBytes,
+    kind: params.kind === "Price1h" ? { Price1h: {} } : { Price4h: {} },
+    state: { Active: {} },
+    start_time: new BN(params.startTime),
+    cutoff_time: new BN(params.cutoffTime),
+    end_time: new BN(params.endTime),
+    dispute_window: new BN(0),
+    source_timeout: new BN(86_400),
+    twap_window: new BN(params.kind === "Price1h" ? 1800 : 3600),
+    seed: new BN(30_000_000),
+    max_position: new BN(45_000_000),
+    initial_prob_up_bps: 5000,
+    reserve_up: new BN(30_000_000),
+    reserve_down: new BN(30_000_000),
+    vault_shares_up: new BN(0),
+    vault_shares_down: new BN(0),
+    shares_outstanding_up: new BN(0),
+    shares_outstanding_down: new BN(0),
+    collateral: new BN(30_000_000),
+    fees_collected: new BN(0),
+    volume: new BN(0),
+    total_net_cost_basis: new BN(0),
+    void_pool: new BN(0),
+    void_total_basis: new BN(0),
+    start_price: new BN(params.startPrice8.toString()),
+    start_price_expo: -8,
+    end_price: new BN(0),
+    twap_cum_up: new BN(0),
+    twap_last_ts: new BN(params.startTime),
+    frozen_twap_up: new BN(0),
+    pause_time: new BN(0),
+    proposed_outcome: 255,
+    resolved_outcome: 255,
+    proposer: pub,
+    disputer: pub,
+    arbiter: pub,
+    proposed_at: new BN(0),
+    dispute_deadline: new BN(0),
+    dispute_time: new BN(0),
+    proposal_bond: new BN(0),
+    dispute_bond: new BN(0),
+    is_fallback_proposal: false,
+    is_rapid_void: false,
+    arbitrated: false,
+    swept: false,
+    bump: 255,
+    evidence_hash: "",
+    counter_evidence_hash: "",
+  });
+}
+
+describe("Solana Keeper Price Engine (Slot Idempotency & Title Format)", () => {
+  test("launches at most one market per (kind, endTime) slot across Pyth price moves and worker restarts", async () => {
+    // 2026-12-08 15:00:00 UTC (endTime = 16:00:00 UTC, non-4h boundary -> Price1h slot only)
+    const slotStart = 1_796_742_000;
+    let currentPythPrice8 = 46_543_9700_0000n;
+    let currentNowSec = slotStart + 10;
+
+    // Simulated on-chain accounts persisting across stateless worker restarts
+    const onChainMarkets = new Map<string, Buffer>();
+    const launchTxs: SerializedInstructionSpec[] = [];
+
+    const rpcPool: SolanaRpcPool = {
+      endpoints: ["https://mock-rpc.local"],
+      connections: [],
+      call: async () => {
+        throw new Error("call() unused in mock");
+      },
+      getAccountInfo: async (address: string): Promise<AccountInfo<Buffer> | null> => {
+        if (address === DEFAULT_PYTH_BTC_USD_FEED) {
+          return {
+            data: buildMockPythBuffer(currentPythPrice8, currentNowSec - 5),
+            executable: false,
+            lamports: 1_000_000,
+            owner: new PublicKey(PYTH_RECEIVER_PROGRAM_ID),
+          };
+        }
+        const marketBuf = onChainMarkets.get(address);
+        if (marketBuf) {
+          return {
+            data: marketBuf,
+            executable: false,
+            lamports: 1_000_000,
+            owner: new PublicKey(DEFAULT_PROGRAM_ID),
+          };
+        }
+        return null;
+      },
+      getMultipleAccountsInfo: async () => [],
+      getProgramAccounts: async () => {
+        return Array.from(onChainMarkets.entries()).map(([addr, data]) => ({
+          pubkey: new PublicKey(addr),
+          account: {
+            data,
+            executable: false,
+            lamports: 1_000_000,
+            owner: new PublicKey(DEFAULT_PROGRAM_ID),
+          },
+        }));
+      },
+      getSlot: async () => 1,
+      getBalance: async () => 1_000_000_000n,
+      sendSpecs: async (specs) => {
+        for (const spec of specs) {
+          const decoded = BORSH_CODER.instruction.decode(Buffer.from(spec.dataBase64, "base64"));
+          if (decoded?.name === "create_market") {
+            launchTxs.push(spec);
+            const marketPda = spec.accounts[1]?.pubkey;
+            const p = (decoded.data as { params: Record<string, unknown> }).params;
+            if (marketPda) {
+              const kindObj = p.kind as Record<string, unknown>;
+              const kind = "price4h" in kindObj ? "Price4h" : "Price1h";
+              onChainMarkets.set(
+                marketPda,
+                await encodeMockMarketAccount({
+                  marketIdBytes: p.market_id as number[],
+                  kind,
+                  startTime: Number((p.start_time as BN).toString()),
+                  cutoffTime: Number((p.cutoff_time as BN).toString()),
+                  endTime: Number((p.end_time as BN).toString()),
+                  startPrice8: currentPythPrice8,
+                  rulesHashBytes: p.rules_hash as number[],
+                }),
+              );
+            }
+          }
+        }
+        return { signature: `mock-sig-${launchTxs.length}`, logs: [] };
+      },
+    };
+
+    const authority = Keypair.generate();
+    const keeper = Keypair.generate();
+    const config = makeWorkerConfig();
+
+    // Tick 1: First tick in 15:00-16:00 UTC slot -> launches 1 market at $46,543.97
+    const tick1 = await runKeeperTick({
+      rpcPool,
+      config,
+      authorityKeypair: authority,
+      keeperKeypair: keeper,
+      dryRun: false,
+      nowSec: currentNowSec,
+    });
+    expect(tick1.launchedMarketIds).toHaveLength(1);
+    expect(launchTxs).toHaveLength(1);
+
+    // Tick 2: 2 minutes later in the SAME slot, fresh invocation (simulating worker restart)
+    // with a moved Pyth price ($46,812.40) -> MUST NOT launch a duplicate market
+    currentNowSec = slotStart + 130;
+    currentPythPrice8 = 46_812_4000_0000n;
+    const tick2 = await runKeeperTick({
+      rpcPool,
+      config,
+      authorityKeypair: authority,
+      keeperKeypair: keeper,
+      dryRun: false,
+      nowSec: currentNowSec,
+    });
+
+    expect(tick2.launchedMarketIds).toHaveLength(0);
+    expect(launchTxs).toHaveLength(1);
+    expect(
+      tick2.skipped.some((s) => s.reason.toLowerCase().includes("slot already has a market")),
+    ).toBe(true);
+  });
+
+  test("formats price-market titles cleanly with ≥ symbol and 'by HH:MM UTC?'", () => {
+    // 2026-12-08 16:00:00 UTC = 1_796_745_600
+    const end1h = 1_796_745_600;
+    const rules1h = buildPriceMarketRules("1h", 46_543_9700_0000n, end1h);
+    expect(rules1h.question).toBe("BTC/USD 1H ≥ $46,543.97 by 16:00 UTC?");
+    expect(rules1h.question).not.toContain(">=");
+
+    // 2026-12-08 20:00:00 UTC = 1_796_760_000
+    const end4h = 1_796_760_000;
+    const rules4h = buildPriceMarketRules("4h", 95_000_0000_0000n, end4h);
+    expect(rules4h.question).toBe("BTC/USD 4H ≥ $95,000.00 by 20:00 UTC?");
+    expect(rules4h.question).not.toContain(">=");
+  });
+});

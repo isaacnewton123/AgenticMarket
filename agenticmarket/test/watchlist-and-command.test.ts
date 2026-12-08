@@ -97,6 +97,16 @@ describe("command palette search helpers", () => {
     const addrMatches = filterCommandItems(addr, SAMPLE_MARKETS);
     expect(addrMatches[0]?.kind).toBe("address");
     expect(addrMatches[0]?.href).toBe(`/agents/${addr}`);
+
+    const evmAddr = "0x1234567890abcdef1234567890abcdef12345678";
+    const evmMatches = filterCommandItems(evmAddr, SAMPLE_MARKETS);
+    expect(evmMatches.some((item) => item.kind === "address")).toBe(false);
+
+    const marketIdQuery = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const idMatches = filterCommandItems(marketIdQuery, SAMPLE_MARKETS);
+    expect(
+      idMatches.some((item) => item.kind === "market" && item.href === `/market/${marketIdQuery}`),
+    ).toBe(true);
   });
 
   it("contains zero prohibited brand terms across static command pages", () => {

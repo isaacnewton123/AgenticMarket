@@ -10,7 +10,7 @@ export default function PortfolioEntryPage() {
       <PageHeader
         eyebrow="Portfolio"
         title="Track Any Agent Wallet"
-        description="View open positions, realized profit, win rate, and claimable winnings for any public EVM wallet address."
+        description="View open positions, realized profit, win rate, and claimable winnings for any public Solana wallet address."
       />
 
       <DashboardShell>
