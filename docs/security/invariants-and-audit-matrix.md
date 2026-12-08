@@ -145,7 +145,7 @@ When authoring `contract/test/invariants/EngineHandler.sol`:
 
 ## 6. Solana Anchor LiteSVM Test Matrix (`program/`, Phases 1–2)
 
-All 19 Rust tests (`4` pure math unit tests + `15` LiteSVM integration suites in `program/programs/agentic_market/tests/agentic_market.rs`) run without Agent ID gates against SPL `token_interface` and mock Pyth `PriceUpdateV2` accounts:
+All 20 Rust tests (`4` pure math unit tests + `16` LiteSVM integration suites in `program/programs/agentic_market/tests/agentic_market.rs`) run without Agent ID gates against SPL `token_interface` and mock Pyth `PriceUpdateV2` accounts:
 
 | Test Case | Invariants & Failure Modes Verified |
 | --- | --- |
@@ -158,5 +158,6 @@ All 19 Rust tests (`4` pure math unit tests + `15` LiteSVM integration suites in
 | `test_phase2_arbiter_dead_man_switch_7_days` | Rejects before `dispute_time + 7d`; settles `Void` with mutual bond refunds (zero slash) and full `redeem_void` refund at `>= 7d`. |
 | `test_phase2_pause_unpause_and_72h_auto_expiry` | Distinguishes per-market one-way `Paused` (`PauseIsOneWay`, `6h` rapid `VOID`, `72h` -> `Void`) and global `Config` pause switch (`buy`/`create_market` blocked, `unpause(None)` clears, `72h` auto-expiry); `sell`/`redeem`/`redeem_void` never blocked. |
 | `test_phase2_stale_pyth_checkpoint_at_resolution_reverts` | Non-keeper checkpoint rejection; rejects bracketing checkpoint older than `2 * price_heartbeat_secs` (`PythPriceStale`). |
+| `test_phase2_per_market_price_ring_isolation_and_12h_fallback` | Overlapping BTC markets A & B on the same feed; 70 checkpoints (>12h) on B leave A's per-market ring untouched; rejects cross-market ring substitution and post-`Proposed` writes; resolves A's real `OUTCOME_UP` via `12h` fallback, finalizes, and redeems `1:1` USDC. |
 
-> **Note (`INV-3` / Shared `PriceRing`):** On Solana Phase 2, `PriceRing` (`seeds = ["price_ring", feed_id]`, 64 entries) holds keeper-posted Pyth BTC/USD checkpoints (~126m retention at ~120s cadence), while `Market.twap_cum_up` holds the per-market $N-1$ scalar accumulator stopped at $t_{\text{stop}}$ (`PORTING-NOTES.md` §6).
+> **Note (`INV-3` / Per-Market `PriceRing`):** On Solana Phase 2, each market owns an isolated `PriceRing` PDA (`seeds = ["price_ring", market.key()]`, 64 entries) created in `create_market` and writable only while `Active` or `Closed`, while `Market.twap_cum_up` holds the per-market $N-1$ scalar accumulator stopped at $t_{\text{stop}}$ (`PORTING-NOTES.md` §6).

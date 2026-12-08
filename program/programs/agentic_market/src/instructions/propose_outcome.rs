@@ -57,7 +57,7 @@ pub struct ProposeOutcome<'info> {
     pub vault_token_account: Box<InterfaceAccount<'info, TokenAccount>>,
 
     #[account(
-        seeds = [PRICE_RING_SEED, price_ring.feed_id.as_ref()],
+        seeds = [PRICE_RING_SEED, market.key().as_ref()],
         bump = price_ring.bump,
     )]
     pub price_ring: Option<Box<Account<'info, PriceRing>>>,
@@ -132,6 +132,7 @@ pub fn handle_propose_outcome(
             .price_ring
             .as_ref()
             .ok_or_else(|| error!(ErrorCode::MissingAccount))?;
+        require_keys_eq!(ring.market, market_key, ErrorCode::InvalidMarketParams);
         require_keys_eq!(ring.config, config_key, ErrorCode::InvalidMarketParams);
         require!(
             ring.feed_id == ctx.accounts.config.pyth_btc_feed_id,

@@ -4,7 +4,7 @@ use anchor_spl::token_interface::TokenAccount;
 use crate::constants::{
     BALANCED_PROB_BPS, CONFIG_SEED, MARKET_SEED, MAX_DISPUTE_WINDOW, MAX_SOURCE_TIMEOUT,
     MAX_TWAP_WINDOW, MIN_DISPUTE_WINDOW, MIN_SOURCE_TIMEOUT, MIN_TWAP_WINDOW, OUTCOME_NONE,
-    PERIOD_1H, PERIOD_4H, VAULT_SEED,
+    PERIOD_1H, PERIOD_4H, PRICE_RING_SEED, VAULT_SEED,
 };
 use crate::error::ErrorCode;
 use crate::events::MarketCreated;
@@ -12,6 +12,7 @@ use crate::math::{calc_seed, leaky_bucket_debit, max_position_cap};
 use crate::pyth::read_verified_price;
 use crate::state::{
     compute_market_id, Config, CreateMarketParams, Market, MarketKind, MarketState,
+    PriceCheckpoint, PriceRing,
 };
 
 /// Create and seed a new binary Price or Trend market from internal Vault liquidity.
@@ -44,6 +45,15 @@ pub struct CreateMarket<'info> {
         bump,
     )]
     pub market: Box<Account<'info, Market>>,
+
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + PriceRing::INIT_SPACE,
+        seeds = [PRICE_RING_SEED, market.key().as_ref()],
+        bump,
+    )]
+    pub price_ring: Box<Account<'info, PriceRing>>,
 
     /// CHECK: Verified in `pyth::read_verified_price` for Price1h/Price4h markets.
     pub pyth_price_update: Option<UncheckedAccount<'info>>,
@@ -162,9 +172,12 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
     let seq = config.next_seq()?;
     config.assert_solvency(ctx.accounts.vault_token_account.amount)?;
 
+    let config_key = config.key();
+    let pyth_btc_feed_id = config.pyth_btc_feed_id;
+
     let market = &mut ctx.accounts.market;
     market.market_id = params.market_id;
-    market.config = config.key();
+    market.config = config_key;
     market.rules_hash = params.rules_hash;
     market.kind = params.kind;
     market.state = MarketState::Active;
@@ -217,10 +230,28 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
 
     market.assert_invariants()?;
 
+    let price_ring = &mut ctx.accounts.price_ring;
+    price_ring.market = market.key();
+    price_ring.config = config_key;
+    price_ring.feed_id = if matches!(params.kind, MarketKind::Price1h | MarketKind::Price4h) {
+        pyth_btc_feed_id
+    } else {
+        [0u8; 32]
+    };
+    price_ring.head = 0;
+    price_ring.count = 0;
+    price_ring.last_timestamp = 0;
+    price_ring.bump = ctx.bumps.price_ring;
+    for cp in price_ring.checkpoints.iter_mut() {
+        *cp = PriceCheckpoint::default();
+    }
+    price_ring._reserved = [0u8; 32];
+
     emit!(MarketCreated {
         seq,
         market_id: market.market_id,
         market: market.key(),
+        price_ring: price_ring.key(),
         kind: market.kind,
         start_time: market.start_time,
         cutoff_time: market.cutoff_time,

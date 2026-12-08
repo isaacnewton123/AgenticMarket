@@ -5,16 +5,13 @@ use anchor_spl::token_2022::spl_token_2022::extension::{
 use anchor_spl::token_2022::spl_token_2022::state::Mint as SplMint2022;
 use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
-use crate::constants::{
-    CONFIG_SEED, MAX_ALLOWED_CONF_BPS, MIN_SEED, PRICE_RING_SEED, USDC_DECIMALS, VAULT_SEED,
-};
+use crate::constants::{CONFIG_SEED, MAX_ALLOWED_CONF_BPS, MIN_SEED, USDC_DECIMALS, VAULT_SEED};
 use crate::error::ErrorCode;
 use crate::events::ConfigInitialized;
-use crate::state::{Config, InitializeParams, PriceCheckpoint, PriceRing};
+use crate::state::{Config, InitializeParams};
 
-/// Initialize the singleton protocol Config PDA, PDA-owned SPL USDC vault, and PriceRing.
+/// Initialize the singleton protocol Config PDA and PDA-owned SPL USDC vault.
 #[derive(Accounts)]
-#[instruction(params: InitializeParams)]
 pub struct Initialize<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
@@ -44,20 +41,11 @@ pub struct Initialize<'info> {
     )]
     pub vault_token_account: Box<InterfaceAccount<'info, TokenAccount>>,
 
-    #[account(
-        init,
-        payer = authority,
-        space = 8 + PriceRing::INIT_SPACE,
-        seeds = [PRICE_RING_SEED, params.pyth_btc_feed_id.as_ref()],
-        bump,
-    )]
-    pub price_ring: Box<Account<'info, PriceRing>>,
-
     pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
 }
 
-/// Validate USDC mint/extension constraints and persist initial Config & PriceRing state.
+/// Validate USDC mint/extension constraints and persist initial Config state.
 pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> Result<()> {
     require!(
         params.feed_max_staleness > 0,
@@ -155,18 +143,6 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> 
     config.event_seq = 0;
     config._reserved = [0u8; 64];
 
-    let price_ring = &mut ctx.accounts.price_ring;
-    price_ring.config = config.key();
-    price_ring.feed_id = params.pyth_btc_feed_id;
-    price_ring.head = 0;
-    price_ring.count = 0;
-    price_ring.last_timestamp = 0;
-    price_ring.bump = ctx.bumps.price_ring;
-    for cp in price_ring.checkpoints.iter_mut() {
-        *cp = PriceCheckpoint::default();
-    }
-    price_ring._reserved = [0u8; 32];
-
     let seq = config.next_seq()?;
     config.assert_solvency(ctx.accounts.vault_token_account.amount)?;
 
@@ -179,7 +155,6 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> 
         arbiter: config.arbiter,
         usdc_mint: config.usdc_mint,
         vault_token_account: config.vault_token_account,
-        price_ring: price_ring.key(),
         max_outflow_per_window: config.max_outflow_per_window,
         max_seed_per_market: config.max_seed_per_market,
         price_heartbeat_secs: config.price_heartbeat_secs,

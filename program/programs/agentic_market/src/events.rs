@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 
 use crate::state::MarketKind;
 
-/// Emitted when the global Config singleton, USDC vault, and PriceRing are initialized.
+/// Emitted when the global Config singleton and PDA-owned USDC vault are initialized.
 #[event]
 pub struct ConfigInitialized {
     pub seq: u64,
@@ -13,7 +13,6 @@ pub struct ConfigInitialized {
     pub arbiter: Pubkey,
     pub usdc_mint: Pubkey,
     pub vault_token_account: Pubkey,
-    pub price_ring: Pubkey,
     pub max_outflow_per_window: u64,
     pub max_seed_per_market: u64,
     pub price_heartbeat_secs: u64,
@@ -30,12 +29,13 @@ pub struct VaultFunded {
     pub timestamp: i64,
 }
 
-/// Emitted when a new Price or Trend market is created and seeded from Vault liquidity.
+/// Emitted when a new Price or Trend market (and its PriceRing PDA) is created and seeded from Vault liquidity.
 #[event]
 pub struct MarketCreated {
     pub seq: u64,
     pub market_id: [u8; 32],
     pub market: Pubkey,
+    pub price_ring: Pubkey,
     pub kind: MarketKind,
     pub start_time: i64,
     pub cutoff_time: i64,
@@ -67,10 +67,12 @@ pub struct TradeExecuted {
     pub timestamp: i64,
 }
 
-/// Emitted whenever the keeper records a verified Pyth checkpoint into PriceRing.
+/// Emitted whenever the keeper records a verified Pyth checkpoint into a market's PriceRing.
 #[event]
 pub struct PriceCheckpointPosted {
     pub seq: u64,
+    pub market_id: [u8; 32],
+    pub market: Pubkey,
     pub feed_id: [u8; 32],
     pub timestamp: i64,
     pub price: u64,

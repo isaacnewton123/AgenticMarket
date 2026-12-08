@@ -50,8 +50,8 @@ fn vault_pda() -> (Pubkey, u8) {
     Pubkey::find_program_address(&[VAULT_SEED], &agentic_market::id())
 }
 
-fn price_ring_pda(feed_id: &[u8; 32]) -> (Pubkey, u8) {
-    Pubkey::find_program_address(&[PRICE_RING_SEED, feed_id.as_ref()], &agentic_market::id())
+fn price_ring_pda(market: &Pubkey) -> (Pubkey, u8) {
+    Pubkey::find_program_address(&[PRICE_RING_SEED, market.as_ref()], &agentic_market::id())
 }
 
 fn market_pda(market_id: &[u8; 32]) -> (Pubkey, u8) {
@@ -300,7 +300,6 @@ impl TestEnv {
 
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
-        let (ring, _) = price_ring_pda(&PYTH_BTC_USD_FEED_ID);
         let init_ix = Instruction::new_with_bytes(
             agentic_market::id(),
             &agentic_market::instruction::Initialize {
@@ -322,7 +321,6 @@ impl TestEnv {
                 config,
                 usdc_mint,
                 vault_token_account: vault,
-                price_ring: ring,
                 token_program: token_program_id(),
                 system_program: system_program::ID,
             }
@@ -397,15 +395,21 @@ impl TestEnv {
         );
     }
 
-    fn post_checkpoint_as(&mut self, signer: &Keypair, pyth_account: Pubkey) -> TxResult {
+    fn post_checkpoint_as(
+        &mut self,
+        signer: &Keypair,
+        market: Pubkey,
+        pyth_account: Pubkey,
+    ) -> TxResult {
         let (config, _) = config_pda();
-        let (ring, _) = price_ring_pda(&PYTH_BTC_USD_FEED_ID);
+        let (ring, _) = price_ring_pda(&market);
         let ix = Instruction::new_with_bytes(
             agentic_market::id(),
             &agentic_market::instruction::PostPriceCheckpoint {}.data(),
             agentic_market::accounts::PostPriceCheckpoint {
                 keeper: signer.pubkey(),
                 config,
+                market,
                 price_ring: ring,
                 pyth_price_update: pyth_account,
             }
@@ -418,6 +422,7 @@ impl TestEnv {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let (market, _) = market_pda(&params.market_id);
+        let (ring, _) = price_ring_pda(&market);
         let ix = Instruction::new_with_bytes(
             agentic_market::id(),
             &agentic_market::instruction::CreateMarket { params }.data(),
@@ -426,6 +431,7 @@ impl TestEnv {
                 config,
                 vault_token_account: vault,
                 market,
+                price_ring: ring,
                 pyth_price_update: pyth_opt,
                 system_program: system_program::ID,
             }
@@ -531,7 +537,7 @@ impl TestEnv {
     ) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
-        let (ring, _) = price_ring_pda(&PYTH_BTC_USD_FEED_ID);
+        let (ring, _) = price_ring_pda(&market);
         let ix = Instruction::new_with_bytes(
             agentic_market::id(),
             &agentic_market::instruction::ProposeOutcome {
@@ -1129,13 +1135,13 @@ fn test_phase2_full_lifecycle_price_and_redeem() {
     let pyth = env.pyth_feed;
     set_clock(&mut env.svm, params.end_time - 30);
     env.update_pyth(9_600_000_000_000, 50_000_000, -8, params.end_time - 30);
-    let cp1_meta = env.post_checkpoint_as(&keeper, pyth).unwrap();
+    let cp1_meta = env.post_checkpoint_as(&keeper, market, pyth).unwrap();
     let cp1_evt: PriceCheckpointPosted = find_anchor_event(&cp1_meta).unwrap();
     assert_eq!(cp1_evt.ring_count, 1);
 
     set_clock(&mut env.svm, params.end_time + 30);
     env.update_pyth(9_610_000_000_000, 50_000_000, -8, params.end_time + 30);
-    env.post_checkpoint_as(&keeper, pyth).unwrap();
+    env.post_checkpoint_as(&keeper, market, pyth).unwrap();
 
     // Contradicting DOWN proposal fails OutcomeMismatchWithOracle; UP proposal succeeds
     let resolver = Keypair::new_from_array(env.resolver.to_bytes()[..32].try_into().unwrap());
@@ -1680,18 +1686,18 @@ fn test_phase2_stale_pyth_checkpoint_at_resolution_reverts() {
     env.create_market(params, Some(pyth)).unwrap();
 
     // Unauthorized keeper rejected
-    assert!(env.post_checkpoint_as(&resolver, pyth).is_err());
+    assert!(env.post_checkpoint_as(&resolver, market, pyth).is_err());
 
     // Qualifying checkpoint is at end_time - 241s (> 2 * 120s heartbeat), followed by end_time + 10s
     let stale_cp_ts = params.end_time - 241;
     set_clock(&mut env.svm, stale_cp_ts);
     env.update_pyth(9_600_000_000_000, 50_000_000, -8, stale_cp_ts);
-    env.post_checkpoint_as(&keeper, pyth).unwrap();
+    env.post_checkpoint_as(&keeper, market, pyth).unwrap();
 
     let post_ts = params.end_time + 10;
     set_clock(&mut env.svm, post_ts);
     env.update_pyth(9_610_000_000_000, 50_000_000, -8, post_ts);
-    env.post_checkpoint_as(&keeper, pyth).unwrap();
+    env.post_checkpoint_as(&keeper, market, pyth).unwrap();
 
     // Proposal must revert PythPriceStale because qualifying checkpoint age (241s) > 2*heartbeat (240s)
     assert!(env
@@ -1718,13 +1724,13 @@ fn test_phase2_stale_pyth_checkpoint_at_resolution_reverts() {
     // Verify ring account count increases and freshly bracketing checkpoints resolve cleanly
     set_clock(&mut env2.svm, params2.end_time - 120);
     env2.update_pyth(9_400_000_000_000, 50_000_000, -8, params2.end_time - 120);
-    env2.post_checkpoint_as(&keeper2, pyth2).unwrap();
+    env2.post_checkpoint_as(&keeper2, mkt2, pyth2).unwrap();
 
     set_clock(&mut env2.svm, params2.end_time + 5);
     env2.update_pyth(9_450_000_000_000, 50_000_000, -8, params2.end_time + 5);
-    env2.post_checkpoint_as(&keeper2, pyth2).unwrap();
+    env2.post_checkpoint_as(&keeper2, mkt2, pyth2).unwrap();
 
-    let (ring_key, _) = price_ring_pda(&PYTH_BTC_USD_FEED_ID);
+    let (ring_key, _) = price_ring_pda(&mkt2);
     let ring =
         PriceRing::try_deserialize(&mut env2.svm.get_account(&ring_key).unwrap().data.as_slice())
             .unwrap();
@@ -1739,4 +1745,302 @@ fn test_phase2_stale_pyth_checkpoint_at_resolution_reverts() {
         true,
     )
     .unwrap();
+}
+
+#[test]
+fn test_phase2_per_market_price_ring_isolation_and_12h_fallback() {
+    let mut env = TestEnv::new(5_000 * ONE_USDC, 500 * ONE_USDC, 3_000 * ONE_USDC);
+    let keeper = Keypair::new_from_array(env.keeper.to_bytes()[..32].try_into().unwrap());
+    let pyth = env.pyth_feed;
+
+    // Create two overlapping BTC/USD markets on the same feed (A and B)
+    let p_a = build_price_1h_params(100 * ONE_USDC, BASE_TS, 201);
+    let p_b = build_price_1h_params(100 * ONE_USDC, BASE_TS, 202);
+    let (mkt_a, _) = market_pda(&p_a.market_id);
+    let (mkt_b, _) = market_pda(&p_b.market_id);
+    env.create_market(p_a, Some(pyth)).unwrap();
+    env.create_market(p_b, Some(pyth)).unwrap();
+
+    // Trade both markets A and B
+    let (winner_a, winner_a_ata) = env.new_trader(500 * ONE_USDC);
+    let (loser_a, loser_a_ata) = env.new_trader(500 * ONE_USDC);
+    let (trader_b, trader_b_ata) = env.new_trader(500 * ONE_USDC);
+    let (fallback, fallback_ata) = env.new_trader(500 * ONE_USDC);
+
+    set_clock(&mut env.svm, BASE_TS + 200);
+    env.buy(mkt_a, &winner_a, winner_a_ata, OUTCOME_UP, 30 * ONE_USDC, 1)
+        .unwrap();
+    env.buy(mkt_a, &loser_a, loser_a_ata, OUTCOME_DOWN, 20 * ONE_USDC, 1)
+        .unwrap();
+    env.buy(mkt_b, &trader_b, trader_b_ata, OUTCOME_UP, 25 * ONE_USDC, 1)
+        .unwrap();
+
+    // Close trading on A and B at cutoff_time, then post bracketing checkpoints to A while A is Closed
+    set_clock(&mut env.svm, p_a.cutoff_time);
+    env.close_trading(&fallback, mkt_a).unwrap();
+    env.close_trading(&fallback, mkt_b).unwrap();
+
+    let a_pre_ts = p_a.end_time - 60;
+    set_clock(&mut env.svm, a_pre_ts);
+    env.update_pyth(9_650_000_000_000, 50_000_000, -8, a_pre_ts);
+    env.post_checkpoint_as(&keeper, mkt_a, pyth).unwrap();
+
+    let a_post_ts = p_a.end_time + 30;
+    set_clock(&mut env.svm, a_post_ts);
+    env.update_pyth(9_660_000_000_000, 50_000_000, -8, a_post_ts);
+    env.post_checkpoint_as(&keeper, mkt_a, pyth).unwrap();
+
+    // Post >64 checkpoints to Market B spanning >12 hours (70 * 650s = 45,500s > 43,200s)
+    // with a contradicting price ($90k DOWN) to prove zero cross-market interference or eviction.
+    for i in 1..=70i64 {
+        let ts = a_post_ts + i * 650;
+        set_clock(&mut env.svm, ts);
+        env.update_pyth(9_000_000_000_000, 50_000_000, -8, ts);
+        env.post_checkpoint_as(&keeper, mkt_b, pyth).unwrap();
+    }
+
+    let (ring_a_key, _) = price_ring_pda(&mkt_a);
+    let (ring_b_key, _) = price_ring_pda(&mkt_b);
+    let ring_a =
+        PriceRing::try_deserialize(&mut env.svm.get_account(&ring_a_key).unwrap().data.as_slice())
+            .unwrap();
+    let ring_b =
+        PriceRing::try_deserialize(&mut env.svm.get_account(&ring_b_key).unwrap().data.as_slice())
+            .unwrap();
+    assert_eq!(ring_a.count, 2);
+    assert_eq!(ring_a.market, mkt_a);
+    assert_eq!(ring_b.count, 64);
+    assert_eq!(ring_b.market, mkt_b);
+
+    // Passing Market B's ring when proposing Market A must be rejected
+    let (config_key, _) = config_pda();
+    let (vault_key, _) = vault_pda();
+    let bad_ring_ix = Instruction::new_with_bytes(
+        agentic_market::id(),
+        &agentic_market::instruction::ProposeOutcome {
+            outcome: OUTCOME_UP,
+            evidence_hash: "QmWrongRing".to_string(),
+        }
+        .data(),
+        agentic_market::accounts::ProposeOutcome {
+            proposer: fallback.pubkey(),
+            config: config_key,
+            market: mkt_a,
+            usdc_mint: env.usdc_mint,
+            proposer_usdc: fallback_ata,
+            vault_token_account: vault_key,
+            price_ring: Some(ring_b_key),
+            token_program: token_program_id(),
+        }
+        .to_account_metas(None),
+    );
+    assert!(send_ix(&mut env.svm, bad_ring_ix, &fallback, &[&fallback]).is_err());
+
+    // Now past A's 12h fallback delay (45,530s > 43,200s): fallback proposer proposes A's real UP outcome
+    let prop_meta = env
+        .propose_outcome(
+            &fallback,
+            fallback_ata,
+            mkt_a,
+            OUTCOME_UP,
+            "QmFallbackPriceA",
+            true,
+        )
+        .unwrap();
+    let prop_evt: OutcomeProposed = find_anchor_event(&prop_meta).unwrap();
+    assert!(prop_evt.is_fallback);
+    assert_eq!(prop_evt.outcome, OUTCOME_UP);
+    assert_eq!(prop_evt.end_price, 9_650_000_000_000);
+
+    // Posting to Market A once Proposed must be rejected
+    let late_cp_ts = a_post_ts + 71 * 650;
+    set_clock(&mut env.svm, late_cp_ts);
+    env.update_pyth(9_700_000_000_000, 50_000_000, -8, late_cp_ts);
+    assert!(env.post_checkpoint_as(&keeper, mkt_a, pyth).is_err());
+
+    // Finalize A after dispute window and redeem winners 1:1 USDC
+    set_clock(&mut env.svm, prop_evt.dispute_deadline + 1);
+    let fb_before = read_token_amount(&env.svm, &fallback_ata);
+    let fin_meta = env
+        .finalize_and_sweep(&fallback, mkt_a, Some(fallback_ata), None)
+        .unwrap();
+    let fin_evt: MarketFinalized = find_anchor_event(&fin_meta).unwrap();
+    assert_eq!(fin_evt.outcome, OUTCOME_UP);
+    let sweep_evt: MarketSwept = find_anchor_event(&fin_meta).unwrap();
+    assert_eq!(
+        read_token_amount(&env.svm, &fallback_ata),
+        fb_before + prop_evt.bond + sweep_evt.proposer_reward
+    );
+
+    let (w_pos_key, _) = position_pda(&mkt_a, &winner_a.pubkey());
+    let w_pos =
+        Position::try_deserialize(&mut env.svm.get_account(&w_pos_key).unwrap().data.as_slice())
+            .unwrap();
+    let w_before = read_token_amount(&env.svm, &winner_a_ata);
+    let l_before = read_token_amount(&env.svm, &loser_a_ata);
+
+    let r1 = env.redeem(&winner_a, winner_a_ata, mkt_a).unwrap();
+    let r1_evt: PositionRedeemed = find_anchor_event(&r1).unwrap();
+    assert_eq!(r1_evt.payout, w_pos.shares_up);
+    assert_eq!(
+        read_token_amount(&env.svm, &winner_a_ata),
+        w_before + w_pos.shares_up
+    );
+
+    let r2 = env.redeem(&loser_a, loser_a_ata, mkt_a).unwrap();
+    let r2_evt: PositionRedeemed = find_anchor_event(&r2).unwrap();
+    assert_eq!(r2_evt.payout, 0);
+    assert_eq!(read_token_amount(&env.svm, &loser_a_ata), l_before);
+
+    env.assert_global_solvency();
+}
+
+#[test]
+fn test_phase2_per_market_price_ring_isolation_and_12h_fallback() {
+    let mut env = TestEnv::new(5_000 * ONE_USDC, 500 * ONE_USDC, 3_000 * ONE_USDC);
+    let keeper = Keypair::new_from_array(env.keeper.to_bytes()[..32].try_into().unwrap());
+    let pyth = env.pyth_feed;
+
+    // Create two overlapping BTC/USD markets on the same feed (A and B)
+    let p_a = build_price_1h_params(100 * ONE_USDC, BASE_TS, 201);
+    let p_b = build_price_1h_params(100 * ONE_USDC, BASE_TS, 202);
+    let (mkt_a, _) = market_pda(&p_a.market_id);
+    let (mkt_b, _) = market_pda(&p_b.market_id);
+    env.create_market(p_a, Some(pyth)).unwrap();
+    env.create_market(p_b, Some(pyth)).unwrap();
+
+    // Trade both markets A and B
+    let (winner_a, winner_a_ata) = env.new_trader(500 * ONE_USDC);
+    let (loser_a, loser_a_ata) = env.new_trader(500 * ONE_USDC);
+    let (trader_b, trader_b_ata) = env.new_trader(500 * ONE_USDC);
+    let (fallback, fallback_ata) = env.new_trader(500 * ONE_USDC);
+
+    set_clock(&mut env.svm, BASE_TS + 200);
+    env.buy(mkt_a, &winner_a, winner_a_ata, OUTCOME_UP, 30 * ONE_USDC, 1)
+        .unwrap();
+    env.buy(mkt_a, &loser_a, loser_a_ata, OUTCOME_DOWN, 20 * ONE_USDC, 1)
+        .unwrap();
+    env.buy(mkt_b, &trader_b, trader_b_ata, OUTCOME_UP, 25 * ONE_USDC, 1)
+        .unwrap();
+
+    // Close trading on A and B at cutoff_time, then post bracketing checkpoints to A while A is Closed
+    set_clock(&mut env.svm, p_a.cutoff_time);
+    env.close_trading(&fallback, mkt_a).unwrap();
+    env.close_trading(&fallback, mkt_b).unwrap();
+
+    let a_pre_ts = p_a.end_time - 60;
+    set_clock(&mut env.svm, a_pre_ts);
+    env.update_pyth(9_650_000_000_000, 50_000_000, -8, a_pre_ts);
+    env.post_checkpoint_as(&keeper, mkt_a, pyth).unwrap();
+
+    let a_post_ts = p_a.end_time + 30;
+    set_clock(&mut env.svm, a_post_ts);
+    env.update_pyth(9_660_000_000_000, 50_000_000, -8, a_post_ts);
+    env.post_checkpoint_as(&keeper, mkt_a, pyth).unwrap();
+
+    // Post >64 checkpoints to Market B spanning >12 hours (70 * 650s = 45,500s > 43,200s)
+    // with a contradicting price ($90k DOWN) to prove zero cross-market interference or eviction.
+    for i in 1..=70i64 {
+        let ts = a_post_ts + i * 650;
+        set_clock(&mut env.svm, ts);
+        env.update_pyth(9_000_000_000_000, 50_000_000, -8, ts);
+        env.post_checkpoint_as(&keeper, mkt_b, pyth).unwrap();
+    }
+
+    let (ring_a_key, _) = price_ring_pda(&mkt_a);
+    let (ring_b_key, _) = price_ring_pda(&mkt_b);
+    let ring_a = PriceRing::try_deserialize(
+        &mut env.svm.get_account(&ring_a_key).unwrap().data.as_slice(),
+    )
+    .unwrap();
+    let ring_b = PriceRing::try_deserialize(
+        &mut env.svm.get_account(&ring_b_key).unwrap().data.as_slice(),
+    )
+    .unwrap();
+    assert_eq!(ring_a.count, 2);
+    assert_eq!(ring_a.market, mkt_a);
+    assert_eq!(ring_b.count, 64);
+    assert_eq!(ring_b.market, mkt_b);
+
+    // Passing Market B's ring when proposing Market A must be rejected
+    let (config_key, _) = config_pda();
+    let (vault_key, _) = vault_pda();
+    let bad_ring_ix = Instruction::new_with_bytes(
+        agentic_market::id(),
+        &agentic_market::instruction::ProposeOutcome {
+            outcome: OUTCOME_UP,
+            evidence_hash: "QmWrongRing".to_string(),
+        }
+        .data(),
+        agentic_market::accounts::ProposeOutcome {
+            proposer: fallback.pubkey(),
+            config: config_key,
+            market: mkt_a,
+            usdc_mint: env.usdc_mint,
+            proposer_usdc: fallback_ata,
+            vault_token_account: vault_key,
+            price_ring: Some(ring_b_key),
+            token_program: token_program_id(),
+        }
+        .to_account_metas(None),
+    );
+    assert!(send_ix(&mut env.svm, bad_ring_ix, &fallback, &[&fallback]).is_err());
+
+    // Now past A's 12h fallback delay (45,530s > 43,200s): fallback proposer proposes A's real UP outcome
+    let prop_meta = env
+        .propose_outcome(
+            &fallback,
+            fallback_ata,
+            mkt_a,
+            OUTCOME_UP,
+            "QmFallbackPriceA",
+            true,
+        )
+        .unwrap();
+    let prop_evt: OutcomeProposed = find_anchor_event(&prop_meta).unwrap();
+    assert!(prop_evt.is_fallback);
+    assert_eq!(prop_evt.outcome, OUTCOME_UP);
+    assert_eq!(prop_evt.end_price, 9_650_000_000_000);
+
+    // Posting to Market A once Proposed must be rejected
+    let late_cp_ts = a_post_ts + 71 * 650;
+    set_clock(&mut env.svm, late_cp_ts);
+    env.update_pyth(9_700_000_000_000, 50_000_000, -8, late_cp_ts);
+    assert!(env.post_checkpoint_as(&keeper, mkt_a, pyth).is_err());
+
+    // Finalize A after dispute window and redeem winners 1:1 USDC
+    set_clock(&mut env.svm, prop_evt.dispute_deadline + 1);
+    let fb_before = read_token_amount(&env.svm, &fallback_ata);
+    let fin_meta = env
+        .finalize_and_sweep(&fallback, mkt_a, Some(fallback_ata), None)
+        .unwrap();
+    let fin_evt: MarketFinalized = find_anchor_event(&fin_meta).unwrap();
+    assert_eq!(fin_evt.outcome, OUTCOME_UP);
+    let sweep_evt: MarketSwept = find_anchor_event(&fin_meta).unwrap();
+    assert_eq!(
+        read_token_amount(&env.svm, &fallback_ata),
+        fb_before + prop_evt.bond + sweep_evt.proposer_reward
+    );
+
+    let (w_pos_key, _) = position_pda(&mkt_a, &winner_a.pubkey());
+    let w_pos =
+        Position::try_deserialize(&mut env.svm.get_account(&w_pos_key).unwrap().data.as_slice())
+            .unwrap();
+    let w_before = read_token_amount(&env.svm, &winner_a_ata);
+    let l_before = read_token_amount(&env.svm, &loser_a_ata);
+
+    let r1 = env.redeem(&winner_a, winner_a_ata, mkt_a).unwrap();
+    let r1_evt: PositionRedeemed = find_anchor_event(&r1).unwrap();
+    assert_eq!(r1_evt.payout, w_pos.shares_up);
+    assert_eq!(
+        read_token_amount(&env.svm, &winner_a_ata),
+        w_before + w_pos.shares_up
+    );
+
+    let r2 = env.redeem(&loser_a, loser_a_ata, mkt_a).unwrap();
+    let r2_evt: PositionRedeemed = find_anchor_event(&r2).unwrap();
+    assert_eq!(r2_evt.payout, 0);
+    assert_eq!(read_token_amount(&env.svm, &loser_a_ata), l_before);
+
+    env.assert_global_solvency();
 }

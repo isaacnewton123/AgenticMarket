@@ -19,7 +19,7 @@ declare_id!("6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP");
 pub mod agentic_market {
     use super::*;
 
-    /// Initialize singleton protocol Config, PDA-owned SPL USDC vault, and PriceRing.
+    /// Initialize singleton protocol Config and PDA-owned SPL USDC vault.
     pub fn initialize(ctx: Context<Initialize>, params: InitializeParams) -> Result<()> {
         crate::instructions::initialize::handle_initialize(ctx, params)
     }
@@ -29,7 +29,7 @@ pub mod agentic_market {
         crate::instructions::fund_vault::handle_fund_vault(ctx, amount)
     }
 
-    /// Create and seed a Price or Trend binary market from internal Vault liquidity.
+    /// Create and seed a Price or Trend binary market (plus its per-market PriceRing) from Vault liquidity.
     pub fn create_market(ctx: Context<CreateMarket>, params: CreateMarketParams) -> Result<()> {
         crate::instructions::create_market::handle_create_market(ctx, params)
     }
@@ -54,7 +54,7 @@ pub mod agentic_market {
         crate::instructions::sell::handle_sell(ctx, outcome, shares_in, min_collateral_out)
     }
 
-    /// Keeper-only: record a verified Pyth price checkpoint into the 64-entry PriceRing.
+    /// Keeper-only: record a verified Pyth price checkpoint into a market's 64-entry PriceRing.
     pub fn post_price_checkpoint(ctx: Context<PostPriceCheckpoint>) -> Result<()> {
         crate::instructions::post_price_checkpoint::handle_post_price_checkpoint(ctx)
     }

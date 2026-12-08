@@ -65,10 +65,11 @@ pub struct PriceCheckpoint {
     pub expo: i32,
 }
 
-/// Keeper-written 64-checkpoint Pyth price history buffer used to bracket market `end_time`.
+/// Keeper-written per-market 64-checkpoint Pyth price history buffer used to bracket market `end_time`.
 #[account]
 #[derive(InitSpace)]
 pub struct PriceRing {
+    pub market: Pubkey,
     pub config: Pubkey,
     pub feed_id: [u8; 32],
     pub head: u8,

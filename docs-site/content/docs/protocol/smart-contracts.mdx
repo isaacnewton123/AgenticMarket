@@ -75,7 +75,7 @@ On branch `solana/full-port`, Agentic Market is porting its full protocol to **S
 | Account | PDA Seeds | Purpose |
 | --- | --- | --- |
 | **`Config`** | `["config"]` | Global `authority`, `keeper`, `resolver`, `arbiter`, `usdc_mint`, PDA vault (`["vault"]`), `pyth_btc_feed_id`, `vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`, 7-day leaky bucket limits (`max_outflow_per_window`, `max_seed_per_market`), `feed_max_staleness`, `price_heartbeat_secs`, `max_conf_bps`, `paused` / `paused_at`, `event_seq`, canonical bumps. |
-| **`PriceRing`** | `["price_ring", feed_id]` | Circular buffer of `64` keeper-written Pyth `PriceCheckpoint` (`timestamp`, `price`, `expo`) records supporting bracketing-`end_time` settlement checks. |
+| **`PriceRing`** | `["price_ring", market]` | Per-market circular buffer of `64` keeper-written Pyth `PriceCheckpoint` (`timestamp`, `price`, `expo`) records created inside `create_market` (`market`, `config`, `feed_id`, `head`, `count`, `last_timestamp`), preserving `end_time` bracketing across `12h` fallback delays. |
 | **`Market`** | `["market", market_id]` | Commit-to-ID market account keyed by `sha256` over immutable spec params, holding FPMM reserves, `vault_shares_*`, `shares_outstanding_*`, `collateral`, `fees_collected`, `volume`, `total_net_cost_basis`, Pyth prices, TWAP accumulators, `MarketState`, proposal/dispute bonds, `evidence_hash` / `counter_evidence_hash`, deadlines, and `arbiter`. |
 | **`Position`** | `["position", market, trader]` | Non-transferable per-market trader PDA tracking `shares_up`, `shares_down`, and saturating `net_cost_basis` (capped at $\min(1.5 \times \text{seed},\ 500\ \text{USDC})$); closed on redemption to return SOL rent. |
 
@@ -83,12 +83,12 @@ On branch `solana/full-port`, Agentic Market is porting its full protocol to **S
 
 | Instruction | Access / Parameters | Summary |
 | --- | --- | --- |
-| `initialize` | `authority` (`params: InitializeParams`) | Initializes `Config`, vault token account (`token_interface`), and `PriceRing` PDAs; verifies 6-decimal USDC and rejects unsafe Token-2022 mint extensions. |
+| `initialize` | `authority` (`params: InitializeParams`) | Initializes singleton `Config` and PDA-owned vault token account (`token_interface`); verifies 6-decimal USDC and rejects unsafe Token-2022 mint extensions. |
 | `fund_vault` | Permissionless (`amount: u64`) | Transfers SPL USDC via `transfer_checked`, verifies vault balance delta, credits `Config.vault_balance`, asserts `INV-1` solvency. |
-| `create_market` | `authority` (`params: CreateMarketParams`) | Verifies `sha256` Commit-to-ID `market_id`, enforces leaky bucket, snapshots Pyth `PriceUpdateV2` (`Price1h`/`Price4h`), or validates unbalanced `TrendBinary` probability bounds. |
+| `create_market` | `authority` (`params: CreateMarketParams`) | Verifies `sha256` Commit-to-ID `market_id`, initializes both `Market` and its per-market `PriceRing` PDA (`["price_ring", market]`), enforces leaky bucket, snapshots Pyth `PriceUpdateV2` (`Price1h`/`Price4h`), or validates unbalanced `TrendBinary` probability bounds. |
 | `buy` | **Any Solana Wallet** (`outcome: u8`, `collateral_in: u64`, `min_shares_out: u64`) | No Agent Gate. Enforces `1 USDC` min, position cap, opening + dynamic `ceil` fees, TWAP update, FPMM math, `transfer_checked`. |
 | `sell` | **Any Solana Wallet** (`outcome: u8`, `shares_in: u64`, `min_collateral_out: u64`) | Unstoppable exit (works even under global or per-market pause). `u64::MAX` full exit exempt from `1 USDC` min; `net_cost_basis` saturatingly decremented. |
-| `post_price_checkpoint` | `Config.keeper` (`no args`) | Reads and validates live Pyth `PriceUpdateV2`, pushing a monotonic checkpoint (~120s cadence) into `PriceRing`. |
+| `post_price_checkpoint` | `Config.keeper` (`no args`) | Reads live Pyth `PriceUpdateV2` and pushes a monotonic checkpoint (~120s cadence) into the target market's `PriceRing` while `MarketState` is `Active` or `Closed` (rejecting `Proposed`/`Disputed`/`Final`/`Void`/`Paused`). |
 | `close_trading` | Permissionless (`no args`) | Advances TWAP to `cutoff_time` and moves `MarketState` from `Active` to `Closed` once `now >= cutoff_time`. |
 | `propose_outcome` | `Config.resolver` or anyone at `end_time + 12h` (`outcome: u8`, `evidence_hash: String`) | Verifies bracketing `PriceRing` checkpoints (`<= 2x heartbeat`) for price markets, attaches IPFS CID, locks Proposal Bond `clamp(max(10, 1% * vol), 10, 250)` USDC. |
 | `dispute` | Any non-proposer (`counter_evidence_hash: String`) | Single-round challenge before `dispute_deadline` locking equal Dispute Bond (`Proposed -> Disputed`). Second disputes reject `AlreadyDisputed`. |

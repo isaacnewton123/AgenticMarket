@@ -600,18 +600,18 @@ On branch `solana/full-port`, the V5.0 protocol is being ported natively to **So
 - **Collateral & Oracle:** Native **6-decimal SPL USDC** via `anchor_spl::token_interface::transfer_checked` (no `10^12` scaling; Token-2022 unsafe extensions rejected in `initialize`, and balance deltas verified on every transfer) and **Pyth Pull Oracle (`PriceUpdateV2`)** BTC/USD reads (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`, feed `0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43`).
 - **Accounts (PDAs with canonical bumps & reserved expansion padding):**
   - `Config` (`seeds = ["config"]`): `authority`, `keeper`, `resolver`, `arbiter`, `usdc_mint`, `vault_token_account` (`seeds = ["vault"]`), `pyth_btc_feed_id`, internal ledgers (`vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`), 7-day rolling leaky bucket (`max_outflow_per_window`, `max_seed_per_market`, `leak_used_outflow`, `leak_last_updated`), Pyth bounds (`feed_max_staleness`, `price_heartbeat_secs`, `max_conf_bps`), `paused` / `paused_at`, `bump`, `vault_bump`, `event_seq`, `_reserved: [u8; 64]`.
-  - `PriceRing` (`seeds = ["price_ring", feed_id]`): circular buffer of `64` keeper-written Pyth `PriceCheckpoint` (`timestamp`, `price`, `expo`) records (`head`, `count`, `last_timestamp`, `bump`, `_reserved`).
+  - `PriceRing` (`seeds = ["price_ring", market]`): per-market circular buffer of `64` keeper-written Pyth `PriceCheckpoint` (`timestamp`, `price`, `expo`) records (`market`, `config`, `feed_id`, `head`, `count`, `last_timestamp`, `bump`, `_reserved`) created inside `create_market`.
   - `Market` (`seeds = ["market", market_id]`): Commit-to-ID SHA-256 hash (`solana_sha256_hasher::hashv` over `"agentic_market:v5:market_id"` and immutable params), `MarketKind` (`Price1h`, `Price4h`, `TrendBinary`), `MarketState`, timestamps, `seed`, `max_position`, `reserve_up/down`, `vault_shares_up/down`, `shares_outstanding_up/down`, `collateral`, `fees_collected`, `volume`, `total_net_cost_basis`, `void_pool`, `void_total_basis`, `start_price` / `start_price_expo`, `end_price`, TWAP fields (`frozen_twap_up`), resolution metadata (`proposed_outcome`, `resolved_outcome`, `proposer`, `disputer`, `arbiter`, `proposed_at`, `dispute_deadline`, `dispute_time`, `proposal_bond`, `dispute_bond`, `evidence_hash`, `counter_evidence_hash`, `is_fallback_proposal`, `is_rapid_void`, `arbitrated`, `swept`), `bump`, `_reserved: [u8; 64]`.
   - `Position` (`seeds = ["position", market, trader]`): `market`, `trader`, `shares_up`, `shares_down`, `net_cost_basis`, `bump`, `_reserved: [u8; 32]`. Non-transferable by construction and closed on redemption for rent recovery.
 
 ### Instructions & Events (Phases 1 & 2 — 15 Instructions)
 
-1. `initialize(params: InitializeParams)` -> `ConfigInitialized` (initializes `Config`, vault token account, and `PriceRing`)
+1. `initialize(params: InitializeParams)` -> `ConfigInitialized` (initializes singleton `Config` and PDA-owned vault token account)
 2. `fund_vault(amount: u64)` -> `VaultFunded`
-3. `create_market(params: CreateMarketParams)` -> `MarketCreated`
+3. `create_market(params: CreateMarketParams)` -> `MarketCreated` (creates `Market` and its per-market `PriceRing` PDA)
 4. `buy(outcome: u8, collateral_in: u64, min_shares_out: u64)` -> `TradeExecuted` (**No Agent Gate**)
 5. `sell(outcome: u8, shares_in: u64, min_collateral_out: u64)` -> `TradeExecuted` (**Unstoppable exit** — never blocked by global or per-market pause)
-6. `post_price_checkpoint()` -> `PriceCheckpointPosted` (`Config.keeper` only; writes verified Pyth checkpoint)
+6. `post_price_checkpoint()` -> `PriceCheckpointPosted` (`Config.keeper` only; writes verified Pyth checkpoint into a market's `PriceRing` while `Active` or `Closed`)
 7. `close_trading()` -> `TradingClosedEvent` (permissionless `Active -> Closed` once `now >= cutoff_time`)
 8. `propose_outcome(outcome: u8, evidence_hash: String)` -> `OutcomeProposed` (`Config.resolver` or anyone past `end_time + 12h`; validates bracketing `PriceRing` checkpoints for price markets; locks `clamp(max(10, 1% * vol), 10, 250)` USDC bond)
 9. `dispute(counter_evidence_hash: String)` -> `OutcomeDisputed` (single-round equal bond challenge before `dispute_deadline`)
@@ -658,4 +658,4 @@ stateDiagram-v2
     Expired --> [*]
 ```
 
-> **Phase 2 Implementation Notes:** In `agentic_market`, `close_trading` provides an explicit permissionless `Active -> Closed` transition after `cutoff_time` (while `buy`/`sell` enforce `cutoff_time` directly), `arbitrate` records the ruling/settles bonds and unlocks `finalize_and_sweep` from `Disputed`, and unproposed post-cutoff markets route through the `12h` permissionless fallback `propose_outcome(OUTCOME_VOID)` + dispute window rather than a separate direct `source_timeout` instruction. See [PORTING-NOTES.md](../../PORTING-NOTES.md) §6 for shared `PriceRing` retention bounds.
+> **Phase 2 Implementation Notes:** In `agentic_market`, `close_trading` provides an explicit permissionless `Active -> Closed` transition after `cutoff_time` (while `buy`/`sell` enforce `cutoff_time` directly), `arbitrate` records the ruling/settles bonds and unlocks `finalize_and_sweep` from `Disputed`, and unproposed post-cutoff markets route through the `12h` permissionless fallback `propose_outcome(OUTCOME_VOID)` + dispute window rather than a separate direct `source_timeout` instruction. Each market owns an isolated `PriceRing` PDA (`PORTING-NOTES.md` §6), preserving `12h` fallback outcome proposals even across concurrent overlapping markets.
