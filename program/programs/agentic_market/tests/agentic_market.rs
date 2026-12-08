@@ -70,8 +70,8 @@ fn create_spl_mint(svm: &mut LiteSVM, mint_pubkey: Pubkey, decimals: u8) {
         is_initialized: true,
         freeze_authority: COption::None,
     };
-    let mut data = vec![0u8; SplMint::LEN];
-    SplMint::pack(mint, &mut data).unwrap();
+    let mut data: Vec<u8> = Vec::from([0u8; SplMint::LEN]);
+    SplMint::pack(mint, data.as_mut_slice()).unwrap();
     let lamports = svm.minimum_balance_for_rent_exemption(data.len());
     svm.set_account(
         mint_pubkey,
@@ -103,8 +103,8 @@ fn create_spl_token_account(
         delegated_amount: 0,
         close_authority: COption::None,
     };
-    let mut data = vec![0u8; SplTokenAccount::LEN];
-    SplTokenAccount::pack(acc, &mut data).unwrap();
+    let mut data: Vec<u8> = Vec::from([0u8; SplTokenAccount::LEN]);
+    SplTokenAccount::pack(acc, data.as_mut_slice()).unwrap();
     let lamports = svm.minimum_balance_for_rent_exemption(data.len());
     svm.set_account(
         token_account_pubkey,
@@ -136,7 +136,7 @@ fn write_mock_pyth(
     exponent: i32,
     publish_time: i64,
 ) {
-    let mut data = vec![0u8; 134];
+    let mut data: Vec<u8> = Vec::from([0u8; 134]);
     data[0..8].copy_from_slice(&discriminator);
     data[40] = verification_level;
     data[41..73].copy_from_slice(&feed_id);
