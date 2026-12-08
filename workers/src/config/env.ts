@@ -98,19 +98,21 @@ export function loadWorkerConfig(
   }
 
   // Least-privilege isolation: only read the keypair secret belonging to this worker mode.
-  const keeperKeypairRaw = mode === "keeper" ? env.KEEPER_KEYPAIR?.trim() || null : null;
+  // Accept both `*_KEYPAIR` and `*_KEYPAIR_JSON` (matching deploy/env.*.example and DEVNET.md).
+  const rawKeeper = env.KEEPER_KEYPAIR?.trim() || env.KEEPER_KEYPAIR_JSON?.trim() || null;
+  const rawAuthority = env.AUTHORITY_KEYPAIR?.trim() || env.AUTHORITY_KEYPAIR_JSON?.trim() || null;
+  const rawGuardian = env.GUARDIAN_KEYPAIR?.trim() || env.GUARDIAN_KEYPAIR_JSON?.trim() || null;
+  const rawResolver = env.RESOLVER_KEYPAIR?.trim() || env.RESOLVER_KEYPAIR_JSON?.trim() || null;
+
+  const keeperKeypairRaw = mode === "keeper" ? rawKeeper : null;
   const authorityKeypairRaw =
     mode === "keeper"
-      ? env.AUTHORITY_KEYPAIR?.trim() || env.KEEPER_KEYPAIR?.trim() || null
+      ? rawAuthority || rawKeeper
       : mode === "guardian"
-        ? env.AUTHORITY_KEYPAIR?.trim() || env.GUARDIAN_KEYPAIR?.trim() || null
+        ? rawAuthority || rawGuardian
         : null;
-  const guardianKeypairRaw =
-    mode === "guardian"
-      ? env.GUARDIAN_KEYPAIR?.trim() || env.AUTHORITY_KEYPAIR?.trim() || null
-      : null;
-  const resolverKeypairRaw =
-    mode === "resolver" || mode === "curator" ? env.RESOLVER_KEYPAIR?.trim() || null : null;
+  const guardianKeypairRaw = mode === "guardian" ? rawGuardian || rawAuthority : null;
+  const resolverKeypairRaw = mode === "resolver" || mode === "curator" ? rawResolver : null;
 
   const llmTiers: LlmTierConfig[] = [];
   if (env.LLM_PRIMARY_URL?.trim()) {

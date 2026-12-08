@@ -749,6 +749,29 @@ export function buildCreateMarketInstruction(params: {
   ]);
 }
 
+export function buildCloseTradingInstruction(params: {
+  programId?: string;
+  caller: string | PublicKey;
+  marketIdHex?: string;
+  marketPda?: string | PublicKey;
+}) {
+  const programId = params.programId ?? DEFAULT_PROGRAM_ID;
+  const configPda = deriveConfigPda(programId);
+  const marketPda = params.marketPda
+    ? new PublicKey(params.marketPda)
+    : params.marketIdHex
+      ? deriveMarketPda(programId, params.marketIdHex)
+      : (() => {
+          throw new Error("buildCloseTradingInstruction requires marketPda or marketIdHex");
+        })();
+
+  return buildInstruction(programId, "close_trading", {}, [
+    { name: "caller", pubkey: params.caller, isSigner: true, isWritable: false },
+    { name: "config", pubkey: configPda, isSigner: false, isWritable: true },
+    { name: "market", pubkey: marketPda, isSigner: false, isWritable: true },
+  ]);
+}
+
 export function buildPostPriceCheckpointInstruction(params: {
   programId?: string;
   keeper: string | PublicKey;

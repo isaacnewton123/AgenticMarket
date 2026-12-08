@@ -1,8 +1,13 @@
 import {
+  type DecodedMarket,
   type DecodedPriceCheckpoint,
   type DecodedPriceRing,
+  FALLBACK_PROPOSE_DELAY_SEC,
   formatPythPriceUsd,
   normalizePythPrice8,
+  OUTCOME_DOWN,
+  OUTCOME_UP,
+  OUTCOME_VOID,
   type ParsedPythPrice,
   PRICE_RING_SIZE,
   PYTH_BTC_USD_FEED_ID_HEX,
@@ -97,4 +102,108 @@ export function findBracketingCheckpoint(
   }
 
   throw new Error(`PriceCheckpointNotBracketing: no checkpoint pair brackets endTime=${endTime}.`);
+}
+
+export type PriceMarketResolutionDecision =
+  | {
+      action: "propose";
+      outcome: 0 | 1 | 2;
+      includePriceRing: boolean;
+      endPrice: bigint;
+      evidenceHash: string;
+      isVoidFallback: boolean;
+      reason?: string;
+    }
+  | {
+      action: "wait";
+      reason: string;
+    };
+
+/**
+ * Evaluates an ended `Price1h` / `Price4h` market (`nowSec >= market.endTime`):
+ * - Proposes `OUTCOME_UP` (`0`) or `OUTCOME_DOWN` (`1`) with `includePriceRing = true` when a valid
+ *   `(prev, next)` bracketing pair exists around `market.endTime` within `2 * priceHeartbeatSecs`.
+ * - Waits briefly right after `endTime` when a fresh `prev <= endTime` is present and only the
+ *   post-`endTime` (`next`) checkpoint has not landed yet.
+ * - Falls back automatically to `OUTCOME_VOID` (`2`) (`includePriceRing = false`) whenever a valid
+ *   bracketing pair is permanently impossible (e.g. `ring.lastTimestamp > endTime` without a valid
+ *   bracketing pair, pre-`endTime` staleness window expired with no fresh `prev`, missing ring, or
+ *   post-`endTime` checkpoint timeout reached), guaranteeing no market can ever stay stuck `"closed"`.
+ */
+export function evaluatePriceMarketResolution(params: {
+  market: Pick<DecodedMarket, "endTime" | "startPrice" | "startPriceExpo" | "sourceTimeout">;
+  ring: DecodedPriceRing | null;
+  nowSec: number;
+  maxAgeSec: number;
+  feedMaxStalenessSec: number;
+}): PriceMarketResolutionDecision {
+  const { market, ring, nowSec, maxAgeSec, feedMaxStalenessSec } = params;
+
+  if (!ring) {
+    return {
+      action: "propose",
+      outcome: OUTCOME_VOID,
+      includePriceRing: false,
+      endPrice: 0n,
+      evidenceHash: `void:missing_price_ring:${market.endTime}`,
+      isVoidFallback: true,
+      reason: "Missing per-market PriceRing account",
+    };
+  }
+
+  try {
+    const { prev } = findBracketingCheckpoint(
+      ring,
+      market.endTime,
+      maxAgeSec,
+      market.startPriceExpo,
+    );
+    const outcome: 0 | 1 = prev.price >= market.startPrice ? OUTCOME_UP : OUTCOME_DOWN;
+    return {
+      action: "propose",
+      outcome,
+      includePriceRing: true,
+      endPrice: prev.price,
+      evidenceHash: `pyth:${prev.timestamp}:${prev.price.toString()}`,
+      isVoidFallback: false,
+    };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+
+    const postEndAlreadyLanded = ring.count > 0 && ring.lastTimestamp > market.endTime;
+    const hasFreshPreEndCandidate =
+      ring.count > 0 &&
+      ring.lastTimestamp <= market.endTime &&
+      market.endTime - ring.lastTimestamp <= maxAgeSec;
+    const preEndWindowExpired =
+      !hasFreshPreEndCandidate &&
+      nowSec > market.endTime + Math.max(feedMaxStalenessSec, maxAgeSec);
+
+    const fallbackTimeoutSec =
+      market.sourceTimeout > 0
+        ? Math.min(FALLBACK_PROPOSE_DELAY_SEC, market.sourceTimeout)
+        : FALLBACK_PROPOSE_DELAY_SEC;
+    const postEndTimedOut = nowSec >= market.endTime + fallbackTimeoutSec;
+
+    if (postEndAlreadyLanded || preEndWindowExpired || postEndTimedOut) {
+      const tag =
+        postEndTimedOut && !postEndAlreadyLanded && !preEndWindowExpired
+          ? "pyth_timeout"
+          : "pyth_unbracketable";
+      return {
+        action: "propose",
+        outcome: OUTCOME_VOID,
+        includePriceRing: false,
+        endPrice: 0n,
+        evidenceHash: `void:${tag}:${market.endTime}`,
+        isVoidFallback: true,
+        reason,
+      };
+    }
+
+    return {
+      action: "wait",
+      reason: `Awaiting post-endTime Pyth checkpoint to complete bracketing pair (${reason})`,
+    };
+  }
 }
