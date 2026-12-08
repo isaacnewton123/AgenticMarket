@@ -6,9 +6,9 @@ import { inferMarketIconKey } from "../../lib/share";
 import type { MarketCategory, MarketIconKey } from "../../lib/types";
 
 const SIZE_CLASS = {
-  sm: "h-8 w-8 rounded-lg",
-  md: "h-10 w-10 rounded-xl",
-  lg: "h-12 w-12 rounded-xl",
+  sm: "h-8 w-8 rounded-base border-2 border-border shadow-brutal-sm",
+  md: "h-10 w-10 rounded-base border-2 border-border shadow-brutal-sm",
+  lg: "h-12 w-12 rounded-base border-2 border-border shadow-brutal-sm",
 } as const;
 
 const GLYPH_SIZE = {
@@ -107,7 +107,7 @@ function renderEmblem(key: MarketIconKey, glyphClass: string) {
 
     default:
       return (
-        <div className="flex h-full w-full items-center justify-center bg-accent/15 text-accent">
+        <div className="flex h-full w-full items-center justify-center bg-main text-black">
           <svg viewBox="0 0 24 24" fill="none" className={glyphClass} aria-hidden="true">
             <path
               d="M12 3.5L20 8v8l-8 4.5L4 16V8l8-4.5z"

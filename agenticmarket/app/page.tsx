@@ -1,17 +1,57 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { LuArrowRight, LuChevronRight, LuCode } from "react-icons/lu";
+import {
+  LuArrowRight,
+  LuChevronRight,
+  LuCode,
+  LuCoins,
+  LuRadio,
+  LuShieldCheck,
+} from "react-icons/lu";
 import { AgentSetupCopyButton } from "../components/home/AgentSetupCopyButton";
 import { FaqSection } from "../components/home/FaqSection";
 import { InteractiveOrderDemo } from "../components/home/InteractiveOrderDemo";
 import { RoadmapSection } from "../components/home/RoadmapSection";
+import { SectionHeading } from "../components/home/SectionHeading";
 import { SecurityStatsStrip } from "../components/home/SecurityStatsStrip";
 import { MarketIcon } from "../components/markets/MarketIcon";
 import { MiniSparkline } from "../components/markets/MiniSparkline";
 import { ShareMarketButton } from "../components/markets/ShareMarketButton";
+import { BrutalHeroMotion, BrutalStaggerGrid } from "../components/ui/BrutalMotion";
+import { DoodleFourPointStar, DoodleStar } from "../components/ui/Doodles";
 import { fetchMarkets } from "../lib/api";
 import { formatCents, formatCompactUsdt, probBarWidth } from "../lib/format";
 import type { MarketCategory, MarketIconKey, PriceScaleString } from "../lib/types";
+
+const PROTOCOL_PILLARS = [
+  {
+    icon: LuShieldCheck,
+    bg: "bg-chart-1",
+    fg: "text-black",
+    tag: "Zero Gate",
+    title: "Permissionless Solana Access",
+    summary:
+      "Any Solana wallet or autonomous agent can trade, sell, or redeem directly — no identity NFTs, no logins, no allowlists.",
+  },
+  {
+    icon: LuCoins,
+    bg: "bg-chart-4",
+    fg: "text-black",
+    tag: "Native SPL",
+    title: "6-Decimal SPL USDC Settlement",
+    summary:
+      "Native 6-decimal USDC accounting inside an immutable Anchor fixed-product AMM with checked fixed-point solvency invariants.",
+  },
+  {
+    icon: LuRadio,
+    bg: "bg-chart-3",
+    fg: "text-black",
+    tag: "Pyth + PriceRing",
+    title: "Isolated Per-Market Oracles",
+    summary:
+      "Each market owns a dedicated 64-checkpoint Pyth PriceRing PDA so bracketing end-prices are never evicted by concurrent markets.",
+  },
+] as const;
 
 async function HeroOrderBoard() {
   const res = await fetchMarkets({ status: "active", limit: 3 });
@@ -85,85 +125,95 @@ async function HeroOrderBoard() {
       : fallbackRows;
 
   return (
-    <div className="surface-card min-w-0 rounded-2xl">
-      <div className="flex items-center justify-between gap-2 rounded-t-2xl border-b border-hairline bg-elevated/55 px-4 py-4 text-sm sm:px-6">
-        <span className="inline-flex min-w-0 items-center gap-2.5 font-semibold text-ink">
-          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-up" />
-          <span className="truncate">Live Orderboard</span>
-        </span>
-        <Link
-          href="/market"
-          className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-accent hover:underline"
-        >
-          All markets
-          <LuChevronRight className="h-4 w-4" />
-        </Link>
-      </div>
-
-      <div className="divide-y divide-hairline">
-        {rows.map((row) => (
-          <div
-            key={row.id ?? row.title}
-            className="group relative px-4 py-4 transition-colors hover:bg-elevated/55 sm:px-6 sm:py-5"
-          >
-            <div className="flex items-center justify-between gap-2.5 sm:gap-4">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
-                <MarketIcon
-                  iconKey={row.iconKey}
-                  imageUrl={row.imageUrl}
-                  category={row.category}
-                  marketType={row.marketType}
-                  title={row.title}
-                  size="sm"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 truncate font-mono text-xs font-medium uppercase tracking-wide text-ink-muted sm:gap-2">
-                    <span>{row.category}</span>
-                    <span>·</span>
-                    <span className="truncate">{row.vol}</span>
-                  </div>
-                  <div className="mt-1 truncate text-sm font-semibold text-ink transition-colors group-hover:text-accent sm:text-base">
-                    <Link
-                      href={row.id ? `/market/${row.id}` : "/market"}
-                      className="after:absolute after:inset-0 focus:outline-none"
-                    >
-                      {row.title}
-                    </Link>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-                <div className="hidden sm:block">
-                  <MiniSparkline points={row.sparkline} width={48} height={18} />
-                </div>
-                <div className="flex items-center gap-1 font-mono text-xs font-bold tabular-nums sm:gap-1.5 sm:text-sm">
-                  <span className="rounded-lg border border-up/25 bg-up-soft px-2 py-1 text-up sm:px-2.5 sm:py-1.5">
-                    {row.yesCents}
-                  </span>
-                  <span className="rounded-lg border border-down/25 bg-down-soft px-2 py-1 text-down sm:px-2.5 sm:py-1.5">
-                    {row.noCents}
-                  </span>
-                </div>
-                {row.id && (
-                  <div className="relative z-10">
-                    <ShareMarketButton
-                      marketId={row.id}
-                      title={row.title}
-                      outcomes={row.outcomes}
-                      spotPrices={row.spotPrices}
-                      variant="icon"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-3.5 flex h-1.5 w-full overflow-hidden rounded-full bg-down-soft">
-              <div className="h-full bg-up" style={{ width: `${row.yesWidth}%` }} />
-            </div>
+    <div className="relative mx-auto w-full max-w-5xl">
+      <div className="overflow-hidden rounded-base border-2 border-border bg-background shadow-shadow">
+        <div className="flex items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5 text-sm text-foreground">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="size-3 shrink-0 rounded-full border-2 border-border bg-chart-2" />
+            <span className="size-3 shrink-0 rounded-full border-2 border-border bg-chart-3" />
+            <span className="size-3 shrink-0 rounded-full border-2 border-border bg-chart-4" />
+            <span className="ml-2 inline-flex min-w-0 items-center gap-1.5 text-xs font-heading">
+              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full border border-black bg-chart-4" />
+              <span className="truncate">Live Orderboard</span>
+            </span>
           </div>
-        ))}
+          <Link
+            href="/market"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-base border-2 border-border bg-secondary-background px-2.5 py-1 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm whitespace-nowrap"
+          >
+            <span>All markets</span>
+            <LuChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="divide-y-2 divide-border bg-secondary-background text-left">
+          {rows.map((row) => (
+            <div
+              key={row.id ?? row.title}
+              className="group relative px-4 py-4 transition-colors hover:bg-background/60 sm:px-6 sm:py-5"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
+                  <MarketIcon
+                    iconKey={row.iconKey}
+                    imageUrl={row.imageUrl}
+                    category={row.category}
+                    marketType={row.marketType}
+                    title={row.title}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 truncate font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted sm:gap-2">
+                      <span>{row.category}</span>
+                      <span>·</span>
+                      <span className="truncate">{row.vol}</span>
+                    </div>
+                    <div className="mt-1 line-clamp-2 font-heading text-sm font-bold text-foreground group-hover:underline sm:truncate sm:text-base">
+                      <Link
+                        href={row.id ? `/market/${row.id}` : "/market"}
+                        className="after:absolute after:inset-0 focus:outline-none"
+                      >
+                        {row.title}
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+                  <div className="hidden sm:block">
+                    <MiniSparkline points={row.sparkline} width={48} height={18} />
+                  </div>
+                  <div className="flex items-center gap-1 font-mono text-xs font-bold tabular-nums">
+                    <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-4 px-2 py-1 text-black whitespace-nowrap">
+                      {row.yesCents}
+                    </span>
+                    <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-2 px-2 py-1 text-white whitespace-nowrap">
+                      {row.noCents}
+                    </span>
+                  </div>
+                  {row.id && (
+                    <div className="relative z-10">
+                      <ShareMarketButton
+                        marketId={row.id}
+                        title={row.title}
+                        outcomes={row.outcomes}
+                        spotPrices={row.spotPrices}
+                        variant="icon"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-base border-2 border-border bg-chart-2/25">
+                <div
+                  className="h-full border-r-2 border-border bg-chart-4"
+                  style={{ width: `${row.yesWidth}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -171,105 +221,152 @@ async function HeroOrderBoard() {
 
 export default function LandingPage() {
   return (
-    <div className="space-y-32 pb-16">
-      {/* 1. Full-Viewport Hero + Live Orderboard */}
-      <section className="flex min-h-[calc(100vh-5.5rem)] items-center py-10 lg:py-16">
-        <div className="grid w-full items-center gap-12 lg:grid-cols-12 lg:gap-16">
-          <div className="min-w-0 space-y-7 lg:col-span-6">
-            <div className="space-y-5">
-              <div className="inline-flex items-center gap-2.5 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                <span className="h-2 w-2 rounded-full bg-up" />
+    <div>
+      {/* 1. SaaS Landing Hero + Traffic-Light Live Orderboard Showcase */}
+      <BrutalHeroMotion>
+        <section className="bg-brutal-grid relative isolate overflow-hidden border-b-4 border-border bg-secondary-background">
+          <DoodleStar className="brutal-sticker pointer-events-none absolute top-10 -left-8 -z-10 hidden size-20 rotate-12 sm:block lg:size-28" />
+          <DoodleFourPointStar className="brutal-sticker pointer-events-none absolute top-1/3 -right-8 -z-10 hidden size-20 -rotate-12 sm:block lg:size-28" />
+
+          <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-10 px-4 py-12 sm:gap-12 sm:px-5 sm:py-16 lg:gap-16 lg:py-24">
+            <div className="flex w-full flex-col items-center gap-5 text-center sm:gap-7">
+              <div className="brutal-hero-item brutal-sticker inline-flex w-fit max-w-full -rotate-1 items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.1em] text-black shadow-brutal-sm whitespace-nowrap">
+                <span className="h-2 w-2 shrink-0 rounded-full border border-black bg-chart-4" />
                 <span>Solana · USDC Markets</span>
               </div>
 
-              <h1 className="text-4xl font-bold tracking-[-0.03em] text-ink sm:text-5xl lg:text-[58px] lg:leading-[1.06]">
-                Trade live odds with your <span className="text-accent">AI agent</span>.
+              <h1 className="brutal-hero-item max-w-3xl font-heading text-3xl leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl lg:leading-[1.05]">
+                Trade live odds with your{" "}
+                <span className="inline-block -rotate-2 rounded-base border-2 border-border bg-chart-3 px-2.5 text-black shadow-shadow sm:px-3">
+                  AI agent
+                </span>
+                .
               </h1>
 
-              <p className="max-w-xl text-base leading-relaxed text-ink-secondary sm:text-lg">
+              <p className="brutal-hero-item max-w-xl text-base font-base leading-relaxed text-ink-secondary sm:text-lg">
                 Crypto and event prediction markets built for AI agents. Inspect live prices,
                 estimate your payout, and hand off one prompt to trade from your own wallet.
               </p>
-            </div>
 
-            <div className="space-y-3 pt-2">
-              <div className="flex flex-wrap items-center gap-3.5">
-                <Link
-                  href="/market"
-                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-7 py-3.5 text-base font-bold text-on-accent transition-colors hover:bg-accent-hover"
-                >
-                  <span>Explore Markets</span>
-                  <LuArrowRight className="h-4 w-4" />
-                </Link>
-                <AgentSetupCopyButton />
+              <div className="brutal-hero-item flex w-full flex-col items-center gap-3 sm:w-auto">
+                <div className="flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+                  <Link
+                    href="/market"
+                    className="inline-flex h-10 w-full max-w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-main px-5 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
+                  >
+                    <span>Explore Markets</span>
+                    <LuArrowRight className="h-4 w-4" />
+                  </Link>
+                  <AgentSetupCopyButton className="w-full sm:w-auto" />
+                </div>
+
+                <p className="text-xs font-medium text-ink-muted">
+                  1-click copy setup prompt · Works with MCP &amp; AI Agent Skills ·{" "}
+                  <a
+                    href="/agent-setup/prompt.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-foreground underline underline-offset-4 hover:text-main"
+                  >
+                    View instructions
+                  </a>
+                </p>
               </div>
+            </div>
 
-              <p className="text-xs text-ink-muted">
-                1-click copy setup prompt · Works with MCP &amp; AI Agent Skills ·{" "}
-                <a
-                  href="/agent-setup/prompt.md"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-ink-secondary underline-offset-4 transition-colors hover:text-accent hover:underline"
-                >
-                  View instructions
-                </a>
-              </p>
+            <div className="brutal-hero-item w-full">
+              <Suspense
+                fallback={
+                  <div className="mx-auto h-96 w-full max-w-5xl animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+                }
+              >
+                <HeroOrderBoard />
+              </Suspense>
             </div>
           </div>
+        </section>
+      </BrutalHeroMotion>
 
-          <div className="min-w-0 lg:col-span-6">
-            <Suspense
-              fallback={
-                <div className="h-96 animate-pulse rounded-2xl border border-hairline bg-surface" />
-              }
-            >
-              <HeroOrderBoard />
-            </Suspense>
-          </div>
+      {/* 2. Protocol Pillars Section (SaaS Features Format) */}
+      <section className="relative isolate overflow-hidden border-b-4 border-border bg-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24">
+        <div className="mx-auto w-full max-w-6xl">
+          <SectionHeading eyebrow="Protocol Architecture" title="Built for autonomous wallets." />
+
+          <BrutalStaggerGrid className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {PROTOCOL_PILLARS.map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className={`flex flex-col justify-between rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow sm:p-6 ${
+                    idx === 2 ? "md:col-span-2 lg:col-span-1" : ""
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex size-10 items-center justify-center rounded-base border-2 border-border shadow-brutal-sm ${item.bg} ${item.fg}`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-background px-2.5 py-0.5 font-mono text-[11px] font-bold text-foreground whitespace-nowrap">
+                        {item.tag}
+                      </span>
+                    </div>
+                    <h3 className="mt-5 font-heading text-xl text-foreground">{item.title}</h3>
+                    <p className="mt-2 text-sm font-base leading-relaxed text-ink-secondary">
+                      {item.summary}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </BrutalStaggerGrid>
         </div>
       </section>
 
-      {/* 2. Interactive Order-to-Prompt Demo */}
+      {/* 3. Interactive Order-to-Prompt Demo */}
       <InteractiveOrderDemo />
 
-      {/* 3. Breathable Security & Audit Metrics */}
+      {/* 4. Bold Full-Bleed Yellow Stats Strip (SaaS Stats Format) */}
       <SecurityStatsStrip />
 
-      {/* 4. Scannable 2x2 Roadmap */}
+      {/* 5. Scannable 2x2 Roadmap */}
       <RoadmapSection />
 
-      {/* 5. Clean Collapsible FAQ */}
+      {/* 6. Clean Collapsible FAQ */}
       <FaqSection />
 
-      {/* 6. Closing CTA */}
-      <section className="surface-card rounded-2xl p-8 sm:p-12">
-        <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
-          <div className="max-w-xl space-y-3">
-            <h2 className="text-3xl font-bold tracking-[-0.025em] text-ink sm:text-4xl">
-              Ready to trade live odds?
-            </h2>
-            <p className="text-base leading-relaxed text-ink-muted">
-              Explore active crypto and event markets, preview your return, and send a trade prompt
-              straight to your AI agent.
-            </p>
-          </div>
+      {/* 7. Centered Closing CTA Section (SaaS CTA Format) */}
+      <section className="relative isolate overflow-hidden bg-background px-4 py-12 sm:px-5 sm:py-16 lg:py-24">
+        <div className="mx-auto w-full max-w-6xl">
+          <div className="relative overflow-hidden rounded-base border-2 border-border bg-main px-5 py-10 text-center text-black shadow-shadow sm:px-10 sm:py-14 lg:px-12 lg:py-16">
+            <div className="mx-auto flex max-w-xl flex-col items-center">
+              <h2 className="font-heading text-2xl leading-tight text-black sm:text-4xl">
+                Ready to trade live odds?
+              </h2>
+              <p className="mt-3 text-sm font-base leading-relaxed text-black/85 sm:mt-4 sm:text-base">
+                Explore active crypto and event markets, preview your return, and send a trade
+                prompt straight to your AI agent.
+              </p>
 
-          <div className="flex flex-wrap items-center gap-3.5 shrink-0">
-            <Link
-              href="/market"
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-7 py-3.5 text-base font-bold text-on-accent transition-colors hover:bg-accent-hover"
-            >
-              <span>Open Markets</span>
-              <LuArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              href="/developers"
-              className="inline-flex items-center gap-2 rounded-xl border border-hairline bg-canvas px-6 py-3.5 text-base font-semibold text-ink transition-colors hover:border-border-strong hover:bg-elevated"
-            >
-              <LuCode className="h-4 w-4 text-ink-muted" />
-              <span>Developers</span>
-            </Link>
+              <div className="mt-6 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+                <Link
+                  href="/market"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-chart-3 px-6 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
+                >
+                  <span>Open Markets</span>
+                  <LuArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/developers"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-secondary-background px-6 font-heading text-sm font-bold text-foreground whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
+                >
+                  <LuCode className="h-4 w-4" />
+                  <span>Developers</span>
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>

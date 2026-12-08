@@ -101,7 +101,7 @@ export function ShareMarketButton({
           onClick={handleToggle}
           aria-label="Share market"
           title="Share market"
-          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-ink-muted transition-colors hover:border-hairline hover:bg-elevated hover:text-ink cursor-pointer"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-secondary-background text-foreground transition-colors hover:bg-main hover:text-black"
         >
           {copiedMode ? (
             <LuCheck className="h-3.5 w-3.5 text-up" />
@@ -114,7 +114,7 @@ export function ShareMarketButton({
           type="button"
           onClick={handleToggle}
           aria-expanded={open}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs font-semibold text-ink-secondary transition-colors hover:border-border-strong hover:bg-elevated hover:text-ink cursor-pointer"
+          className="inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3 py-1.5 text-xs font-bold text-foreground whitespace-nowrap shadow-brutal-sm brutal-press"
         >
           {copiedMode ? (
             <>
@@ -133,7 +133,7 @@ export function ShareMarketButton({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-40 mt-2 w-52 overflow-hidden rounded-xl border border-hairline bg-surface p-1.5 shadow-lg"
+          className="absolute right-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-base border-2 border-border bg-secondary-background p-1.5 shadow-shadow"
         >
           <button
             type="button"

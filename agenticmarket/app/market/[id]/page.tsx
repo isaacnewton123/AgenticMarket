@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LuArrowLeft, LuClock, LuLayers, LuTrendingUp } from "react-icons/lu";
+import { DashboardShell } from "../../../components/layout/DashboardShell";
 import { MarketChartsDynamic } from "../../../components/markets/MarketChartsDynamic";
 import { MarketIcon } from "../../../components/markets/MarketIcon";
 import {
@@ -69,18 +70,20 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
 
   if (!res.ok) {
     return (
-      <div className="rounded-xl border border-hairline bg-surface p-10 text-center">
-        <LuTrendingUp className="mx-auto mb-3 h-7 w-7 text-accent" />
-        <h2 className="text-sm font-semibold text-ink">Market Unavailable</h2>
-        <p className="mt-1 text-xs text-ink-muted">{res.message}</p>
-        <Link
-          href="/market"
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-bold text-on-accent hover:bg-accent-hover"
-        >
-          <LuArrowLeft className="h-3.5 w-3.5" />
-          Back to Markets
-        </Link>
-      </div>
+      <DashboardShell>
+        <div className="surface-card p-10 text-center">
+          <LuTrendingUp className="mx-auto mb-3 h-7 w-7 text-main" />
+          <h2 className="font-heading text-sm font-bold text-foreground">Market Unavailable</h2>
+          <p className="mt-1 text-xs text-ink-secondary">{res.message}</p>
+          <Link
+            href="/market"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-base border-2 border-border bg-main px-4 py-2 text-xs font-bold text-black shadow-brutal-sm brutal-press-sm"
+          >
+            <LuArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Markets</span>
+          </Link>
+        </div>
+      </DashboardShell>
     );
   }
 
@@ -100,109 +103,131 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
   const initialPriceFeed = priceFeedRes?.ok ? priceFeedRes.data : null;
 
   return (
-    <div className="space-y-6 pb-20 lg:pb-0">
-      {/* Breadcrumb, Status, Watch & Share */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav className="flex items-center gap-1.5 text-xs text-ink-muted" aria-label="Breadcrumb">
-          <Link href="/market" className="hover:text-accent">
-            Markets
-          </Link>
-          <span>/</span>
-          <span className="font-medium text-ink-secondary">{categoryLabel}</span>
-        </nav>
+    <div>
+      {/* Dashboard Top Toolbar: Breadcrumb, Status, Watch & Share */}
+      <div className="border-b-2 border-border bg-secondary-background">
+        <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+          <nav
+            className="flex items-center gap-1.5 rounded-base border-2 border-border bg-background px-3 py-1 text-xs font-bold text-foreground"
+            aria-label="Breadcrumb"
+          >
+            <Link href="/market" className="hover:text-main hover:underline">
+              Markets
+            </Link>
+            <span>/</span>
+            <span className="text-ink-muted">{categoryLabel}</span>
+          </nav>
 
-        <div className="flex items-center gap-2">
-          <StatusBadge status={market.status} />
-          <WatchlistButton marketId={market.marketId} variant="button" />
-          <ShareMarketButton
-            marketId={market.marketId}
-            title={market.title}
-            outcomes={market.outcomes}
-            spotPrices={market.spotPrices}
-            variant="button"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={market.status} />
+            <WatchlistButton marketId={market.marketId} variant="button" />
+            <ShareMarketButton
+              marketId={market.marketId}
+              title={market.title}
+              outcomes={market.outcomes}
+              spotPrices={market.spotPrices}
+              variant="button"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Main 2-Column Polymarket + Trading-Terminal Layout */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left Column: Header, Interactive Charts, Recent Activity, Rules & Collapsed Proof */}
-        <div className="min-w-0 space-y-5 lg:col-span-7 xl:col-span-8">
-          <section className="surface-card rounded-xl p-5 sm:p-6">
-            <div className="flex items-start gap-4">
-              <MarketIcon
-                iconKey={market.iconKey}
-                imageUrl={market.imageUrl}
-                category={market.category}
-                marketType={market.marketType}
-                title={market.title}
-                size="lg"
-              />
-              <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
-                  {market.title}
-                </h1>
-
-                {/* Compact Key Stats Row */}
-                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-muted tabular-nums">
-                  <span className="inline-flex items-center gap-1.5">
-                    <LuTrendingUp className="h-3.5 w-3.5 text-ink-muted" />
-                    Volume:{" "}
-                    <strong className="font-mono text-ink">
-                      {formatCompactUsdc(market.volume24hUnits)}
-                    </strong>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <LuLayers className="h-3.5 w-3.5 text-ink-muted" />
-                    Liquidity:{" "}
-                    <strong className="font-mono text-ink">
-                      {formatCompactUsdc(market.collateralUnits)}
-                    </strong>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <LuClock className="h-3.5 w-3.5 text-accent" />
-                    Closes:{" "}
-                    <strong className="font-mono text-ink">
-                      {formatUtcDateTime(market.cutoffTime)}
-                    </strong>
-                  </span>
-                  {hasTargetPrice && (
-                    <span>
-                      Target:{" "}
-                      <strong className="font-mono text-ink">
-                        {formatOraclePrice8(market.marketKey.startPrice)}
-                      </strong>
-                    </span>
-                  )}
+      <DashboardShell className="pb-24 lg:pb-20">
+        {/* Responsive 2-Column Dashboard Grid: chart -> trade panel -> activity on mobile/tablet; 2-col sticky sidebar on lg+ */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:items-start">
+          {/* 1. Header + KPI Stat Row + Interactive Charts */}
+          <div className="flex min-w-0 flex-col gap-5 lg:col-span-7 xl:col-span-8">
+            <section className="surface-card space-y-5 p-4 sm:p-6">
+              <div className="flex items-start gap-3 sm:gap-4">
+                <MarketIcon
+                  iconKey={market.iconKey}
+                  imageUrl={market.imageUrl}
+                  category={market.category}
+                  marketType={market.marketType}
+                  title={market.title}
+                  size="lg"
+                />
+                <div className="min-w-0 flex-1">
+                  <h1 className="font-heading text-lg font-bold tracking-tight text-foreground sm:text-2xl">
+                    {market.title}
+                  </h1>
                 </div>
               </div>
-            </div>
-          </section>
 
-          {/* Trading-Grade Interactive Charts (Live BTC/USD + Market Odds) */}
-          <MarketChartsDynamic
-            market={market}
-            initialHistory={initialHistory}
-            initialPriceFeed={initialPriceFeed}
-          />
+              {/* Dashboard Key Stats Strip */}
+              <div
+                className={`grid grid-cols-2 gap-3 border-t-2 border-border pt-4 text-xs tabular-nums sm:pt-5 ${
+                  hasTargetPrice ? "md:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"
+                }`}
+              >
+                <div className="min-w-0 rounded-base border-2 border-border bg-background p-3">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-ink-muted">
+                    <LuTrendingUp className="h-3.5 w-3.5" />
+                    <span>Volume</span>
+                  </div>
+                  <div className="mt-1 truncate font-mono text-sm font-bold text-foreground">
+                    {formatCompactUsdc(market.volume24hUnits)}
+                  </div>
+                </div>
+                <div className="min-w-0 rounded-base border-2 border-border bg-background p-3">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-ink-muted">
+                    <LuLayers className="h-3.5 w-3.5" />
+                    <span>Liquidity</span>
+                  </div>
+                  <div className="mt-1 truncate font-mono text-sm font-bold text-foreground">
+                    {formatCompactUsdc(market.collateralUnits)}
+                  </div>
+                </div>
+                <div className="min-w-0 rounded-base border-2 border-border bg-background p-3">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-ink-muted">
+                    <LuClock className="h-3.5 w-3.5" />
+                    <span>Closes</span>
+                  </div>
+                  <div className="mt-1 truncate font-mono text-xs font-bold text-foreground sm:text-sm">
+                    {formatUtcDateTime(market.cutoffTime)}
+                  </div>
+                </div>
+                {hasTargetPrice && (
+                  <div className="min-w-0 rounded-base border-2 border-border bg-chart-3/40 p-3">
+                    <div className="text-[11px] font-bold uppercase text-foreground">Target</div>
+                    <div className="mt-1 truncate font-mono text-sm font-bold text-foreground">
+                      {formatOraclePrice8(market.marketKey.startPrice)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
 
-          {/* Live Recent Activity / Trade Tape */}
-          <RecentActivity
-            marketId={market.marketId}
-            outcomes={market.outcomes}
-            initialTrades={initialHistory?.recentTrades ?? []}
-          />
+            {/* Trading-Grade Interactive Charts (Live BTC/USD + Market Odds) */}
+            <MarketChartsDynamic
+              market={market}
+              initialHistory={initialHistory}
+              initialPriceFeed={initialPriceFeed}
+            />
+          </div>
 
-          <ResolutionRulesCard market={market} />
+          {/* 2. Trade Preview & Agent Prompt Handoff (appears directly under charts on <lg, sticky right column on lg+) */}
+          <div
+            id="trade-panel"
+            className="min-w-0 scroll-mt-20 lg:sticky lg:top-20 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 xl:col-span-4 xl:col-start-9"
+          >
+            <QuoteAndPromptPanel market={market} />
+          </div>
 
-          <TechnicalProofDrawer market={market} />
+          {/* 3. Live Recent Activity + Resolution Rules + On-Chain Proof */}
+          <div className="flex min-w-0 flex-col gap-5 lg:col-span-7 xl:col-span-8">
+            <RecentActivity
+              marketId={market.marketId}
+              outcomes={market.outcomes}
+              initialTrades={initialHistory?.recentTrades ?? []}
+            />
+
+            <ResolutionRulesCard market={market} />
+
+            <TechnicalProofDrawer market={market} />
+          </div>
         </div>
-
-        {/* Right Column: Sticky Trade Preview & Agent Prompt Handoff */}
-        <div id="trade-panel" className="min-w-0 scroll-mt-20 lg:col-span-5 xl:col-span-4">
-          <QuoteAndPromptPanel market={market} />
-        </div>
-      </div>
+      </DashboardShell>
 
       <MobileTradeBar market={market} />
     </div>
@@ -213,12 +238,19 @@ export default function MarketDetailPage({ params }: { params: Promise<{ id: str
   return (
     <Suspense
       fallback={
-        <div className="space-y-4 animate-pulse">
-          <div className="h-8 w-40 rounded bg-surface" />
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="h-[460px] rounded-xl border border-hairline bg-surface lg:col-span-7 xl:col-span-8" />
-            <div className="h-[460px] rounded-xl border border-hairline bg-surface lg:col-span-5 xl:col-span-4" />
+        <div className="animate-pulse">
+          <div className="border-b-2 border-border bg-secondary-background">
+            <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-5">
+              <div className="h-7 w-36 rounded-base bg-background" />
+              <div className="h-7 w-36 rounded-base bg-background" />
+            </div>
           </div>
+          <DashboardShell>
+            <div className="grid gap-5 lg:grid-cols-12">
+              <div className="h-[460px] rounded-base border-2 border-border bg-secondary-background shadow-shadow lg:col-span-7 xl:col-span-8" />
+              <div className="h-[460px] rounded-base border-2 border-border bg-secondary-background shadow-shadow lg:col-span-5 xl:col-span-4" />
+            </div>
+          </DashboardShell>
         </div>
       }
     >

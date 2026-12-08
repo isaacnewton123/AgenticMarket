@@ -1,12 +1,19 @@
 import { GeistMono } from "geist/font/mono";
-import { GeistSans } from "geist/font/sans";
 import type { Metadata } from "next";
+import { Space_Grotesk } from "next/font/google";
 import { type ReactNode, Suspense } from "react";
 import { Footer } from "../components/layout/Footer";
 import { Navbar } from "../components/layout/Navbar";
 import { ThemeProvider } from "../components/layout/ThemeProvider";
 import { ToastProvider } from "../components/ui/ToastProvider";
 import "./globals.css";
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-space-grotesk",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://agenticmarket.fun"),
@@ -26,18 +33,20 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${GeistSans.variable} ${GeistMono.variable} dark h-full antialiased`}
+      className={`${spaceGrotesk.variable} ${GeistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="flex min-h-full flex-col bg-canvas text-ink selection:bg-accent/25 selection:text-ink">
+      <body className="flex min-h-full flex-col bg-canvas text-ink selection:bg-chart-3 selection:text-black">
         <ThemeProvider>
           <ToastProvider>
-            <Suspense fallback={<header className="h-14 border-b border-hairline bg-canvas" />}>
+            <Suspense
+              fallback={
+                <header className="h-16 border-b-4 border-border bg-secondary-background" />
+              }
+            >
               <Navbar />
             </Suspense>
-            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
-              {children}
-            </main>
+            <main className="flex-1">{children}</main>
             <Footer />
           </ToastProvider>
         </ThemeProvider>

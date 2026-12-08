@@ -1,55 +1,108 @@
 @import "tailwindcss";
 
-/* Class-based dark mode (dark-first default with clean light mode toggle) */
+/* Class-based dark mode (light Neobrutalism Blue default with full dark mode toggle) */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Agentic Market — Institutional Exchange-Terminal Design Tokens (Tailwind v4)
- * Sanitized semantic tokens with layered surfaces, crisp hairlines, and high-contrast legibility.
+ * Agentic Market — Neobrutalism Blue Design Tokens (Tailwind v4)
+ * Derived from https://neobrutalism.dev/r/styling/blue.json
  */
 :root {
-  --bg-canvas: #ffffff;
-  --bg-surface: #f8f9fa;
-  --bg-elevated: #f0f2f5;
-  --border-hairline: #dce1e8;
-  --border-strong: #c2cad6;
-  --text-primary: #14161a;
-  --text-secondary: #474d57;
-  --text-muted: #707a8a;
-  --accent-primary: #f0b90b;
-  --accent-hover: #d8a408;
-  --accent-disabled: #e6d8a2;
-  --on-accent: #14161a;
-  --trading-up: #0ca678;
-  --trading-up-soft: rgba(12, 166, 120, 0.1);
-  --trading-down: #e0314b;
-  --trading-down-soft: rgba(224, 49, 75, 0.1);
-  --accent-cyan: #1ea8a1;
-  --accent-info: #2563eb;
+  --background: hsl(214, 95%, 93%);
+  --secondary-background: oklch(100% 0 0);
+  --main: hsl(217, 100%, 66%);
+  --ring: oklch(0% 0 0);
+  --foreground: oklch(0% 0 0);
+  --main-foreground: oklch(0% 0 0);
+  --border: oklch(0% 0 0);
+  --overlay: oklch(0% 0 0 / 0.8);
+  --shadow: 4px 4px 0px 0px var(--border);
+  --shadow-sm: 2px 2px 0px 0px var(--border);
+  --shadow-lg: 6px 6px 0px 0px var(--border);
+
+  --chart-1: #5294ff;
+  --chart-2: #ff4d50;
+  --chart-3: #facc00;
+  --chart-4: #05e17a;
+  --chart-5: #7a83ff;
+  --chart-active-dot: #000000;
+
+  /* Existing storefront semantic aliases */
+  --bg-canvas: var(--background);
+  --bg-surface: var(--secondary-background);
+  --bg-elevated: hsl(214, 88%, 87%);
+  --border-hairline: var(--border);
+  --border-strong: var(--border);
+  --text-primary: var(--foreground);
+  --text-secondary: #1f2937;
+  --text-muted: #475569;
+  --accent-primary: var(--main);
+  --accent-hover: hsl(217, 100%, 60%);
+  --accent-disabled: hsl(217, 50%, 82%);
+  --on-accent: var(--main-foreground);
+  --trading-up: #05e17a;
+  --trading-up-soft: #d6fce8;
+  --trading-down: #ff4d50;
+  --trading-down-soft: #ffe2e3;
+  --accent-cyan: #5294ff;
+  --accent-info: #5294ff;
 }
 
 .dark {
-  --bg-canvas: #0b0e11;
-  --bg-surface: #15191f;
-  --bg-elevated: #1e2329;
-  --border-hairline: #2e3642;
-  --border-strong: #434e5e;
-  --text-primary: #f0f2f5;
-  --text-secondary: #b7bdc6;
-  --text-muted: #848e9c;
-  --accent-primary: #fcd535;
-  --accent-hover: #f0b90b;
-  --accent-disabled: #3a3a1f;
-  --on-accent: #14161a;
-  --trading-up: #0ecb81;
-  --trading-up-soft: rgba(14, 203, 129, 0.12);
-  --trading-down: #f6465d;
-  --trading-down-soft: rgba(246, 70, 93, 0.12);
-  --accent-cyan: #2dbdb6;
-  --accent-info: #3b82f6;
+  --background: #121a2d;
+  --secondary-background: #1b2540;
+  --main: #5294ff;
+  --ring: #000000;
+  --foreground: #f8fafc;
+  --main-foreground: #000000;
+  --border: #000000;
+  --overlay: oklch(0% 0 0 / 0.85);
+  --shadow: 4px 4px 0px 0px #000000;
+  --shadow-sm: 2px 2px 0px 0px #000000;
+  --shadow-lg: 6px 6px 0px 0px #000000;
+
+  --chart-1: #5294ff;
+  --chart-2: #ff4d50;
+  --chart-3: #facc00;
+  --chart-4: #05e17a;
+  --chart-5: #7a83ff;
+  --chart-active-dot: #ffffff;
+
+  --bg-canvas: var(--background);
+  --bg-surface: var(--secondary-background);
+  --bg-elevated: #243254;
+  --border-hairline: #000000;
+  --border-strong: #000000;
+  --text-primary: var(--foreground);
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-primary: var(--main);
+  --accent-hover: #3b82f6;
+  --accent-disabled: #263554;
+  --on-accent: #000000;
+  --trading-up: #05e17a;
+  --trading-up-soft: rgba(5, 225, 122, 0.18);
+  --trading-down: #ff4d50;
+  --trading-down-soft: rgba(255, 77, 80, 0.18);
+  --accent-cyan: #5294ff;
+  --accent-info: #7a83ff;
 }
 
 @theme inline {
+  --color-main: var(--main);
+  --color-background: var(--background);
+  --color-secondary-background: var(--secondary-background);
+  --color-foreground: var(--foreground);
+  --color-main-foreground: var(--main-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
   --color-elevated: var(--bg-elevated);
@@ -69,47 +122,116 @@
   --color-cyan: var(--accent-cyan);
   --color-info: var(--accent-info);
 
-  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: var(--font-space-grotesk), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-heading:
+    var(--font-space-grotesk), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
+  --radius-base: 5px;
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
   --radius-pill: 9999px;
+
+  --shadow-shadow: var(--shadow);
+  --shadow-brutal-sm: var(--shadow-sm);
+  --shadow-brutal-lg: var(--shadow-lg);
+
+  --spacing-boxShadowX: 4px;
+  --spacing-boxShadowY: 4px;
+  --spacing-reverseBoxShadowX: -4px;
+  --spacing-reverseBoxShadowY: -4px;
+  --font-weight-base: 500;
+  --font-weight-heading: 700;
 }
 
 html {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
-  color-scheme: dark;
-}
-
-html:not(.dark) {
+  background-color: var(--background);
+  color: var(--foreground);
   color-scheme: light;
 }
 
+html.dark {
+  color-scheme: dark;
+}
+
 body {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--background);
+  color: var(--foreground);
   font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-weight: 500;
   text-rendering: optimizeLegibility;
 }
 
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+
 .surface-card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.025) inset;
+  background-color: var(--secondary-background);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-base);
+  box-shadow: var(--shadow);
+}
+
+.brutal-press {
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+
+.brutal-press:hover {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+.brutal-press:active {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+.brutal-press-sm {
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+
+.brutal-press-sm:hover,
+.brutal-press-sm:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.bg-brutal-grid {
+  background-image:
+    linear-gradient(to right, #80808033 1px, transparent 1px),
+    linear-gradient(to bottom, #80808033 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.dark .bg-brutal-grid {
+  background-image:
+    linear-gradient(to right, rgba(82, 148, 255, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(82, 148, 255, 0.16) 1px, transparent 1px);
+  background-size: 56px 56px;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle custom scrollbars for code/table overflow */
+/* Chunky Neobrutalism scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-color: var(--border) transparent;
 }
