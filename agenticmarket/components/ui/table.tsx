@@ -6,13 +6,13 @@ import { cn } from "../../lib/utils";
  */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div
-      data-slot="table-container"
-      className="relative w-full overflow-x-auto rounded-base border-2 border-border bg-secondary-background shadow-shadow"
-    >
+    <div data-slot="table-container" className="relative w-full overflow-x-auto">
       <table
         data-slot="table"
-        className={cn("w-full caption-bottom text-xs sm:text-sm", className)}
+        className={cn(
+          "w-full caption-bottom border-2 border-border bg-secondary-background text-sm",
+          className,
+        )}
         {...props}
       />
     </div>
@@ -23,7 +23,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("bg-main/15 [&_tr]:border-b-2 [&_tr]:border-border", className)}
+      className={cn("bg-background [&_tr]:border-b-2 [&_tr]:border-border", className)}
       {...props}
     />
   );
@@ -44,7 +44,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t-2 border-border bg-elevated font-semibold [&>tr]:last:border-b-0",
+        "border-t-2 border-border bg-background font-base text-foreground [&>tr]:last:border-b-0",
         className,
       )}
       {...props}
@@ -57,7 +57,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b-2 border-border/20 transition-colors hover:bg-elevated/60",
+        "border-b-2 border-border bg-secondary-background font-base text-foreground transition-colors hover:bg-background/60",
         className,
       )}
       {...props}
@@ -70,7 +70,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-11 px-4 text-left align-middle font-heading text-[11px] font-bold uppercase tracking-wider text-foreground whitespace-nowrap",
+        "h-12 px-4 text-left align-middle font-heading text-xs font-bold text-foreground whitespace-nowrap sm:text-sm",
         className,
       )}
       {...props}
@@ -80,7 +80,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
   return (
-    <td data-slot="table-cell" className={cn("px-4 py-3.5 align-middle", className)} {...props} />
+    <td data-slot="table-cell" className={cn("px-4 py-3 align-middle", className)} {...props} />
   );
 }
 

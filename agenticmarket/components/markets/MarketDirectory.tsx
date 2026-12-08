@@ -201,69 +201,63 @@ export function MarketDirectory({
   }, [markets, category, sortMode, query, isSaved]);
 
   return (
-    <section className="space-y-6">
+    <section className="flex flex-col gap-5">
       {/* Dashboard 4-Card StatGrid */}
       {!apiOffline && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Card size="sm" className="min-w-0">
-            <CardContent className="flex items-center justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                  Active Markets
-                </p>
-                <p className="font-mono text-2xl font-bold text-foreground tabular-nums sm:text-3xl">
-                  {stats.activeCount}
-                </p>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          <Card size="sm" className="min-w-0 bg-secondary-background">
+            <CardContent className="flex flex-col gap-2">
+              <div className="flex min-h-6 items-center justify-between gap-2">
+                <p className="font-base text-sm text-ink-secondary">Active Markets</p>
+                <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-base border-2 border-border bg-main text-black shadow-brutal-sm">
+                  <LuTrendingUp className="h-4 w-4" />
+                </span>
               </div>
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-base border-2 border-border bg-main text-black shadow-brutal-sm">
-                <LuTrendingUp className="h-5 w-5" />
-              </span>
+              <p className="font-heading text-3xl text-foreground tabular-nums">
+                {stats.activeCount}
+              </p>
             </CardContent>
           </Card>
 
-          <Card size="sm" className="min-w-0">
-            <CardContent className="flex items-center justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                  24h Volume
-                </p>
-                <p className="font-mono text-2xl font-bold text-foreground tabular-nums sm:text-3xl">
-                  {formatCompactUsdt(stats.totalVolumeUnits)}
-                </p>
+          <Card size="sm" className="min-w-0 bg-secondary-background">
+            <CardContent className="flex flex-col gap-2">
+              <div className="flex min-h-6 items-center justify-between gap-2">
+                <p className="font-base text-sm text-ink-secondary">24h Volume</p>
+                <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-3 text-black shadow-brutal-sm">
+                  <LuChartNoAxesColumnIncreasing className="h-4 w-4" />
+                </span>
               </div>
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-3 text-black shadow-brutal-sm">
-                <LuChartNoAxesColumnIncreasing className="h-5 w-5" />
-              </span>
+              <p className="font-heading text-3xl text-foreground tabular-nums">
+                {formatCompactUsdt(stats.totalVolumeUnits)}
+              </p>
             </CardContent>
           </Card>
 
-          <Card size="sm" className="min-w-0">
-            <CardContent className="flex items-center justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                  Liquidity
-                </p>
-                <p className="font-mono text-2xl font-bold text-foreground tabular-nums sm:text-3xl">
-                  {formatCompactUsdt(stats.totalLiquidityUnits)}
-                </p>
+          <Card size="sm" className="min-w-0 bg-secondary-background">
+            <CardContent className="flex flex-col gap-2">
+              <div className="flex min-h-6 items-center justify-between gap-2">
+                <p className="font-base text-sm text-ink-secondary">Liquidity</p>
+                <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-4 text-black shadow-brutal-sm">
+                  <LuLayers className="h-4 w-4" />
+                </span>
               </div>
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-4 text-black shadow-brutal-sm">
-                <LuLayers className="h-5 w-5" />
-              </span>
+              <p className="font-heading text-3xl text-foreground tabular-nums">
+                {formatCompactUsdt(stats.totalLiquidityUnits)}
+              </p>
             </CardContent>
           </Card>
 
-          <Card size="sm" className="min-w-0">
-            <CardContent className="flex items-center justify-between gap-3">
-              <div className="min-w-0 space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                  Real-Time Feed
-                </p>
+          <Card size="sm" className="min-w-0 bg-secondary-background">
+            <CardContent className="flex flex-col gap-2">
+              <div className="flex min-h-6 items-center justify-between gap-2">
+                <p className="font-base text-sm text-ink-secondary">Real-Time Feed</p>
+                <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-5 text-white shadow-brutal-sm">
+                  <LuActivity className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="flex min-h-9 items-center">
                 <LiveStreamBadge state={streamState} />
               </div>
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-5 text-white shadow-brutal-sm">
-                <LuActivity className="h-5 w-5" />
-              </span>
             </CardContent>
           </Card>
         </div>
@@ -279,7 +273,7 @@ export function MarketDirectory({
                 key={cat.id}
                 type="button"
                 onClick={() => setCategory(cat.id)}
-                className={`inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
+                className={`inline-flex h-9 w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-3 text-xs font-bold whitespace-nowrap transition-all ${
                   active
                     ? "bg-main text-black shadow-brutal-sm"
                     : "bg-background text-foreground hover:bg-chart-3 hover:text-black"
@@ -307,7 +301,7 @@ export function MarketDirectory({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search markets..."
-              className="h-9 pl-9 text-xs"
+              className="h-9 pl-9 text-sm"
             />
           </div>
 
@@ -315,7 +309,7 @@ export function MarketDirectory({
             value={sortMode}
             onChange={(e) => setSortMode(e.target.value as SortMode)}
             aria-label="Sort markets"
-            className="h-9 cursor-pointer rounded-base border-2 border-border bg-secondary-background px-3 text-xs font-bold text-foreground shadow-brutal-sm focus:ring-2 focus:ring-main focus:outline-none"
+            className="h-9 cursor-pointer rounded-base border-2 border-border bg-secondary-background px-3 text-sm font-base text-foreground focus:ring-2 focus:ring-border focus:outline-none"
           >
             <option value="live">Live Now</option>
             <option value="endingSoon">Ending Soon</option>

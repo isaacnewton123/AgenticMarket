@@ -55,7 +55,7 @@ export function RecentActivity({ marketId, outcomes, initialTrades }: RecentActi
 
   return (
     <section className="surface-card overflow-hidden">
-      <div className="flex items-center justify-between border-b-2 border-border bg-background/70 px-5 py-3.5">
+      <div className="flex items-center justify-between border-b-2 border-border bg-background/70 px-5 py-4 sm:px-6">
         <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
           <LuActivity className="h-4 w-4 text-main" />
           <span>Recent Activity</span>
@@ -66,11 +66,11 @@ export function RecentActivity({ marketId, outcomes, initialTrades }: RecentActi
       </div>
 
       {trades.length === 0 ? (
-        <div className="px-5 py-8 text-center text-xs font-medium text-ink-muted">
+        <div className="px-5 py-8 text-center text-xs font-medium text-ink-muted sm:px-6">
           No trades recorded yet on this market.
         </div>
       ) : (
-        <div className="divide-y-2 divide-border/20">
+        <div className="divide-y-2 divide-border">
           {trades.slice(0, 12).map((tr) => {
             const sideLabel = outcomes[tr.side];
             const isSide0 = tr.side === 0;
@@ -78,7 +78,7 @@ export function RecentActivity({ marketId, outcomes, initialTrades }: RecentActi
             return (
               <div
                 key={`${tr.txHash}-${tr.timestamp}-${tr.collateralUnits}-${tr.side}`}
-                className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs tabular-nums transition-colors hover:bg-background/50"
+                className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs tabular-nums transition-colors hover:bg-background/50 sm:px-6"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <Link

@@ -1,4 +1,5 @@
 import { BrutalStaggerGrid } from "../ui/BrutalMotion";
+import { SectionHeading } from "./SectionHeading";
 
 const ROADMAP_PHASES = [
   {
@@ -41,42 +42,41 @@ const ROADMAP_PHASES = [
 
 export function RoadmapSection() {
   return (
-    <section id="roadmap" className="space-y-8">
-      <div className="max-w-2xl space-y-3">
-        <div className="inline-flex w-fit items-center rounded-base border-2 border-border bg-main px-2.5 py-0.5 font-mono text-xs font-bold uppercase tracking-[0.08em] text-black shadow-brutal-sm">
-          Roadmap
-        </div>
-        <h2 className="font-heading text-3xl font-bold tracking-[-0.025em] text-foreground sm:text-4xl">
-          Built in audited milestones.
-        </h2>
-        <p className="text-base leading-relaxed text-ink-secondary">
-          Every upgrade ships only after formal invariant fuzzing and independent security review.
-        </p>
-      </div>
+    <section
+      id="roadmap"
+      className="relative isolate scroll-mt-16 overflow-hidden border-b-4 border-border bg-background px-5 py-24"
+    >
+      <div className="mx-auto w-full max-w-6xl">
+        <SectionHeading
+          eyebrow="Roadmap"
+          title="Built in audited milestones."
+          description="Every upgrade ships only after formal invariant fuzzing and independent security review."
+        />
 
-      <BrutalStaggerGrid className="grid gap-6 md:grid-cols-2">
-        {ROADMAP_PHASES.map((step) => (
-          <div
-            key={step.phase}
-            className={`surface-card p-6 sm:p-7 ${step.active ? "ring-2 ring-main" : ""}`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-xs font-bold uppercase tracking-wider text-ink-muted">
-                {step.phase}
-              </span>
-              <span
-                className={`inline-flex w-fit max-w-full shrink-0 items-center rounded-base border-2 border-border px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${step.badgeClass}`}
-              >
-                {step.status}
-              </span>
+        <BrutalStaggerGrid className="grid gap-5 md:grid-cols-2">
+          {ROADMAP_PHASES.map((step) => (
+            <div
+              key={step.phase}
+              className={`surface-card p-6 ${step.active ? "ring-2 ring-main" : ""}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  {step.phase}
+                </span>
+                <span
+                  className={`inline-flex w-fit max-w-full shrink-0 items-center rounded-base border-2 border-border px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${step.badgeClass}`}
+                >
+                  {step.status}
+                </span>
+              </div>
+              <h3 className="mt-4 font-heading text-xl text-foreground">{step.title}</h3>
+              <p className="mt-2 text-sm font-base leading-relaxed text-ink-secondary">
+                {step.summary}
+              </p>
             </div>
-            <h3 className="mt-4 font-heading text-lg font-bold tracking-[-0.01em] text-foreground">
-              {step.title}
-            </h3>
-            <p className="mt-2.5 text-[15px] leading-relaxed text-ink-secondary">{step.summary}</p>
-          </div>
-        ))}
-      </BrutalStaggerGrid>
+          ))}
+        </BrutalStaggerGrid>
+      </div>
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LuChevronDown } from "react-icons/lu";
 import { BrutalReveal } from "../ui/BrutalMotion";
+import { SectionHeading } from "./SectionHeading";
 
 const FAQ_ITEMS = [
   {
@@ -33,41 +34,45 @@ const FAQ_ITEMS = [
 export function FaqSection() {
   return (
     <BrutalReveal>
-      <section id="faq" className="grid gap-10 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-4">
-          <div className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-3 px-2.5 py-0.5 font-mono text-xs font-bold uppercase tracking-[0.08em] text-black shadow-brutal-sm">
-            FAQ
+      <section
+        id="faq"
+        className="bg-brutal-grid scroll-mt-16 border-b-4 border-border bg-secondary-background px-5 py-24"
+      >
+        <div className="mx-auto grid w-full max-w-6xl gap-8 lg:grid-cols-[1fr_1.5fr] lg:gap-12">
+          <div className="contents lg:flex lg:flex-col">
+            <SectionHeading
+              eyebrow="FAQ"
+              title="Common questions."
+              description="How trading works, how markets settle, and how to connect your AI agent."
+              align="left"
+              className="mb-4 lg:mb-8"
+            />
+            <div className="order-last rounded-base border-2 border-border bg-background p-6 shadow-shadow lg:order-0">
+              <Link
+                href="/developers"
+                className="inline-flex h-10 items-center justify-center rounded-base border-2 border-border bg-secondary-background px-4 font-heading text-sm font-bold text-foreground shadow-shadow brutal-press"
+              >
+                Explore Developer Hub →
+              </Link>
+            </div>
           </div>
-          <h2 className="font-heading text-3xl font-bold tracking-[-0.025em] text-foreground sm:text-4xl">
-            Common questions.
-          </h2>
-          <p className="text-base leading-relaxed text-ink-secondary">
-            How trading works, how markets settle, and how to connect your AI agent.
-          </p>
-          <div className="pt-2">
-            <Link
-              href="/developers"
-              className="inline-flex items-center rounded-base border-2 border-border bg-secondary-background px-4 py-2 text-sm font-bold text-foreground shadow-brutal-sm brutal-press"
-            >
-              Explore Developer Hub →
-            </Link>
-          </div>
-        </div>
 
-        <div className="space-y-3 lg:col-span-8">
-          {FAQ_ITEMS.map((item) => (
-            <details key={item.question} className="surface-card group overflow-hidden">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-heading text-base font-bold text-foreground transition-colors hover:bg-background/60 sm:px-6">
-                <span>{item.question}</span>
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-base border-2 border-border bg-main text-black">
-                  <LuChevronDown className="h-4 w-4 transition-transform duration-200 group-open:rotate-180" />
-                </span>
-              </summary>
-              <p className="border-t-2 border-border bg-background/40 px-5 py-4 text-[15px] leading-relaxed text-ink-secondary sm:px-6">
-                {item.answer}
-              </p>
-            </details>
-          ))}
+          <div className="space-y-4">
+            {FAQ_ITEMS.map((item) => (
+              <details
+                key={item.question}
+                className="group overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-main p-4 text-left font-heading text-base font-bold text-black transition-colors group-open:border-b-2 group-open:border-border">
+                  <span>{item.question}</span>
+                  <LuChevronDown className="size-5 shrink-0 transition-transform duration-200 group-open:rotate-180" />
+                </summary>
+                <div className="bg-secondary-background p-4 text-base font-base leading-relaxed text-ink-secondary">
+                  {item.answer}
+                </div>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
     </BrutalReveal>

@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { LuArrowLeft, LuWallet } from "react-icons/lu";
 import { AddressLookupBar, RedeemBatchHandoff } from "../../../components/agents/PortfolioLookup";
+import { DashboardShell } from "../../../components/layout/DashboardShell";
 import { CopyButton } from "../../../components/ui/CopyButton";
+import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/StatusBadge";
 import {
   Table,
@@ -55,11 +57,11 @@ async function AgentPortfolioContent({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5">
       <section className="surface-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-base border-2 border-border bg-main text-black">
+            <span className="inline-flex size-8 items-center justify-center rounded-base border-2 border-border bg-main text-black">
               <LuWallet className="h-4 w-4" />
             </span>
             <h1 className="font-mono text-sm font-bold text-foreground sm:text-base">
@@ -73,171 +75,202 @@ async function AgentPortfolioContent({
           </div>
           <CopyButton text={p.address} label="Copy Address" variant="subtle" />
         </div>
-
-        <div className="mt-5 grid grid-cols-2 gap-3 border-t-2 border-border pt-4 text-xs tabular-nums sm:grid-cols-4">
-          <div className="min-w-0 rounded-base border-2 border-border bg-background p-3">
-            <div className="text-[11px] font-bold uppercase text-ink-muted">
-              Active Position Value
-            </div>
-            <div className="mt-1 truncate font-mono text-lg font-bold text-foreground">
-              {formatUsdc(totalOpenBasis)}
-            </div>
-          </div>
-          <div
-            className={`min-w-0 rounded-base border-2 border-border p-3 ${
-              pnlPositive ? "bg-up-soft" : "bg-down-soft"
-            }`}
-          >
-            <div className="text-[11px] font-bold uppercase text-foreground">Total Profit</div>
-            <div className="mt-1 truncate font-mono text-lg font-bold text-foreground">
-              {formatUsdc(p.realizedPnlUnits, { signed: true })}
-            </div>
-          </div>
-          <div className="min-w-0 rounded-base border-2 border-border bg-background p-3">
-            <div className="text-[11px] font-bold uppercase text-ink-muted">Win Rate</div>
-            <div className="mt-1 truncate font-mono text-lg font-bold text-foreground">
-              {formatBps(p.winRateBps)}
-            </div>
-          </div>
-          <div className="min-w-0 rounded-base border-2 border-border bg-chart-3/40 p-3">
-            <div className="text-[11px] font-bold uppercase text-foreground">Open Positions</div>
-            <div className="mt-1 truncate font-mono text-lg font-bold text-foreground">
-              {p.activePositions.length}
-            </div>
-          </div>
-        </div>
       </section>
+
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <Card size="sm" className="min-w-0 bg-secondary-background">
+          <CardContent className="flex flex-col gap-2">
+            <div className="flex min-h-6 items-center justify-between gap-2">
+              <p className="font-base text-sm text-ink-secondary">Active Position Value</p>
+            </div>
+            <p className="font-heading text-3xl text-foreground tabular-nums">
+              {formatUsdc(totalOpenBasis)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card size="sm" className="min-w-0 bg-secondary-background">
+          <CardContent className="flex flex-col gap-2">
+            <div className="flex min-h-6 items-center justify-between gap-2">
+              <p className="font-base text-sm text-ink-secondary">Total Profit</p>
+              <span
+                className={`inline-flex w-fit items-center rounded-base border-2 border-border px-2 py-0.5 text-xs font-bold whitespace-nowrap ${
+                  pnlPositive ? "bg-chart-4 text-black" : "bg-chart-2 text-white"
+                }`}
+              >
+                {pnlPositive ? "Net +" : "Net -"}
+              </span>
+            </div>
+            <p className="font-heading text-3xl text-foreground tabular-nums">
+              {formatUsdc(p.realizedPnlUnits, { signed: true })}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card size="sm" className="min-w-0 bg-secondary-background">
+          <CardContent className="flex flex-col gap-2">
+            <div className="flex min-h-6 items-center justify-between gap-2">
+              <p className="font-base text-sm text-ink-secondary">Win Rate</p>
+            </div>
+            <p className="font-heading text-3xl text-foreground tabular-nums">
+              {formatBps(p.winRateBps)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card size="sm" className="min-w-0 bg-secondary-background">
+          <CardContent className="flex flex-col gap-2">
+            <div className="flex min-h-6 items-center justify-between gap-2">
+              <p className="font-base text-sm text-ink-secondary">Open Positions</p>
+              <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-3 px-2 py-0.5 text-xs font-bold text-black whitespace-nowrap">
+                Active
+              </span>
+            </div>
+            <p className="font-heading text-3xl text-foreground tabular-nums">
+              {p.activePositions.length}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
 
       <RedeemBatchHandoff address={p.address as AddressString} />
 
       {/* Open Positions */}
-      <section className="space-y-3">
-        <h2 className="font-heading text-sm font-bold uppercase tracking-wider text-foreground">
-          Open Positions
-        </h2>
-        {p.activePositions.length === 0 ? (
-          <div className="surface-card p-8 text-center text-xs font-medium text-ink-muted">
-            No open positions for this wallet.
-          </div>
-        ) : (
-          <Table className="tabular-nums">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Market</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Yes Shares</TableHead>
-                <TableHead className="text-right">No Shares</TableHead>
-                <TableHead className="text-right">Cost Basis</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {p.activePositions.map((pos) => (
-                <TableRow key={pos.marketId}>
-                  <TableCell>
-                    <Link
-                      href={`/market/${pos.marketId}`}
-                      className="font-bold text-foreground hover:text-main hover:underline"
-                    >
-                      {pos.title}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={pos.status} />
-                  </TableCell>
-                  <TableCell className="text-right font-mono font-bold text-up">
-                    {formatUnits(pos.shares0Units)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono font-bold text-down">
-                    {formatUnits(pos.shares1Units)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono font-semibold text-foreground">
-                    {formatUsdc(pos.netCostBasisUnits)}
-                  </TableCell>
+      <Card className="min-w-0 bg-secondary-background">
+        <CardHeader>
+          <CardTitle>Open Positions</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {p.activePositions.length === 0 ? (
+            <p className="rounded-base border-2 border-border p-8 text-center text-sm font-medium text-ink-muted">
+              No open positions for this wallet.
+            </p>
+          ) : (
+            <Table className="tabular-nums">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Market</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Yes Shares</TableHead>
+                  <TableHead className="text-right">No Shares</TableHead>
+                  <TableHead className="text-right">Cost Basis</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </section>
+              </TableHeader>
+              <TableBody>
+                {p.activePositions.map((pos) => (
+                  <TableRow key={pos.marketId}>
+                    <TableCell>
+                      <Link
+                        href={`/market/${pos.marketId}`}
+                        className="font-bold text-foreground hover:text-main hover:underline"
+                      >
+                        {pos.title}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={pos.status} />
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-bold text-up">
+                      {formatUnits(pos.shares0Units)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-bold text-down">
+                      {formatUnits(pos.shares1Units)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-semibold text-foreground">
+                      {formatUsdc(pos.netCostBasisUnits)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Recent Trades */}
-      <section className="space-y-3">
-        <h2 className="font-heading text-sm font-bold uppercase tracking-wider text-foreground">
-          Recent Activity
-        </h2>
-        {p.recentTrades.length === 0 ? (
-          <div className="surface-card p-8 text-center text-xs font-medium text-ink-muted">
-            No recent trades recorded.
-          </div>
-        ) : (
-          <Table className="tabular-nums">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Order</TableHead>
-                <TableHead>Market</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead className="text-right">Shares</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {p.recentTrades.map((tr) => (
-                <TableRow key={`${tr.txHash}-${tr.blockNumber}-${tr.sharesUnits}`}>
-                  <TableCell>
-                    <span
-                      className={`inline-flex w-fit items-center rounded-base border border-border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
-                        tr.isBuy ? "bg-chart-4 text-black" : "bg-chart-2 text-white"
-                      }`}
-                    >
-                      {tr.isBuy ? "Bought" : "Sold"} {tr.outcome === 0 ? "Yes" : "No"}
-                    </span>
-                  </TableCell>
-                  <TableCell className="font-mono">
-                    <Link
-                      href={`/market/${tr.marketId}`}
-                      className="font-bold text-foreground hover:text-main hover:underline"
-                    >
-                      {truncateAddress(tr.marketId, 10, 6)}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-right font-mono font-bold text-foreground">
-                    {formatUsdc(tr.collateralUnits)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono font-semibold text-ink-secondary">
-                    {formatUnits(tr.sharesUnits)}
-                  </TableCell>
+      <Card className="min-w-0 bg-secondary-background">
+        <CardHeader>
+          <CardTitle>Recent Activity</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {p.recentTrades.length === 0 ? (
+            <p className="rounded-base border-2 border-border p-8 text-center text-sm font-medium text-ink-muted">
+              No recent trades recorded.
+            </p>
+          ) : (
+            <Table className="tabular-nums">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Order</TableHead>
+                  <TableHead>Market</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="text-right">Shares</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </section>
+              </TableHeader>
+              <TableBody>
+                {p.recentTrades.map((tr) => (
+                  <TableRow key={`${tr.txHash}-${tr.blockNumber}-${tr.sharesUnits}`}>
+                    <TableCell>
+                      <span
+                        className={`inline-flex w-fit items-center rounded-base border border-border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                          tr.isBuy ? "bg-chart-4 text-black" : "bg-chart-2 text-white"
+                        }`}
+                      >
+                        {tr.isBuy ? "Bought" : "Sold"} {tr.outcome === 0 ? "Yes" : "No"}
+                      </span>
+                    </TableCell>
+                    <TableCell className="font-mono">
+                      <Link
+                        href={`/market/${tr.marketId}`}
+                        className="font-bold text-foreground hover:text-main hover:underline"
+                      >
+                        {truncateAddress(tr.marketId, 10, 6)}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-bold text-foreground">
+                      {formatUsdc(tr.collateralUnits)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-semibold text-ink-secondary">
+                      {formatUnits(tr.sharesUnits)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
 export default function AgentPortfolioPage({ params }: { params: Promise<{ address: string }> }) {
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/portfolio"
-          className="inline-flex w-fit items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3 py-1.5 text-xs font-bold text-foreground shadow-brutal-sm brutal-press"
-        >
-          <LuArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Portfolio Lookup</span>
-        </Link>
-        <div className="w-full sm:w-96">
-          <AddressLookupBar />
+    <div>
+      <div className="border-b-2 border-border bg-secondary-background">
+        <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <Link
+            href="/portfolio"
+            className="inline-flex h-9 w-fit items-center gap-1.5 rounded-base border-2 border-border bg-background px-3 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm"
+          >
+            <LuArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Portfolio Lookup</span>
+          </Link>
+          <div className="w-full sm:w-96">
+            <AddressLookupBar />
+          </div>
         </div>
       </div>
 
-      <Suspense
-        fallback={
-          <div className="h-80 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-        }
-      >
-        <AgentPortfolioContent paramsPromise={params} />
-      </Suspense>
+      <DashboardShell>
+        <Suspense
+          fallback={
+            <div className="h-80 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+          }
+        >
+          <AgentPortfolioContent paramsPromise={params} />
+        </Suspense>
+      </DashboardShell>
     </div>
   );
 }

@@ -38,7 +38,7 @@ export function AgentSetupCopyButton({
       type="button"
       onClick={handleCopy}
       aria-label={copied ? "Copied AI agent setup prompt" : "Copy 1-click AI agent setup prompt"}
-      className={`inline-flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-base border-2 border-border bg-secondary-background px-6 py-3.5 font-heading text-base font-bold text-foreground shadow-shadow brutal-press focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border ${className}`}
+      className={`inline-flex h-10 w-fit max-w-full cursor-pointer items-center justify-center gap-2 rounded-base border-2 border-border bg-secondary-background px-5 font-heading text-sm font-bold text-foreground whitespace-nowrap shadow-shadow brutal-press focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border sm:h-11 sm:px-8 ${className}`}
     >
       {copied ? (
         <>

@@ -84,7 +84,7 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
 
   return (
     <details className="surface-card group min-w-0 overflow-hidden">
-      <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-xs font-bold text-foreground hover:bg-background/60">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-xs font-bold text-foreground hover:bg-background/60 sm:px-6">
         <span className="inline-flex items-center gap-2">
           <LuShieldCheck className="h-4 w-4 text-main" />
           <span>On-Chain Proof &amp; Developer Details</span>
@@ -92,7 +92,7 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
         <LuChevronDown className="h-4 w-4 text-foreground transition-transform group-open:rotate-180" />
       </summary>
 
-      <div className="min-w-0 space-y-4 border-t-2 border-border bg-background/50 px-4 py-4 text-xs sm:px-5">
+      <div className="min-w-0 space-y-4 border-t-2 border-border bg-background/50 p-5 text-xs sm:p-6">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="min-w-0 rounded-base border-2 border-border bg-secondary-background p-3">
             <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-ink-muted">

@@ -49,65 +49,61 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b-2 border-border bg-secondary-background">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-5 lg:gap-7">
-            <Link
-              href="/"
-              onClick={() => setMobileMenuOpen(false)}
-              className="group flex items-center gap-2.5"
-            >
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-base border-2 border-border bg-main shadow-brutal-sm transition-transform group-hover:-rotate-3">
-                <Image
-                  src="/brand/Logo_DarkMode.png"
-                  alt="Agentic Market"
-                  width={22}
-                  height={22}
-                  className="hidden h-5 w-5 object-contain dark:block"
-                  priority
-                />
-                <Image
-                  src="/brand/Logo_LighMode.png"
-                  alt="Agentic Market"
-                  width={22}
-                  height={22}
-                  className="block h-5 w-5 object-contain dark:hidden"
-                  priority
-                />
-              </span>
-              <span className="font-heading text-base font-bold tracking-[-0.02em] text-foreground whitespace-nowrap">
-                Agentic Market
-              </span>
-            </Link>
+      <header className="sticky top-0 z-40 border-b-4 border-border bg-secondary-background">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-5">
+          <Link
+            href="/"
+            onClick={() => setMobileMenuOpen(false)}
+            className="group flex shrink-0 items-center gap-3 font-heading text-xl font-bold text-foreground whitespace-nowrap"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-base border-2 border-border bg-main transition-transform group-hover:-rotate-3">
+              <Image
+                src="/brand/Logo_DarkMode.png"
+                alt="Agentic Market"
+                width={20}
+                height={20}
+                className="hidden size-5 object-contain dark:block"
+                priority
+              />
+              <Image
+                src="/brand/Logo_LighMode.png"
+                alt="Agentic Market"
+                width={20}
+                height={20}
+                className="block size-5 object-contain dark:hidden"
+                priority
+              />
+            </span>
+            <span>Agentic Market</span>
+          </Link>
 
-            <nav className="hidden items-center gap-1.5 md:flex" aria-label="Primary">
-              {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-                const active = pathname === href || pathname.startsWith(`${href}/`);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    className={`inline-flex items-center gap-1.5 rounded-base border-2 px-3 py-1.5 text-[13px] font-bold whitespace-nowrap transition-all ${
-                      active
-                        ? "border-border bg-main text-black shadow-brutal-sm"
-                        : "border-transparent text-ink-secondary hover:border-border hover:bg-background hover:text-foreground"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span>{label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
+          <nav
+            className="hidden items-center gap-6 text-sm font-base md:flex lg:gap-8"
+            aria-label="Primary"
+          >
+            {NAV_ITEMS.map(({ href, label }) => {
+              const active = pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className={`whitespace-nowrap decoration-2 underline-offset-4 transition-colors hover:underline ${
+                    active ? "font-heading text-foreground underline" : "text-foreground"
+                  }`}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 lg:gap-3">
             {/* Desktop Command Palette Trigger */}
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Search markets, pages, or agent addresses"
-              className="hidden cursor-pointer items-center gap-2 rounded-base border-2 border-border bg-background px-2.5 py-1.5 text-xs font-bold text-foreground shadow-brutal-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none sm:inline-flex"
+              className="hidden h-9 cursor-pointer items-center gap-2 rounded-base border-2 border-border bg-background px-3 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm sm:inline-flex"
             >
               <LuSearch className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Search markets…</span>
@@ -121,7 +117,7 @@ export function Navbar() {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open search"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-background text-foreground shadow-brutal-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none sm:hidden"
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-background text-foreground shadow-brutal-sm brutal-press-sm sm:hidden"
             >
               <LuSearch className="h-4 w-4" />
             </button>
@@ -130,10 +126,10 @@ export function Navbar() {
 
             <Link
               href="/developers"
-              className={`hidden items-center gap-1.5 rounded-base border-2 border-border px-3 py-1.5 text-xs font-bold whitespace-nowrap shadow-brutal-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none md:inline-flex ${
+              className={`hidden h-9 items-center gap-1.5 rounded-base border-2 border-border px-3 text-sm font-heading whitespace-nowrap shadow-shadow brutal-press md:inline-flex ${
                 pathname === "/developers"
-                  ? "bg-main text-black"
-                  : "bg-secondary-background text-foreground hover:bg-chart-3 hover:text-black"
+                  ? "bg-chart-3 text-black"
+                  : "bg-main text-main-foreground"
               }`}
             >
               <LuCode className="h-3.5 w-3.5" />
@@ -144,7 +140,7 @@ export function Navbar() {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-secondary-background text-foreground shadow-brutal-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none focus-visible:outline-2 focus-visible:outline-border"
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-secondary-background text-foreground shadow-brutal-sm brutal-press-sm focus-visible:outline-2 focus-visible:outline-border"
             >
               {theme === "dark" ? <LuSun className="h-4 w-4" /> : <LuMoon className="h-4 w-4" />}
             </button>
@@ -155,7 +151,7 @@ export function Navbar() {
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-main text-black shadow-brutal-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none md:hidden"
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-secondary-background text-foreground shadow-brutal-sm brutal-press-sm md:hidden"
             >
               {mobileMenuOpen ? <LuX className="h-4 w-4" /> : <LuMenu className="h-4 w-4" />}
             </button>
@@ -164,11 +160,11 @@ export function Navbar() {
 
         {/* Brutalist Mobile Menu Drawer */}
         {mobileMenuOpen && (
-          <nav
-            className="border-t-2 border-border bg-secondary-background px-4 py-3 md:hidden"
-            aria-label="Mobile navigation"
-          >
-            <div className="space-y-1.5">
+          <div className="border-t-4 border-border bg-secondary-background md:hidden">
+            <nav
+              className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-5 py-4"
+              aria-label="Mobile navigation"
+            >
               {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
                 const active = pathname === href || pathname.startsWith(`${href}/`);
                 return (
@@ -176,10 +172,10 @@ export function Navbar() {
                     key={href}
                     href={href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center gap-2.5 rounded-base border-2 px-3 py-2.5 text-sm font-bold transition-colors ${
+                    className={`flex items-center gap-2.5 rounded-base border-2 px-3 py-2 text-sm font-base transition-colors ${
                       active
-                        ? "border-border bg-main text-black shadow-brutal-sm"
-                        : "border-transparent text-foreground hover:border-border hover:bg-background"
+                        ? "border-border bg-main font-heading text-black shadow-brutal-sm"
+                        : "border-transparent text-foreground hover:bg-background"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -190,36 +186,36 @@ export function Navbar() {
               <Link
                 href="/developers"
                 onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-2.5 rounded-base border-2 px-3 py-2.5 text-sm font-bold transition-colors ${
+                className={`flex items-center gap-2.5 rounded-base border-2 px-3 py-2 text-sm font-base transition-colors ${
                   pathname === "/developers"
-                    ? "border-border bg-main text-black shadow-brutal-sm"
-                    : "border-transparent text-foreground hover:border-border hover:bg-background"
+                    ? "border-border bg-main font-heading text-black shadow-brutal-sm"
+                    : "border-transparent text-foreground hover:bg-background"
                 }`}
               >
                 <LuCode className="h-4 w-4" />
                 <span>Developers</span>
               </Link>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t-2 border-border pt-3">
-              <NetworkBadge />
-              <div className="flex items-center gap-3 text-xs font-bold text-ink-secondary">
-                <Link
-                  href="/risk"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="hover:underline"
-                >
-                  Risk
-                </Link>
-                <Link
-                  href="/terms"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="hover:underline"
-                >
-                  Terms
-                </Link>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t-2 border-border pt-3">
+                <NetworkBadge />
+                <div className="flex items-center gap-3 text-xs font-bold text-ink-secondary">
+                  <Link
+                    href="/risk"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="hover:underline"
+                  >
+                    Risk
+                  </Link>
+                  <Link
+                    href="/terms"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="hover:underline"
+                  >
+                    Terms
+                  </Link>
+                </div>
               </div>
-            </div>
-          </nav>
+            </nav>
+          </div>
         )}
       </header>
 

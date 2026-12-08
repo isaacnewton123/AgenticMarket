@@ -96,7 +96,7 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
   }
 
   return (
-    <aside className="sticky top-20 space-y-4 rounded-base border-2 border-border bg-secondary-background p-5 shadow-brutal-lg">
+    <aside className="sticky top-20 space-y-5 rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow sm:p-6">
       {/* Buy / Sell Tabs */}
       <div className="grid grid-cols-2 gap-1.5 rounded-base border-2 border-border bg-background p-1">
         <button
@@ -173,7 +173,7 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value)}
               placeholder="25"
-              className={`w-full rounded-base border-2 border-border bg-secondary-background py-2.5 pr-3.5 font-mono text-base font-bold text-foreground shadow-brutal-sm focus:ring-2 focus:ring-main focus:outline-none ${
+              className={`w-full rounded-base border-2 border-border bg-secondary-background py-2.5 pr-3.5 font-mono text-base font-bold text-foreground focus:ring-2 focus:ring-border focus:outline-none ${
                 action === "buy" ? "pl-8" : "pl-3.5"
               }`}
             />

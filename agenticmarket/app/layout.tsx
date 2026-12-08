@@ -41,14 +41,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <ToastProvider>
             <Suspense
               fallback={
-                <header className="h-16 border-b-2 border-border bg-secondary-background" />
+                <header className="h-16 border-b-4 border-border bg-secondary-background" />
               }
             >
               <Navbar />
             </Suspense>
-            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
-              {children}
-            </main>
+            <main className="flex-1">{children}</main>
             <Footer />
           </ToastProvider>
         </ThemeProvider>

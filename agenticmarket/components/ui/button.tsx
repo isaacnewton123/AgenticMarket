@@ -16,26 +16,26 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "border-2 border-border bg-main text-main-foreground shadow-shadow hover:translate-x-1 hover:translate-y-1 hover:shadow-none active:translate-x-1 active:translate-y-1 active:shadow-none",
+          "border-2 border-border bg-main text-main-foreground shadow-shadow hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none active:translate-x-boxShadowX active:translate-y-boxShadowY active:shadow-none",
         neutral:
-          "border-2 border-border bg-secondary-background text-foreground shadow-shadow hover:translate-x-1 hover:translate-y-1 hover:shadow-none active:translate-x-1 active:translate-y-1 active:shadow-none",
+          "border-2 border-border bg-secondary-background text-foreground shadow-shadow hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none active:translate-x-boxShadowX active:translate-y-boxShadowY active:shadow-none",
         yellow:
-          "border-2 border-border bg-chart-3 text-black shadow-shadow hover:translate-x-1 hover:translate-y-1 hover:shadow-none active:translate-x-1 active:translate-y-1 active:shadow-none",
-        up: "border-2 border-border bg-chart-4 text-black shadow-shadow hover:translate-x-1 hover:translate-y-1 hover:shadow-none active:translate-x-1 active:translate-y-1 active:shadow-none",
-        down: "border-2 border-border bg-chart-2 text-white shadow-shadow hover:translate-x-1 hover:translate-y-1 hover:shadow-none active:translate-x-1 active:translate-y-1 active:shadow-none",
+          "border-2 border-border bg-chart-3 text-black shadow-shadow hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none active:translate-x-boxShadowX active:translate-y-boxShadowY active:shadow-none",
+        up: "border-2 border-border bg-chart-4 text-black shadow-shadow hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none active:translate-x-boxShadowX active:translate-y-boxShadowY active:shadow-none",
+        down: "border-2 border-border bg-chart-2 text-white shadow-shadow hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none active:translate-x-boxShadowX active:translate-y-boxShadowY active:shadow-none",
         noShadow: "border-2 border-border bg-main text-main-foreground",
         outline:
-          "border-2 border-border bg-transparent text-foreground shadow-shadow hover:bg-secondary-background hover:translate-x-1 hover:translate-y-1 hover:shadow-none",
+          "border-2 border-border bg-transparent text-foreground shadow-shadow hover:bg-secondary-background hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none active:translate-x-boxShadowX active:translate-y-boxShadowY active:shadow-none",
         ghost: "bg-transparent text-foreground hover:bg-elevated",
       },
       size: {
         default: "h-10 px-4 py-2 text-sm",
-        xs: "h-7 gap-1 px-2.5 text-xs [&_svg]:size-3.5",
-        sm: "h-9 px-3 text-xs",
-        lg: "h-12 px-6 text-base",
-        icon: "size-9",
-        "icon-xs": "size-7 [&_svg]:size-3.5",
-        "icon-sm": "size-8",
+        xs: "h-8 gap-1.5 px-2.5 text-xs [&_svg]:size-3.5",
+        sm: "h-9 px-3 text-sm",
+        lg: "h-11 px-8 text-sm",
+        icon: "size-10",
+        "icon-xs": "size-8 [&_svg]:size-3.5",
+        "icon-sm": "size-9",
         "icon-lg": "size-11",
       },
     },

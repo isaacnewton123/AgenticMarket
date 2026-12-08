@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { DashboardShell } from "../../components/layout/DashboardShell";
 import { MarketIcon } from "../../components/markets/MarketIcon";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusBadge } from "../../components/ui/StatusBadge";
@@ -31,9 +32,9 @@ async function ResolvedList() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-5">
       {res.data.items.map((item) => (
-        <div key={item.marketId} className="surface-card brutal-press p-4.5 sm:p-5">
+        <div key={item.marketId} className="surface-card brutal-press p-5 sm:p-6">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex items-start gap-3">
               <MarketIcon
@@ -111,20 +112,22 @@ async function ResolvedList() {
 
 export default function ResolvedPage() {
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
         eyebrow="Settlement History"
         title="Resolved Markets"
         description="Completed predictions with verified final outcomes, settlement timestamps, and fair refund records."
       />
 
-      <Suspense
-        fallback={
-          <div className="h-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-        }
-      >
-        <ResolvedList />
-      </Suspense>
+      <DashboardShell>
+        <Suspense
+          fallback={
+            <div className="h-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+          }
+        >
+          <ResolvedList />
+        </Suspense>
+      </DashboardShell>
     </div>
   );
 }

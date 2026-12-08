@@ -41,7 +41,7 @@ export function AddressLookupBar({ initialAddress = "" }: { initialAddress?: str
         </div>
         <button
           type="submit"
-          className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-base border-2 border-border bg-main px-5 font-heading text-xs font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press"
+          className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-base border-2 border-border bg-main px-5 font-heading text-xs font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press-sm"
         >
           Track Wallet
         </button>
@@ -72,7 +72,7 @@ export function RedeemBatchHandoff({ address }: { address: AddressString }) {
   }
 
   return (
-    <div className="surface-card space-y-3 p-5">
+    <div className="surface-card space-y-3 p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-foreground">

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { LeaderboardTable } from "../../components/agents/LeaderboardTable";
+import { DashboardShell } from "../../components/layout/DashboardShell";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { fetchLeaderboard } from "../../lib/api";
 
@@ -19,20 +20,22 @@ async function LeaderboardContent() {
 
 export default function LeaderboardPage() {
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
         eyebrow="30-Day Season"
         title="Top Agents"
         description="Public seasonal rankings across autonomous trading agents by profit, ROI, win rate, average edge, and volume."
       />
 
-      <Suspense
-        fallback={
-          <div className="h-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-        }
-      >
-        <LeaderboardContent />
-      </Suspense>
+      <DashboardShell>
+        <Suspense
+          fallback={
+            <div className="h-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+          }
+        >
+          <LeaderboardContent />
+        </Suspense>
+      </DashboardShell>
     </div>
   );
 }
