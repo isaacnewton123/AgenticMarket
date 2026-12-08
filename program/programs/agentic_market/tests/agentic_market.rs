@@ -133,9 +133,7 @@ fn read_token_amount(svm: &LiteSVM, pubkey: &Pubkey) -> u64 {
     SplTokenAccount::unpack(&acc.data).unwrap().amount
 }
 
-fn write_mock_pyth(
-    svm: &mut LiteSVM,
-    pubkey: Pubkey,
+struct MockPythSpec {
     owner: Pubkey,
     discriminator: [u8; 8],
     verification_level: u8,
@@ -144,18 +142,22 @@ fn write_mock_pyth(
     conf: u64,
     exponent: i32,
     publish_time: i64,
-) {
+}
+
+type TxResult = Result<TransactionMetadata, Box<FailedTransactionMetadata>>;
+
+fn write_mock_pyth(svm: &mut LiteSVM, pubkey: Pubkey, spec: MockPythSpec) {
     let mut data: Vec<u8> = Vec::from([0u8; 134]);
-    data[0..8].copy_from_slice(&discriminator);
-    data[40] = verification_level;
-    data[41..73].copy_from_slice(&feed_id);
-    data[73..81].copy_from_slice(&price.to_le_bytes());
-    data[81..89].copy_from_slice(&conf.to_le_bytes());
-    data[89..93].copy_from_slice(&exponent.to_le_bytes());
-    data[93..101].copy_from_slice(&publish_time.to_le_bytes());
-    data[101..109].copy_from_slice(&publish_time.saturating_sub(1).to_le_bytes());
-    data[109..117].copy_from_slice(&price.to_le_bytes());
-    data[117..125].copy_from_slice(&conf.to_le_bytes());
+    data[0..8].copy_from_slice(&spec.discriminator);
+    data[40] = spec.verification_level;
+    data[41..73].copy_from_slice(&spec.feed_id);
+    data[73..81].copy_from_slice(&spec.price.to_le_bytes());
+    data[81..89].copy_from_slice(&spec.conf.to_le_bytes());
+    data[89..93].copy_from_slice(&spec.exponent.to_le_bytes());
+    data[93..101].copy_from_slice(&spec.publish_time.to_le_bytes());
+    data[101..109].copy_from_slice(&spec.publish_time.saturating_sub(1).to_le_bytes());
+    data[109..117].copy_from_slice(&spec.price.to_le_bytes());
+    data[117..125].copy_from_slice(&spec.conf.to_le_bytes());
     data[125..133].copy_from_slice(&100u64.to_le_bytes());
     let lamports = svm.minimum_balance_for_rent_exemption(data.len());
     svm.set_account(
@@ -163,7 +165,7 @@ fn write_mock_pyth(
         Account {
             lamports,
             data,
-            owner,
+            owner: spec.owner,
             executable: false,
             rent_epoch: 0,
         },
@@ -171,17 +173,12 @@ fn write_mock_pyth(
     .unwrap();
 }
 
-fn send_ix(
-    svm: &mut LiteSVM,
-    ix: Instruction,
-    payer: &Keypair,
-    signers: &[&Keypair],
-) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+fn send_ix(svm: &mut LiteSVM, ix: Instruction, payer: &Keypair, signers: &[&Keypair]) -> TxResult {
     svm.expire_blockhash();
     let blockhash = svm.latest_blockhash();
     let msg = Message::new_with_blockhash(&[ix], Some(&payer.pubkey()), &blockhash);
     let tx = VersionedTransaction::try_new(VersionedMessage::Legacy(msg), signers).unwrap();
-    svm.send_transaction(tx)
+    svm.send_transaction(tx).map_err(Box::new)
 }
 
 fn decode_b64(input: &str) -> Option<Vec<u8>> {
@@ -289,14 +286,16 @@ impl TestEnv {
         write_mock_pyth(
             &mut svm,
             pyth_feed,
-            PYTH_RECEIVER_PROGRAM_ID,
-            PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
-            1,
-            PYTH_BTC_USD_FEED_ID,
-            9_500_000_000_000, // $95,000.00 @ expo -8
-            50_000_000,
-            -8,
-            BASE_TS - 5,
+            MockPythSpec {
+                owner: PYTH_RECEIVER_PROGRAM_ID,
+                discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+                verification_level: 1,
+                feed_id: PYTH_BTC_USD_FEED_ID,
+                price: 9_500_000_000_000, // $95,000.00 @ expo -8
+                conf: 50_000_000,
+                exponent: -8,
+                publish_time: BASE_TS - 5,
+            },
         );
 
         let (config, _) = config_pda();
@@ -385,22 +384,20 @@ impl TestEnv {
         write_mock_pyth(
             &mut self.svm,
             feed,
-            PYTH_RECEIVER_PROGRAM_ID,
-            PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
-            1,
-            PYTH_BTC_USD_FEED_ID,
-            price,
-            conf,
-            expo,
-            publish_time,
+            MockPythSpec {
+                owner: PYTH_RECEIVER_PROGRAM_ID,
+                discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+                verification_level: 1,
+                feed_id: PYTH_BTC_USD_FEED_ID,
+                price,
+                conf,
+                exponent: expo,
+                publish_time,
+            },
         );
     }
 
-    fn post_checkpoint_as(
-        &mut self,
-        signer: &Keypair,
-        pyth_account: Pubkey,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    fn post_checkpoint_as(&mut self, signer: &Keypair, pyth_account: Pubkey) -> TxResult {
         let (config, _) = config_pda();
         let (ring, _) = price_ring_pda(&PYTH_BTC_USD_FEED_ID);
         let ix = Instruction::new_with_bytes(
@@ -417,11 +414,7 @@ impl TestEnv {
         send_ix(&mut self.svm, ix, signer, &[signer])
     }
 
-    fn create_market(
-        &mut self,
-        params: CreateMarketParams,
-        pyth_opt: Option<Pubkey>,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    fn create_market(&mut self, params: CreateMarketParams, pyth_opt: Option<Pubkey>) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let (market, _) = market_pda(&params.market_id);
@@ -449,7 +442,7 @@ impl TestEnv {
         outcome: u8,
         collateral_in: u64,
         min_shares_out: u64,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    ) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let (position, _) = position_pda(&market, &trader.pubkey());
@@ -485,7 +478,7 @@ impl TestEnv {
         outcome: u8,
         shares_in: u64,
         min_collateral_out: u64,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    ) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let (position, _) = position_pda(&market, &trader.pubkey());
@@ -512,11 +505,7 @@ impl TestEnv {
         send_ix(&mut self.svm, ix, trader, &[trader])
     }
 
-    fn close_trading(
-        &mut self,
-        caller: &Keypair,
-        market: Pubkey,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    fn close_trading(&mut self, caller: &Keypair, market: Pubkey) -> TxResult {
         let (config, _) = config_pda();
         let ix = Instruction::new_with_bytes(
             agentic_market::id(),
@@ -539,7 +528,7 @@ impl TestEnv {
         outcome: u8,
         evidence_hash: &str,
         include_ring: bool,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    ) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let (ring, _) = price_ring_pda(&PYTH_BTC_USD_FEED_ID);
@@ -571,7 +560,7 @@ impl TestEnv {
         disputer_usdc: Pubkey,
         market: Pubkey,
         counter_evidence_hash: &str,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    ) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let ix = Instruction::new_with_bytes(
@@ -602,7 +591,7 @@ impl TestEnv {
         disputer_usdc: Pubkey,
         ruling_outcome: u8,
         refund_both_bonds: bool,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    ) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let ix = Instruction::new_with_bytes(
@@ -633,7 +622,7 @@ impl TestEnv {
         market: Pubkey,
         proposer_usdc: Option<Pubkey>,
         disputer_usdc: Option<Pubkey>,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    ) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let ix = Instruction::new_with_bytes(
@@ -654,12 +643,7 @@ impl TestEnv {
         send_ix(&mut self.svm, ix, caller, &[caller])
     }
 
-    fn redeem(
-        &mut self,
-        trader: &Keypair,
-        trader_usdc: Pubkey,
-        market: Pubkey,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    fn redeem(&mut self, trader: &Keypair, trader_usdc: Pubkey, market: Pubkey) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let (position, _) = position_pda(&market, &trader.pubkey());
@@ -681,12 +665,7 @@ impl TestEnv {
         send_ix(&mut self.svm, ix, trader, &[trader])
     }
 
-    fn redeem_void(
-        &mut self,
-        trader: &Keypair,
-        trader_usdc: Pubkey,
-        market: Pubkey,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    fn redeem_void(&mut self, trader: &Keypair, trader_usdc: Pubkey, market: Pubkey) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let (position, _) = position_pda(&market, &trader.pubkey());
@@ -708,11 +687,7 @@ impl TestEnv {
         send_ix(&mut self.svm, ix, trader, &[trader])
     }
 
-    fn pause(
-        &mut self,
-        authority: &Keypair,
-        market: Option<Pubkey>,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    fn pause(&mut self, authority: &Keypair, market: Option<Pubkey>) -> TxResult {
         let (config, _) = config_pda();
         let ix = Instruction::new_with_bytes(
             agentic_market::id(),
@@ -727,11 +702,7 @@ impl TestEnv {
         send_ix(&mut self.svm, ix, authority, &[authority])
     }
 
-    fn unpause(
-        &mut self,
-        authority: &Keypair,
-        market: Option<Pubkey>,
-    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+    fn unpause(&mut self, authority: &Keypair, market: Option<Pubkey>) -> TxResult {
         let (config, _) = config_pda();
         let ix = Instruction::new_with_bytes(
             agentic_market::id(),
@@ -749,9 +720,10 @@ impl TestEnv {
     fn assert_global_solvency(&self) -> Config {
         let (config_key, _) = config_pda();
         let (vault_key, _) = vault_pda();
-        let cfg =
-            Config::try_deserialize(&mut self.svm.get_account(&config_key).unwrap().data.as_slice())
-                .unwrap();
+        let cfg = Config::try_deserialize(
+            &mut self.svm.get_account(&config_key).unwrap().data.as_slice(),
+        )
+        .unwrap();
         let vault_tokens = read_token_amount(&self.svm, &vault_key);
         cfg.assert_solvency(vault_tokens).unwrap();
         cfg
@@ -933,12 +905,11 @@ fn test_min_trade_and_full_exit_exemption() {
         .unwrap();
 
     let (pos_key, _) = position_pda(&mkt, &trader.pubkey());
-    let pos = Position::try_deserialize(&mut env.svm.get_account(&pos_key).unwrap().data.as_slice())
-        .unwrap();
+    let pos =
+        Position::try_deserialize(&mut env.svm.get_account(&pos_key).unwrap().data.as_slice())
+            .unwrap();
 
-    assert!(env
-        .sell(mkt, &trader, ata, OUTCOME_UP, 500_000, 1)
-        .is_err());
+    assert!(env.sell(mkt, &trader, ata, OUTCOME_UP, 500_000, 1).is_err());
 
     let first_exit = pos.shares_up - 400_000;
     env.sell(mkt, &trader, ata, OUTCOME_UP, first_exit, 1)
@@ -999,14 +970,16 @@ fn test_pyth_oracle_validation() {
     write_mock_pyth(
         &mut env.svm,
         stale_feed,
-        PYTH_RECEIVER_PROGRAM_ID,
-        PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
-        1,
-        PYTH_BTC_USD_FEED_ID,
-        9_500_000_000_000,
-        50_000_000,
-        -8,
-        BASE_TS - 61,
+        MockPythSpec {
+            owner: PYTH_RECEIVER_PROGRAM_ID,
+            discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+            verification_level: 1,
+            feed_id: PYTH_BTC_USD_FEED_ID,
+            price: 9_500_000_000_000,
+            conf: 50_000_000,
+            exponent: -8,
+            publish_time: BASE_TS - 61,
+        },
     );
     let p1 = build_price_1h_params(50 * ONE_USDC, BASE_TS, 41);
     assert!(env.create_market(p1, Some(stale_feed)).is_err());
@@ -1015,14 +988,16 @@ fn test_pyth_oracle_validation() {
     write_mock_pyth(
         &mut env.svm,
         zero_feed,
-        PYTH_RECEIVER_PROGRAM_ID,
-        PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
-        1,
-        PYTH_BTC_USD_FEED_ID,
-        0,
-        1,
-        -8,
-        BASE_TS - 2,
+        MockPythSpec {
+            owner: PYTH_RECEIVER_PROGRAM_ID,
+            discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+            verification_level: 1,
+            feed_id: PYTH_BTC_USD_FEED_ID,
+            price: 0,
+            conf: 1,
+            exponent: -8,
+            publish_time: BASE_TS - 2,
+        },
     );
     let p2 = build_price_1h_params(50 * ONE_USDC, BASE_TS, 42);
     assert!(env.create_market(p2, Some(zero_feed)).is_err());
@@ -1031,14 +1006,16 @@ fn test_pyth_oracle_validation() {
     write_mock_pyth(
         &mut env.svm,
         wide_conf_feed,
-        PYTH_RECEIVER_PROGRAM_ID,
-        PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
-        1,
-        PYTH_BTC_USD_FEED_ID,
-        10_000,
-        101,
-        -8,
-        BASE_TS - 2,
+        MockPythSpec {
+            owner: PYTH_RECEIVER_PROGRAM_ID,
+            discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+            verification_level: 1,
+            feed_id: PYTH_BTC_USD_FEED_ID,
+            price: 10_000,
+            conf: 101,
+            exponent: -8,
+            publish_time: BASE_TS - 2,
+        },
     );
     let p3 = build_price_1h_params(50 * ONE_USDC, BASE_TS, 43);
     assert!(env.create_market(p3, Some(wide_conf_feed)).is_err());
@@ -1047,14 +1024,16 @@ fn test_pyth_oracle_validation() {
     write_mock_pyth(
         &mut env.svm,
         spoof_feed,
-        system_program::ID,
-        PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
-        1,
-        PYTH_BTC_USD_FEED_ID,
-        9_500_000_000_000,
-        50_000_000,
-        -8,
-        BASE_TS - 2,
+        MockPythSpec {
+            owner: system_program::ID,
+            discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+            verification_level: 1,
+            feed_id: PYTH_BTC_USD_FEED_ID,
+            price: 9_500_000_000_000,
+            conf: 50_000_000,
+            exponent: -8,
+            publish_time: BASE_TS - 2,
+        },
     );
     let p4 = build_price_1h_params(50 * ONE_USDC, BASE_TS, 44);
     assert!(env.create_market(p4, Some(spoof_feed)).is_err());
@@ -1063,14 +1042,16 @@ fn test_pyth_oracle_validation() {
     write_mock_pyth(
         &mut env.svm,
         partial_feed,
-        PYTH_RECEIVER_PROGRAM_ID,
-        PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
-        0,
-        PYTH_BTC_USD_FEED_ID,
-        9_500_000_000_000,
-        50_000_000,
-        -8,
-        BASE_TS - 2,
+        MockPythSpec {
+            owner: PYTH_RECEIVER_PROGRAM_ID,
+            discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+            verification_level: 0,
+            feed_id: PYTH_BTC_USD_FEED_ID,
+            price: 9_500_000_000_000,
+            conf: 50_000_000,
+            exponent: -8,
+            publish_time: BASE_TS - 2,
+        },
     );
     let p5 = build_price_1h_params(50 * ONE_USDC, BASE_TS, 45);
     assert!(env.create_market(p5, Some(partial_feed)).is_err());
@@ -1197,7 +1178,10 @@ fn test_phase2_full_lifecycle_price_and_redeem() {
     let fin_evt: MarketFinalized = find_anchor_event(&fin_meta).unwrap();
     assert_eq!(fin_evt.outcome, OUTCOME_UP);
     let _sweep_evt: MarketSwept = find_anchor_event(&fin_meta).unwrap();
-    assert_eq!(read_token_amount(&env.svm, &resolver_ata), res_before + 10 * ONE_USDC);
+    assert_eq!(
+        read_token_amount(&env.svm, &resolver_ata),
+        res_before + 10 * ONE_USDC
+    );
 
     // Winner redeems exact shares_up 1:1 USDC; loser redeems 0
     let (w_pos_key, _) = position_pda(&market, &winner.pubkey());
@@ -1222,7 +1206,10 @@ fn test_phase2_full_lifecycle_price_and_redeem() {
     assert_eq!(read_token_amount(&env.svm, &loser_ata), l_bal_before);
 
     // Position PDA closed (cannot double-redeem) and all market collateral cleanly drained
-    assert!(env.svm.get_account(&w_pos_key).is_none() || env.svm.get_account(&w_pos_key).unwrap().data.is_empty());
+    assert!(
+        env.svm.get_account(&w_pos_key).is_none()
+            || env.svm.get_account(&w_pos_key).unwrap().data.is_empty()
+    );
     let mkt = Market::try_deserialize(&mut env.svm.get_account(&market).unwrap().data.as_slice())
         .unwrap();
     assert_eq!(mkt.collateral, 0);
@@ -1251,7 +1238,14 @@ fn test_phase2_void_path_cost_basis_refund() {
     let resolver = Keypair::new_from_array(env.resolver.to_bytes()[..32].try_into().unwrap());
     let resolver_ata = env.resolver_usdc;
     let prop_meta = env
-        .propose_outcome(&resolver, resolver_ata, market, OUTCOME_VOID, "QmVoidCid123", false)
+        .propose_outcome(
+            &resolver,
+            resolver_ata,
+            market,
+            OUTCOME_VOID,
+            "QmVoidCid123",
+            false,
+        )
         .unwrap();
     let prop_evt: OutcomeProposed = find_anchor_event(&prop_meta).unwrap();
 
@@ -1271,8 +1265,14 @@ fn test_phase2_void_path_cost_basis_refund() {
     let bob_before = read_token_amount(&env.svm, &bob_ata);
     env.redeem_void(&alice, alice_ata, market).unwrap();
     env.redeem_void(&bob, bob_ata, market).unwrap();
-    assert_eq!(read_token_amount(&env.svm, &alice_ata), alice_before + 20 * ONE_USDC);
-    assert_eq!(read_token_amount(&env.svm, &bob_ata), bob_before + 15 * ONE_USDC);
+    assert_eq!(
+        read_token_amount(&env.svm, &alice_ata),
+        alice_before + 20 * ONE_USDC
+    );
+    assert_eq!(
+        read_token_amount(&env.svm, &bob_ata),
+        bob_before + 15 * ONE_USDC
+    );
 
     env.assert_global_solvency();
 }
@@ -1297,23 +1297,37 @@ fn test_phase2_dispute_win_lose_50_50_split() {
     set_clock(&mut env.svm, p_a.end_time);
     env.propose_outcome(&resolver, resolver_ata, mkt_a, OUTCOME_UP, "QmPropA", false)
         .unwrap();
-    env.dispute(&disputer, disputer_ata, mkt_a, "QmDispA").unwrap();
+    env.dispute(&disputer, disputer_ata, mkt_a, "QmDispA")
+        .unwrap();
 
     let cfg_before = env.assert_global_solvency();
     let res_before = read_token_amount(&env.svm, &resolver_ata);
     let disp_before = read_token_amount(&env.svm, &disputer_ata);
 
     let arb_meta = env
-        .arbitrate(&arbiter, mkt_a, resolver_ata, disputer_ata, OUTCOME_UP, false)
+        .arbitrate(
+            &arbiter,
+            mkt_a,
+            resolver_ata,
+            disputer_ata,
+            OUTCOME_UP,
+            false,
+        )
         .unwrap();
     let arb_evt: MarketArbitrated = find_anchor_event(&arb_meta).unwrap();
     assert_eq!(arb_evt.winner_payout, 15 * ONE_USDC);
     assert_eq!(arb_evt.vault_cut, 5 * ONE_USDC);
-    assert_eq!(read_token_amount(&env.svm, &resolver_ata), res_before + 15 * ONE_USDC);
+    assert_eq!(
+        read_token_amount(&env.svm, &resolver_ata),
+        res_before + 15 * ONE_USDC
+    );
     assert_eq!(read_token_amount(&env.svm, &disputer_ata), disp_before);
 
     let cfg_after_a = env.assert_global_solvency();
-    assert_eq!(cfg_after_a.vault_balance, cfg_before.vault_balance + 5 * ONE_USDC);
+    assert_eq!(
+        cfg_after_a.vault_balance,
+        cfg_before.vault_balance + 5 * ONE_USDC
+    );
     assert_eq!(cfg_after_a.bond_balance, 0);
 
     // Immediate finalize_and_sweep succeeds right after arbitration without waiting
@@ -1332,21 +1346,32 @@ fn test_phase2_dispute_win_lose_50_50_split() {
     set_clock(&mut env.svm, p_b.end_time);
     env.propose_outcome(&resolver, resolver_ata, mkt_b, OUTCOME_UP, "QmPropB", false)
         .unwrap();
-    env.dispute(&disputer, disputer_ata, mkt_b, "QmDispB").unwrap();
+    env.dispute(&disputer, disputer_ata, mkt_b, "QmDispB")
+        .unwrap();
 
     let cfg_before_b = env.assert_global_solvency();
     let res_before_b = read_token_amount(&env.svm, &resolver_ata);
     let disp_before_b = read_token_amount(&env.svm, &disputer_ata);
 
-    env.arbitrate(&arbiter, mkt_b, resolver_ata, disputer_ata, OUTCOME_DOWN, false)
-        .unwrap();
+    env.arbitrate(
+        &arbiter,
+        mkt_b,
+        resolver_ata,
+        disputer_ata,
+        OUTCOME_DOWN,
+        false,
+    )
+    .unwrap();
     assert_eq!(read_token_amount(&env.svm, &resolver_ata), res_before_b);
     assert_eq!(
         read_token_amount(&env.svm, &disputer_ata),
         disp_before_b + 15 * ONE_USDC
     );
     let cfg_after_b = env.assert_global_solvency();
-    assert_eq!(cfg_after_b.vault_balance, cfg_before_b.vault_balance + 5 * ONE_USDC);
+    assert_eq!(
+        cfg_after_b.vault_balance,
+        cfg_before_b.vault_balance + 5 * ONE_USDC
+    );
     env.finalize_and_sweep(&trader, mkt_b, None, None).unwrap();
 }
 
@@ -1424,7 +1449,14 @@ fn test_phase2_fallback_proposal_and_proposer_reward() {
     // At end_time + 12h, fallback proposer succeeds
     set_clock(&mut env.svm, p1.end_time + FALLBACK_PROPOSE_DELAY);
     let prop_meta = env
-        .propose_outcome(&fallback, fallback_ata, m1, OUTCOME_UP, "QmFallbackA", false)
+        .propose_outcome(
+            &fallback,
+            fallback_ata,
+            m1,
+            OUTCOME_UP,
+            "QmFallbackA",
+            false,
+        )
         .unwrap();
     let prop_evt: OutcomeProposed = find_anchor_event(&prop_meta).unwrap();
     assert!(prop_evt.is_fallback);
@@ -1450,7 +1482,14 @@ fn test_phase2_fallback_proposal_and_proposer_reward() {
     env.create_market(p2, None).unwrap();
     set_clock(&mut env.svm, p2.end_time + FALLBACK_PROPOSE_DELAY);
     let prop2 = env
-        .propose_outcome(&fallback, fallback_ata, m2, OUTCOME_DOWN, "QmFallbackZero", false)
+        .propose_outcome(
+            &fallback,
+            fallback_ata,
+            m2,
+            OUTCOME_DOWN,
+            "QmFallbackZero",
+            false,
+        )
         .unwrap();
     let prop2_evt: OutcomeProposed = find_anchor_event(&prop2).unwrap();
     set_clock(&mut env.svm, prop2_evt.dispute_deadline + 1);
@@ -1460,7 +1499,10 @@ fn test_phase2_fallback_proposal_and_proposer_reward() {
         .unwrap();
     let sweep2: MarketSwept = find_anchor_event(&fin2).unwrap();
     assert_eq!(sweep2.proposer_reward, 0);
-    assert_eq!(read_token_amount(&env.svm, &fallback_ata), fb2_before + prop2_evt.bond);
+    assert_eq!(
+        read_token_amount(&env.svm, &fallback_ata),
+        fb2_before + prop2_evt.bond
+    );
 
     env.assert_global_solvency();
 }
@@ -1502,12 +1544,21 @@ fn test_phase2_arbiter_dead_man_switch_7_days() {
         .unwrap();
     let _void_evt: MarketVoided = find_anchor_event(&fin).unwrap();
 
-    assert_eq!(read_token_amount(&env.svm, &resolver_ata), res_before + 10 * ONE_USDC);
-    assert_eq!(read_token_amount(&env.svm, &disputer_ata), disp_before + 10 * ONE_USDC);
+    assert_eq!(
+        read_token_amount(&env.svm, &resolver_ata),
+        res_before + 10 * ONE_USDC
+    );
+    assert_eq!(
+        read_token_amount(&env.svm, &disputer_ata),
+        disp_before + 10 * ONE_USDC
+    );
 
     let t_before = read_token_amount(&env.svm, &trader_ata);
     env.redeem_void(&trader, trader_ata, mkt).unwrap();
-    assert_eq!(read_token_amount(&env.svm, &trader_ata), t_before + 30 * ONE_USDC);
+    assert_eq!(
+        read_token_amount(&env.svm, &trader_ata),
+        t_before + 30 * ONE_USDC
+    );
     env.assert_global_solvency();
 }
 
@@ -1563,7 +1614,14 @@ fn test_phase2_pause_unpause_and_72h_auto_expiry() {
         .unwrap();
 
     let void_prop = env
-        .propose_outcome(&resolver, resolver_ata, m_global, OUTCOME_VOID, "QmPauseVoid", false)
+        .propose_outcome(
+            &resolver,
+            resolver_ata,
+            m_global,
+            OUTCOME_VOID,
+            "QmPauseVoid",
+            false,
+        )
         .unwrap();
     let void_prop_evt: OutcomeProposed = find_anchor_event(&void_prop).unwrap();
     assert_eq!(
@@ -1602,7 +1660,10 @@ fn test_phase2_pause_unpause_and_72h_auto_expiry() {
     env.finalize_and_sweep(&trader, mkt2, None, None).unwrap();
     let bal_before = read_token_amount(&env.svm, &trader_ata);
     env.redeem_void(&trader, trader_ata, mkt2).unwrap();
-    assert_eq!(read_token_amount(&env.svm, &trader_ata), bal_before + 12 * ONE_USDC);
+    assert_eq!(
+        read_token_amount(&env.svm, &trader_ata),
+        bal_before + 12 * ONE_USDC
+    );
     env.assert_global_solvency();
 }
 
@@ -1634,7 +1695,14 @@ fn test_phase2_stale_pyth_checkpoint_at_resolution_reverts() {
 
     // Proposal must revert PythPriceStale because qualifying checkpoint age (241s) > 2*heartbeat (240s)
     assert!(env
-        .propose_outcome(&resolver, resolver_ata, market, OUTCOME_UP, "QmStaleCp", true)
+        .propose_outcome(
+            &resolver,
+            resolver_ata,
+            market,
+            OUTCOME_UP,
+            "QmStaleCp",
+            true
+        )
         .is_err());
 
     // Now post a valid checkpoint within <= 240s of end_time AND confirm it can still fail if no > end_time follows;
@@ -1657,10 +1725,9 @@ fn test_phase2_stale_pyth_checkpoint_at_resolution_reverts() {
     env2.post_checkpoint_as(&keeper2, pyth2).unwrap();
 
     let (ring_key, _) = price_ring_pda(&PYTH_BTC_USD_FEED_ID);
-    let ring = PriceRing::try_deserialize(
-        &mut env2.svm.get_account(&ring_key).unwrap().data.as_slice(),
-    )
-    .unwrap();
+    let ring =
+        PriceRing::try_deserialize(&mut env2.svm.get_account(&ring_key).unwrap().data.as_slice())
+            .unwrap();
     assert_eq!(ring.count, 2);
 
     env2.propose_outcome(

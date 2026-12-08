@@ -88,7 +88,8 @@ impl PriceRing {
         );
         let idx = (self.head as usize) % PRICE_RING_SIZE;
         self.checkpoints[idx] = checkpoint;
-        self.head = ((idx + 1) % PRICE_RING_SIZE) as u8;
+        self.head = u8::try_from((idx + 1) % PRICE_RING_SIZE)
+            .map_err(|_| error!(ErrorCode::MathOverflow))?;
         if (self.count as usize) < PRICE_RING_SIZE {
             self.count = self.count.checked_add(1).ok_or(ErrorCode::MathOverflow)?;
         }
@@ -152,7 +153,10 @@ pub struct Config {
 impl Config {
     /// Increment and return the monotonic event sequence counter.
     pub fn next_seq(&mut self) -> Result<u64> {
-        let next = self.event_seq.checked_add(1).ok_or(ErrorCode::MathOverflow)?;
+        let next = self
+            .event_seq
+            .checked_add(1)
+            .ok_or(ErrorCode::MathOverflow)?;
         self.event_seq = next;
         Ok(next)
     }

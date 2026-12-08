@@ -52,7 +52,7 @@ Where `SPEC-v5.md` left implementation constants to engineering discretion or EV
 | **Explicit Trading Close** | Zero-tx virtual close (`block.timestamp >= cutoffTime`). | Added permissionless `close_trading` instruction transitioning `Active -> Closed` after `cutoff_time` (while `buy` and `sell` still enforce `cutoff_time` directly so late trades never slip through even before `close_trading` is cranked). | Explicit `MarketState` account visibility for off-chain indexers while retaining EVM cutoff safety guarantees. |
 | **Void Settlement Basis** | EVM `redeemVoid()` settles at TWAP price `twap0` / `twap1` from packed checkpoints. | Solana `finalize_and_sweep` still computes and emits `frozen_twap_up`, while `redeem_void` refunds each position's `Position.net_cost_basis` (no fee), backed by `void_pool = min(total_net_cost_basis, market.collateral + net_fees)` with `total_net_cost_basis` tracked on `Market`. | Mandated by Phase 2 settlement spec (`redeem_void` refunds cost basis) while enforcing `INV-1` vault solvency across fee/collateral conservation boundaries. |
 | **Redemption & Account Closing** | `delete _positions[id][msg.sender]` for EVM EIP-3529 gas refunds. | `#[account(mut, close = trader, ...)]` on `Position` inside `redeem` and `redeem_void`, zeroing account data and refunding SOL rent lamports directly to the trader while preventing double-claims. | Solana equivalent of storage-slot deletion and rent reclamation. |
-| **Pause Mechanics** | Per-market one-way `pause(key)` by Guardian (72h `PAUSE_EXPIRY` -> `Void`). | Supported both per-market `pause(Some(market))` (strictly one-way, 72h expiry -> permissionless `Void` via `finalize_and_sweep`, 6h rapid `VOID` proposal) **and** global `pause(None)` / `unpause(None)` (`Config.is_globally_paused` auto-expiring after 72h). | Satisfies both `SPEC-v5.md` one-way market pause and Phase 2 `pause` / `unpause` + 72h auto-expiry requirements without blocking exits. |
+| **Pause Mechanics** | Per-market one-way `pause(key)` by Guardian (72h `PAUSE_EXPIRY` -> `Void`). | Distinguishes two separate mechanisms: (1) **Per-market `Paused` state** via `pause(Some(market))` (`Market.state = MarketState::Paused`, strictly one-way — `unpause(Some(market))` always rejects with `ErrorCode::PauseIsOneWay`, max 72h, exits via rapid `VOID` proposal or permissionless `Void` after 72h); and (2) **Global `Config` pause** via `pause(None)` / `unpause(None)` (`Config.paused` / `Config.paused_at`, protocol switch blocking `create_market` and `buy` only, auto-expiring at 72h, clearable early via `unpause(None)`). Neither blocks `sell`, `redeem`, or `redeem_void`. | Satisfies `SPEC-v5.md` one-way market `Paused` exits while adding an explicit protocol-level launch/buy circuit breaker without breaking unstoppable exits. |
 
 ---
 
@@ -62,3 +62,48 @@ Where `SPEC-v5.md` left implementation constants to engineering discretion or EV
 2. **Arbiter Authorization & Bond Settling:** Enforced both `Config.arbiter` and `Market.arbiter` (`has_one = arbiter`); odd base-unit remainder in `loser_bond / 2` routes `1` base unit in favor of `Config.vault_balance` (`vault_cut = loser_bond - loser_bond / 2`, pool-favorable rounding).
 3. **Checkpoint Monotonicity vs Fixed Spacing:** `post_price_checkpoint` enforces `verified.publish_time > price_ring.last_timestamp` (preventing duplicate/stale overwrites) rather than hard-reverting if a keeper posts slightly faster than 120s due to slot timing jitter.
 4. **Proposer Reward Funding Pool:** Strictly capped at `market.fees_collected` (`min(fees_collected, max(5% * fees_collected, 2 USDC))`), returning `0` on zero-fee markets without touching `market.collateral`.
+
+### Pause Architecture Precision (Two Distinct Mechanisms)
+
+`program/programs/agentic_market/src/instructions/pause.rs` separates two distinct pause mechanisms that serve different roles in `SPEC-v5.md` vs protocol-level operations:
+
+1. **Per-Market `Paused` State (`pause(Some(market))` — `SPEC-v5.md` Market Pause):**
+   - Triggered by `Config.authority` on an `Active` market, recording `Market.state = MarketState::Paused`, `Market.pause_time = now`, and freezing TWAP accumulation (`advance_twap(market, now)`).
+   - **Strictly one-way (`NO unpause exists`):** Calling `unpause(Some(market))` always fails with `ErrorCode::PauseIsOneWay`.
+   - **Max 72-hour bound & exit paths:** `buy` reverts (`MarketNotActive`); `sell` remains open until `cutoff_time` (`MarketState::require_tradable_for_sell`); settlement exits either via rapid `OUTCOME_VOID` proposal (`6h` `RAPID_VOID_WINDOW`), Trend outcome proposal after `end_time`, or permissionless `finalize_and_sweep` -> `Void` once `now >= pause_time + PAUSE_EXPIRY` (`72h`).
+2. **Global `Config` Pause (`pause(None)` / `unpause(None)` — Protocol Switch):**
+   - Protocol-level switch stored on `Config.paused` and `Config.paused_at` (not `SPEC-v5.md`'s per-market `Paused` state).
+   - Blocks `create_market` and `buy` only (`ErrorCode::ProtocolPaused`). Never blocks `sell`, `redeem`, `redeem_void`, or settlement/finalization (`close_trading`, `propose_outcome`, `dispute`, `arbitrate`, `finalize_and_sweep`).
+   - **Auto-expires at 72h:** `Config::is_globally_paused(now)` evaluates `self.paused && now < self.paused_at.saturating_add(PAUSE_EXPIRY)`, automatically unblocking after `72h`, and can be cleared early by `Config.authority` via `unpause(None)`.
+
+---
+
+## 6. `PriceRing` Equivalence Analysis vs `SPEC-v5.md` (No-Redesign Audit)
+
+In EVM (`contract/src/BinaryEngine.sol`), `_rings[marketId]` is a **per-market** 64-entry ring of AMM cumulative probability (`cum0`) checkpoints used for trailing-window TWAP Void settlement (`SPEC-v5.md` §5.3), while BTC/USD end-price resolution queries Chainlink's persistent historical `getRoundData(roundId)` directly on-chain (`SPEC-v5.md` §3B). Because Solana Pyth `PriceUpdateV2` accounts only hold the latest price observation, Phase 2 introduced one **shared** `PriceRing` PDA (`seeds = ["price_ring", feed_id]`, 64 entries) written by `Config.keeper` via `post_price_checkpoint`.
+
+### What Holds Equivalently for Concurrent Markets
+
+1. **Multi-Market Feed Sharing:** All concurrent BTC `Price1h` and `Price4h` markets track the exact same underlying feed (`Config.pyth_btc_feed_id`). A single keeper transaction (`post_price_checkpoint`) every ~120s supplies bracketing `(prev, next)` pairs (`prev.timestamp <= market.end_time < next.timestamp`) for every concurrent market resolving within the ring's active retention horizon without duplicating oracle writes per market.
+2. **Retention Window for Overlapping Schedules:** At steady ~120s keeper cadence, 64 slots span `63 * 120s = 7,560s` (**126 minutes / 2.1 hours**). Overlapping `1h` and `4h` BTC markets that end at distinct times (or simultaneously at UTC hour boundaries) all find their bracketing pair in the same ring as long as `propose_outcome` runs before 63 newer checkpoints rotate past `next`.
+3. **$N-1$ Accumulator Unity & Virtual Stop Time:** On-chain market TWAP still obeys the binary $N-1$ rule in `Market.twap_cum_up` (`1` accumulator; `DOWN = PRICE_SCALE - UP`), frozen at exact $t_{\text{stop}} = \min(\text{now},\ \text{cutoff\_time},\ \text{pause\_time})$.
+
+### Exact `SPEC-v5.md` Assumptions Broken (Documented, Not Redesigned)
+
+1. **12h Fallback Proposer Eviction (`FALLBACK_PROPOSE_DELAY = 43,200s` vs `126m` Retention):**
+   - At a continuous ~120s keeper cadence across concurrent markets, 64 entries expire after **126 minutes (~2.1 hours)**. When the `12h` permissionless fallback window opens for an unproposed price market, ~360 newer checkpoints have overwritten the ring ~5.6×.
+   - Consequence: `PriceRing::find_bracketing(market.end_time)` returns `None`, so any fallback `propose_outcome(OUTCOME_UP | OUTCOME_DOWN)` after ~2.1h reverts with `ErrorCode::PriceCheckpointNotBracketing` (or `PythPriceStale`). Only `propose_outcome(OUTCOME_VOID)` remains valid on a lapsed price market unless the keeper paused writes or the market was proposed within 126 minutes.
+2. **Delayed Primary Proposal (> 126m) & Unbounded Faster Cadence:**
+   - Even if `Config.resolver` proposes `> 126 minutes` after `end_time` while concurrent BTC markets keep advancing the shared ring, `end_time` has already rotated out.
+   - `PriceRing::push` enforces strict monotonicity (`checkpoint.timestamp > self.last_timestamp`) rather than a minimum `120s` delta, so posting faster than 120s proportionally compresses retention below 126 minutes.
+3. **Scalar Active-Interval TWAP vs Per-Market Trailing-Window Ring (`SPEC-v5.md` §5.3):**
+   - In `SPEC-v5.md` §3E / §5.3, each market's 64-entry ring stored AMM probability accumulators (`cum0`) so Void froze trailing window `W = twap_window` (30m/60m). In Solana Phase 2, `PriceRing` stores external Pyth prices, while `Market` stores a single scalar `twap_cum_up` averaged across `[start_time, t_stop]` (`market.twap_window` is validated in `create_market` but not sliced by `compute_frozen_twap_up`), and `redeem_void` refunds `Position.net_cost_basis` (matching the `SPEC-v5.md` §3 transition table).
+4. **Unproposed Post-Cutoff Markets Require 12h Fallback `OUTCOME_VOID`:**
+   - `finalize_and_sweep` currently transitions `Proposed`, `Disputed`, and `Paused` (at 72h), not `Active`/`Closed` directly on `source_timeout`, so an unproposed market routes via fallback `propose_outcome(OUTCOME_VOID)` (at `end_time + 12h`) + dispute window rather than a standalone `voidIfSourceTimeout` / `voidIfStale` instruction.
+
+---
+
+## 7. Phase 2 Quality, Security & Lint Alignment Audit
+
+- **Full-Program `solana-mcp` `program_autofixer` Pass:** Audited every file in `program/programs/agentic_market/src/` (lib, constants, error, events, state, math, pyth, and all 14 instruction modules) — **0 issues** (`require_another_tool_call_after_fixing: false`) both before and after non-behavior-changing skill-conformance fixes.
+- **Skill-Conformance Fixes (Zero Behavior Change):** Replaced `unreachable!()` in `create_market.rs`, converted unchecked subtractions/divisions/casts in `math.rs`, `pyth.rs`, `state.rs`, and `arbitrate.rs` to checked arithmetic and `TryFrom`, added explicit `token_program` owner verification on optional `proposer_usdc` / `disputer_usdc` accounts in `finalize_and_sweep.rs`, and cleared all `cargo clippy --all-targets` + `cargo fmt --check` warnings across program and test targets (`MockPythSpec`, `TxResult`).

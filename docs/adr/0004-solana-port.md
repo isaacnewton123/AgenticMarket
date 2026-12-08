@@ -4,6 +4,7 @@
 - **Date:** 2026-12-08
 - **Decision Makers:** Core Architecture & Engineering
 - **Supersedes (on Solana branch):** Chain layer & Agent Gate sections of [ADR-0001](./0001-v5-architecture-and-toolchain.md) and [ADR-0003](./0003-network-deployments.md) (EVM artifacts remain untouched until Phase 3 cleanup)
+- **Phases Completed:** Phase 1 (Core AMM & Oracle) + Phase 2 (Full Settlement Lifecycle, `PriceRing`, Disputes, Pause & Redemptions) — 15 instructions, 19/19 Rust/LiteSVM tests passing.
 
 ---
 
@@ -25,7 +26,9 @@ Rather than initializing an empty repository and rewriting the API, storefront, 
    - Legacy EVM contracts (`contract/`) remain untouched during Phase 1 as the mathematical reference implementation and will be removed in Phase 3.
 2. **Anchor 1.2.2 Program (`agentic_market`, `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`):**
    - Built with Anchor `1.2.2`, Agave CLI `4.3.2`, Rust `1.89.0`, and platform-tools `v1.57`.
-   - Core Phase 1 accounts (`Config`, `Market`, `Position`) use PDA seeds (`["config"]`, `["vault"]`, `["market", market_id]`, `["position", market, trader]`) with canonical bumps stored at creation, `InitSpace` sizing, and reserved padding (`_reserved`) for safe schema upgrades.
+   - Accounts (`Config`, `PriceRing`, `Market`, `Position`) use PDA seeds (`["config"]`, `["vault"]`, `["price_ring", feed_id]`, `["market", market_id]`, `["position", market, trader]`) with canonical bumps stored at creation, `InitSpace` sizing, and reserved expansion padding (`_reserved`).
+   - Implements the complete **15-instruction** Phase 1–2 lifecycle: `initialize`, `fund_vault`, `create_market`, `buy`, `sell`, `post_price_checkpoint`, `close_trading`, `propose_outcome`, `dispute`, `arbitrate`, `finalize_and_sweep`, `redeem`, `redeem_void`, `pause`, `unpause`.
+   - Separates one-way per-market `Paused` (`MarketState::Paused`, `unpause` rejected with `PauseIsOneWay`, `72h` expiry -> `Void`) from the protocol-level global `Config` pause switch (`Config.paused` / `Config.paused_at`, blocks `create_market`/`buy` only, `72h` auto-expiry, clearable via `unpause(None)`).
    - Commit-to-ID `MarketKey` integrity is preserved via `sha256` (`solana_sha256_hasher::hashv`) over domain tag `"agentic_market:v5:market_id"` and all immutable market parameters.
 3. **Unchanged V5.0 Economics (Per `SPEC-v5.md`):**
    - Native **6-decimal SPL USDC** (`UNIT = 1_000_000`), removing the EVM `10^12` boundary scaling while preserving exact integer semantics.
@@ -44,5 +47,5 @@ Rather than initializing an empty repository and rewriting the API, storefront, 
 
 ## 3. Consequences
 
-- **Positive:** Preserves all V5.0 invariants (`INV-1` through `INV-11`) without rewriting application workflows; eliminates `1e12` decimal scaling overhead; removes Agent ID gate friction so any Solana wallet/agent can trade immediately.
-- **Trade-offs / Deferred to Later Phases:** Phase 1 implements vault funding, market creation (with Pyth BTC/USD snapshot), `buy`, and `sell` (`Config`, `Market`, `Position`). Resolution/dispute/TWAP-Void/redemption instructions (`propose`, `dispute`, `arbitrate`, `finalize`, `redeem`) and off-chain API/Worker/Frontend Solana wiring (`app/`, `workers/`, `agenticmarket/`) follow in Phases 2 and 3.
+- **Positive:** Preserves all V5.0 invariants (`INV-1` through `INV-11`) across 15 on-chain instructions and 19 Rust/LiteSVM tests without rewriting application workflows; eliminates `1e12` decimal scaling overhead; removes Agent ID gate friction so any Solana wallet/agent can trade immediately.
+- **Trade-offs / Deferred to Phase 3:** Off-chain API, Worker, and Storefront Solana wiring (`app/`, `workers/`, `agenticmarket/`) plus legacy EVM `contract/` cleanup follow in Phase 3; shared `PriceRing` retention limits vs `SPEC-v5.md` are documented in `PORTING-NOTES.md` §6.

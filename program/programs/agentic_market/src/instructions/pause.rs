@@ -75,7 +75,10 @@ pub fn handle_pause(ctx: Context<Pause>) -> Result<()> {
         config.paused = true;
         config.paused_at = now;
 
-        emit!(ProtocolPausedEvent { seq, paused_at: now });
+        emit!(ProtocolPausedEvent {
+            seq,
+            paused_at: now
+        });
     }
 
     Ok(())
@@ -95,6 +98,9 @@ pub fn handle_unpause(ctx: Context<Unpause>) -> Result<()> {
     config.paused_at = 0;
     let seq = config.next_seq()?;
 
-    emit!(ProtocolUnpausedEvent { seq, timestamp: now });
+    emit!(ProtocolUnpausedEvent {
+        seq,
+        timestamp: now
+    });
     Ok(())
 }

@@ -215,3 +215,12 @@ sequenceDiagram
 2. **Brand Compliance:** Zero occurrences of `"Binance"` or `"BNB"` in product names, logos, UI copy, or marketing text. Technical chain references use `"BSC"` or chain IDs `56` / `97`.
 3. **Immutable Contracts & Unstoppable Exits:** `BinaryEngine` and `MultiEngine` cannot be upgraded, unpaused, or drained by any admin role. `AdapterRegistry` is strictly confined to `buy()`.
 4. **Release Gate:** Mainnet deployment is blocked until all 11 invariants in [invariants-and-audit-matrix.md](../security/invariants-and-audit-matrix.md) pass stateful Foundry fuzzing.
+
+---
+
+## 7. Solana Overhaul Progress (`solana/full-port`, Phases 1–2)
+
+On branch `solana/full-port`, the core Anchor `1.2.2` settlement program (`program/programs/agentic_market/`, `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) completes Phases 1 & 2 with native 6-decimal SPL USDC (`token_interface`), Pyth `PriceUpdateV2` + 64-entry `PriceRing`, **zero Agent ID Gate**, and **15 instructions** (`initialize`, `fund_vault`, `create_market`, `buy`, `sell`, `post_price_checkpoint`, `close_trading`, `propose_outcome`, `dispute`, `arbitrate`, `finalize_and_sweep`, `redeem`, `redeem_void`, `pause`, `unpause`).
+
+- **Exit & Pause Guarantees:** Both per-market one-way `Paused` (`pause(Some(market))`, `PauseIsOneWay`, 72h -> `Void`) and the protocol-level `Config` pause switch (`pause(None)` / `unpause(None)`, 72h auto-expiry, blocks `create_market` + `buy` only) leave `sell`, `redeem`, and `redeem_void` completely unblocked.
+- **Details:** See [smart-contracts-spec.md §15](./smart-contracts-spec.md#15-solana-anchor-implementation--phases-1--2-program), [ADR-0004](../adr/0004-solana-port.md), and [`PORTING-NOTES.md`](../../PORTING-NOTES.md).

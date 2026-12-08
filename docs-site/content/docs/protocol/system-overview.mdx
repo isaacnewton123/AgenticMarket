@@ -59,3 +59,13 @@ Paused                                                   │                    
 | **Close Trading** | 0 – 50k gas | **0 gas** (virtual `cutoffTime`) | **-100%** |
 | **Resolve + Sweep (Atomic)** | ~240k – 300k gas | **~40k – 55k gas** (0 ERC-20 transfer) | **-82%** |
 | **Redeem (Single / Batch Incremental)** | ~95k – 120k gas | **~45k / ~15k extra** (`delete` refund) | **-57% to -85%** |
+
+---
+
+## Solana Overhaul Status (`solana/full-port`, Phases 1–2 Complete)
+
+On branch `solana/full-port`, the V5.0 protocol has completed its on-chain **Phases 1 & 2** Anchor `1.2.2` implementation (`program/programs/agentic_market/`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) with **zero Agent ID Gate**, **native 6-decimal SPL USDC**, and **Pyth Pull Oracle (`PriceUpdateV2` + `PriceRing`)**:
+
+- **15 Instructions Implemented:** `initialize`, `fund_vault`, `create_market`, `buy`, `sell`, `post_price_checkpoint`, `close_trading`, `propose_outcome`, `dispute`, `arbitrate`, `finalize_and_sweep`, `redeem`, `redeem_void`, `pause`, `unpause`.
+- **Two Distinct Pause Switches:** Per-market `pause(Some(market))` is strictly one-way (`PauseIsOneWay`, `72h` max -> permissionless `Void`); global `pause(None)` / `unpause(None)` is a protocol-level authority switch blocking only `create_market` and `buy` (`72h` auto-expiry). Neither ever blocks `sell`, `redeem`, or `redeem_void`.
+- **Full Settlement Matrix (`19/19` LiteSVM + Unit Tests):** See [Smart Contracts](/protocol/smart-contracts) and [Resolution, Disputes & Void Settlement](/protocol/resolution-and-twap-void) for the exact Mermaid state machine, `PriceRing` retention notes, and `Config.keeper` / `Config.resolver` / `Config.arbiter` workflows.

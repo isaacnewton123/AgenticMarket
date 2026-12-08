@@ -111,7 +111,12 @@ pub fn handle_finalize_and_sweep(ctx: Context<FinalizeAndSweep>) -> Result<()> {
                         .checked_add(ARBITER_TIMEOUT)
                         .ok_or(ErrorCode::MathOverflow)?;
                     require!(now >= deadline, ErrorCode::TimeoutNotReached);
-                    (OUTCOME_VOID, market.proposal_bond, market.dispute_bond, 0u64)
+                    (
+                        OUTCOME_VOID,
+                        market.proposal_bond,
+                        market.dispute_bond,
+                        0u64,
+                    )
                 }
             }
             MarketState::Paused => {
@@ -236,6 +241,11 @@ pub fn handle_finalize_and_sweep(ctx: Context<FinalizeAndSweep>) -> Result<()> {
             .proposer_usdc
             .as_ref()
             .ok_or_else(|| error!(ErrorCode::MissingAccount))?;
+        require_keys_eq!(
+            *p_acc.to_account_info().owner,
+            ctx.accounts.token_program.key(),
+            ErrorCode::InvalidMarketParams
+        );
         require_keys_eq!(p_acc.mint, usdc_mint_key, ErrorCode::InvalidMintDecimals);
         require_keys_eq!(p_acc.owner, proposer_key, ErrorCode::Unauthorized);
         require_keys_neq!(p_acc.key(), vault_key, ErrorCode::DuplicateTokenAccount);
@@ -246,6 +256,11 @@ pub fn handle_finalize_and_sweep(ctx: Context<FinalizeAndSweep>) -> Result<()> {
             .disputer_usdc
             .as_ref()
             .ok_or_else(|| error!(ErrorCode::MissingAccount))?;
+        require_keys_eq!(
+            *d_acc.to_account_info().owner,
+            ctx.accounts.token_program.key(),
+            ErrorCode::InvalidMarketParams
+        );
         require_keys_eq!(d_acc.mint, usdc_mint_key, ErrorCode::InvalidMintDecimals);
         require_keys_eq!(d_acc.owner, disputer_key, ErrorCode::Unauthorized);
         require_keys_neq!(d_acc.key(), vault_key, ErrorCode::DuplicateTokenAccount);

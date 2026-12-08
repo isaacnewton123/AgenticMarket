@@ -94,7 +94,7 @@ pub fn read_verified_price(
     let max_age = i64::try_from(max_staleness).map_err(|_| error!(ErrorCode::MathOverflow))?;
     require!(age <= max_age, ErrorCode::PythPriceStale);
 
-    let price = raw_price as u64;
+    let price = u64::try_from(raw_price).map_err(|_| error!(ErrorCode::PythInvalidPrice))?;
     let lhs = (conf as u128)
         .checked_mul(10_000)
         .ok_or(ErrorCode::MathOverflow)?;

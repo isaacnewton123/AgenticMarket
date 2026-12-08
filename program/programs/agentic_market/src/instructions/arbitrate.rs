@@ -138,7 +138,7 @@ pub fn handle_arbitrate(
         } else {
             dispute_bond
         };
-        let half = loser_bond / 2;
+        let half = loser_bond.checked_div(2).ok_or(ErrorCode::MathOverflow)?;
         let vault_cut = loser_bond
             .checked_sub(half)
             .ok_or(ErrorCode::MathOverflow)?;

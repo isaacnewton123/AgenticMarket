@@ -1,7 +1,5 @@
 use anchor_lang::prelude::*;
-use anchor_spl::token_interface::{
-    self, Mint, TokenAccount, TokenInterface, TransferChecked,
-};
+use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface, TransferChecked};
 
 use crate::constants::{
     CONFIG_SEED, FULL_EXIT_SENTINEL, MARKET_SEED, MIN_TRADE_AMOUNT, OUTCOME_DOWN, OUTCOME_UP,
@@ -108,7 +106,10 @@ pub fn handle_sell(
     } else {
         shares_in_arg
     };
-    require!(shares_in > 0 && shares_in <= held, ErrorCode::InsufficientShares);
+    require!(
+        shares_in > 0 && shares_in <= held,
+        ErrorCode::InsufficientShares
+    );
     let is_full_exit = shares_in == held;
 
     advance_twap(market, now)?;
@@ -156,17 +157,13 @@ pub fn handle_sell(
             .shares_outstanding_up
             .checked_sub(shares_in)
             .ok_or(ErrorCode::MathOverflow)?;
-        position.shares_up = held
-            .checked_sub(shares_in)
-            .ok_or(ErrorCode::MathOverflow)?;
+        position.shares_up = held.checked_sub(shares_in).ok_or(ErrorCode::MathOverflow)?;
     } else {
         market.shares_outstanding_down = market
             .shares_outstanding_down
             .checked_sub(shares_in)
             .ok_or(ErrorCode::MathOverflow)?;
-        position.shares_down = held
-            .checked_sub(shares_in)
-            .ok_or(ErrorCode::MathOverflow)?;
+        position.shares_down = held.checked_sub(shares_in).ok_or(ErrorCode::MathOverflow)?;
     }
     let basis_reduction = position.net_cost_basis.min(collateral_out);
     position.net_cost_basis = position.net_cost_basis.saturating_sub(basis_reduction);
@@ -191,7 +188,11 @@ pub fn handle_sell(
             cpi_accounts,
             signer_seeds,
         );
-        token_interface::transfer_checked(cpi_ctx, collateral_out, ctx.accounts.usdc_mint.decimals)?;
+        token_interface::transfer_checked(
+            cpi_ctx,
+            collateral_out,
+            ctx.accounts.usdc_mint.decimals,
+        )?;
     }
 
     ctx.accounts.vault_token_account.reload()?;

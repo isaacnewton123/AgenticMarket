@@ -59,14 +59,26 @@ pub struct Initialize<'info> {
 
 /// Validate USDC mint/extension constraints and persist initial Config & PriceRing state.
 pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> Result<()> {
-    require!(params.feed_max_staleness > 0, ErrorCode::InvalidMarketParams);
-    require!(params.price_heartbeat_secs > 0, ErrorCode::InvalidMarketParams);
-    require!(params.pyth_btc_feed_id != [0u8; 32], ErrorCode::InvalidMarketParams);
+    require!(
+        params.feed_max_staleness > 0,
+        ErrorCode::InvalidMarketParams
+    );
+    require!(
+        params.price_heartbeat_secs > 0,
+        ErrorCode::InvalidMarketParams
+    );
+    require!(
+        params.pyth_btc_feed_id != [0u8; 32],
+        ErrorCode::InvalidMarketParams
+    );
     require!(
         params.max_conf_bps > 0 && params.max_conf_bps <= MAX_ALLOWED_CONF_BPS,
         ErrorCode::InvalidMarketParams
     );
-    require!(params.max_seed_per_market >= MIN_SEED, ErrorCode::InvalidMarketParams);
+    require!(
+        params.max_seed_per_market >= MIN_SEED,
+        ErrorCode::InvalidMarketParams
+    );
     require!(
         params.max_outflow_per_window >= params.max_seed_per_market,
         ErrorCode::InvalidMarketParams

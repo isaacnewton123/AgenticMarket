@@ -1,7 +1,5 @@
 use anchor_lang::prelude::*;
-use anchor_spl::token_interface::{
-    self, Mint, TokenAccount, TokenInterface, TransferChecked,
-};
+use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface, TransferChecked};
 
 use crate::constants::{
     CONFIG_SEED, MARKET_SEED, MIN_TRADE_AMOUNT, OUTCOME_DOWN, OUTCOME_UP, POSITION_SEED,
@@ -116,8 +114,16 @@ pub fn handle_buy(
         position.bump = ctx.bumps.position;
         position._reserved = [0u8; 32];
     } else {
-        require_keys_eq!(position.market, market_key, ErrorCode::InvalidPositionAccount);
-        require_keys_eq!(position.trader, trader_key, ErrorCode::InvalidPositionAccount);
+        require_keys_eq!(
+            position.market,
+            market_key,
+            ErrorCode::InvalidPositionAccount
+        );
+        require_keys_eq!(
+            position.trader,
+            trader_key,
+            ErrorCode::InvalidPositionAccount
+        );
         require!(
             position.bump == ctx.bumps.position,
             ErrorCode::InvalidPositionAccount

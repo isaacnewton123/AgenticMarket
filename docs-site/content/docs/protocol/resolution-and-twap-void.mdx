@@ -45,13 +45,25 @@ $$
 
 ---
 
+## Shared `PriceRing` Equivalence & `SPEC-v5.md` Boundaries
+
+In EVM, `_rings[marketId]` held per-market AMM probability accumulators while BTC settlement called Chainlink `getRoundData(roundId)` directly. On Solana, Phase 2 keeps one **shared** `PriceRing` PDA (`seeds = ["price_ring", feed_id]`, 64 entries) written by `Config.keeper` via `post_price_checkpoint` (~120s cadence), paired with a per-market `N-1` accumulator `Market.twap_cum_up` (`DOWN = PRICE_SCALE - UP`, stopped at $t_{\text{stop}} = \min(\text{now},\ \text{cutoff\_time},\ \text{pause\_time})$):
+
+- **Concurrent Markets Supported Within Retention:** Because all BTC `1h` and `4h` price markets share `Config.pyth_btc_feed_id`, any number of overlapping/concurrent markets resolving within `63 * 120s = 7,560s` (**126 minutes / ~2.1 hours**) share the exact same `(prev, next)` bracketing pair cleanly.
+- **Known `SPEC-v5.md` Deviations / Retention Limits (Recorded in `PORTING-NOTES.md` §6):**
+  1. **12h Fallback Proposal Eviction:** At ~120s continuous keeper writes across active BTC markets, 64 slots retain ~126 minutes of history. By `FALLBACK_PROPOSE_DELAY` (`12h`), earlier `end_time` checkpoints have rotated out, so fallback `propose_outcome(OUTCOME_UP | OUTCOME_DOWN)` reverts (`PriceCheckpointNotBracketing`); only `OUTCOME_VOID` remains valid past ~2.1h under continuous writes.
+  2. **Proposal Latency & Cadence:** `Config.resolver` must propose price outcomes within the ~126m retention window (`<= 63` keeper writes past `end_time`), and `PriceRing::push` checks monotonicity (`timestamp > last_timestamp`) without a hard minimum 120s delay.
+  3. **Scalar Active-Interval TWAP vs Trailing-Window `W` (`SPEC-v5.md` §5.3):** `Market.twap_cum_up` tracks cumulative probability across `[start_time, t_stop]` (`twap_window` is stored/validated on `Market` rather than sliced via a per-market AMM ring), while `redeem_void` refunds `Position.net_cost_basis` directly per `SPEC-v5.md` §3.
+
+---
+
 ## Redemption, Cost-Basis Void & Pause Rules
 
 - **`redeem` (`Final`):** Unstoppable claim paying winning shares **1:1 in SPL USDC** from the vault and closing `Position` (refunding SOL rent to the trader); losers receive `0` and reclaim rent.
 - **`redeem_void` (`Void`):** Unstoppable exit refunding every trader's `Position.net_cost_basis` with **zero fee** (`full exit`, closing `Position` for rent). If fallback rewards reduce available fees below total cost basis, payouts scale cleanly pro-rata via floor division so `INV-1` never breaks.
-- **`pause` / `unpause` (`72h` Max Auto-Expiry):** Authority-only.
-  - **Per-market `pause(Some(market))`:** Strictly one-way for trading (`unpause` rejects with `PauseIsOneWay`). Blocks `buy`, leaves `sell` and `redeem`/`redeem_void` unblocked, allows rapid `VOID` proposals (`6h` dispute window), and auto-expires to permissionless `Void` after **72 hours**.
-  - **Global `pause(None)`:** Halts new `create_market` and `buy` calls while never blocking `sell`, `redeem`, or `redeem_void`; can be cleared explicitly via `unpause(None)` and **auto-expires after 72 hours**.
+- **Two Distinct Pause Mechanisms (`pause` / `unpause`):**
+  - **Per-market `Paused` state (`pause(Some(market))`):** One-way authority/guardian pause (`MarketState::Paused`, `pause_time = now`, TWAP frozen), max **72h** (`PAUSE_EXPIRY`). **No unpause exists** — `unpause(Some(market))` always rejects with `PauseIsOneWay`. Leaves `sell`, `redeem`, and `redeem_void` open; exits via rapid `VOID` proposal (`6h` window), Trend proposal post-`end_time`, or permissionless `finalize_and_sweep` -> `Void` after 72h.
+  - **Global `Config` pause (`pause(None)` / `unpause(None)`):** Protocol-level authority switch (`Config.paused`, `Config.paused_at`), distinct from `SPEC-v5.md`'s market `Paused` state. Blocks `create_market` and `buy` only (`ProtocolPaused` — never `sell`, `redeem`, `redeem_void`, or settlement), **auto-expires after 72h**, and can be cleared early via `unpause(None)`.
 
 ---
 

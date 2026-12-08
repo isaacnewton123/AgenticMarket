@@ -604,22 +604,28 @@ On branch `solana/full-port`, the V5.0 protocol is being ported natively to **So
   - `Market` (`seeds = ["market", market_id]`): Commit-to-ID SHA-256 hash (`solana_sha256_hasher::hashv` over `"agentic_market:v5:market_id"` and immutable params), `MarketKind` (`Price1h`, `Price4h`, `TrendBinary`), `MarketState`, timestamps, `seed`, `max_position`, `reserve_up/down`, `vault_shares_up/down`, `shares_outstanding_up/down`, `collateral`, `fees_collected`, `volume`, `total_net_cost_basis`, `void_pool`, `void_total_basis`, `start_price` / `start_price_expo`, `end_price`, TWAP fields (`frozen_twap_up`), resolution metadata (`proposed_outcome`, `resolved_outcome`, `proposer`, `disputer`, `arbiter`, `proposed_at`, `dispute_deadline`, `dispute_time`, `proposal_bond`, `dispute_bond`, `evidence_hash`, `counter_evidence_hash`, `is_fallback_proposal`, `is_rapid_void`, `arbitrated`, `swept`), `bump`, `_reserved: [u8; 64]`.
   - `Position` (`seeds = ["position", market, trader]`): `market`, `trader`, `shares_up`, `shares_down`, `net_cost_basis`, `bump`, `_reserved: [u8; 32]`. Non-transferable by construction and closed on redemption for rent recovery.
 
-### Instructions & Events (Phases 1 & 2)
+### Instructions & Events (Phases 1 & 2 — 15 Instructions)
 
 1. `initialize(params: InitializeParams)` -> `ConfigInitialized` (initializes `Config`, vault token account, and `PriceRing`)
 2. `fund_vault(amount: u64)` -> `VaultFunded`
 3. `create_market(params: CreateMarketParams)` -> `MarketCreated`
 4. `buy(outcome: u8, collateral_in: u64, min_shares_out: u64)` -> `TradeExecuted` (**No Agent Gate**)
-5. `sell(outcome: u8, shares_in: u64, min_collateral_out: u64)` -> `TradeExecuted` (**Unstoppable exit** — never blocked by pause)
+5. `sell(outcome: u8, shares_in: u64, min_collateral_out: u64)` -> `TradeExecuted` (**Unstoppable exit** — never blocked by global or per-market pause)
 6. `post_price_checkpoint()` -> `PriceCheckpointPosted` (`Config.keeper` only; writes verified Pyth checkpoint)
 7. `close_trading()` -> `TradingClosedEvent` (permissionless `Active -> Closed` once `now >= cutoff_time`)
 8. `propose_outcome(outcome: u8, evidence_hash: String)` -> `OutcomeProposed` (`Config.resolver` or anyone past `end_time + 12h`; validates bracketing `PriceRing` checkpoints for price markets; locks `clamp(max(10, 1% * vol), 10, 250)` USDC bond)
 9. `dispute(counter_evidence_hash: String)` -> `OutcomeDisputed` (single-round equal bond challenge before `dispute_deadline`)
-10. `arbitrate(ruling_outcome: u8, refund_both_bonds: bool)` -> `MarketArbitrated` (`Config.arbiter`; 50/50 loser bond slash or mutual refund)
-11. `finalize_and_sweep()` -> `MarketFinalized` / `MarketVoided` + `MarketSwept` (permissionless past `dispute_deadline`, post-arbitration, 7-day arbiter dead-man switch, or 72h pause expiry; pays fallback `Proposer Reward` from fees only)
+10. `arbitrate(ruling_outcome: u8, refund_both_bonds: bool)` -> `MarketArbitrated` (`Config.arbiter`; 50/50 loser bond slash or mutual refund; sets `market.arbitrated = true`)
+11. `finalize_and_sweep()` -> `MarketFinalized` / `MarketVoided` + `MarketSwept` (permissionless past `dispute_deadline`, post-arbitration, 7-day arbiter dead-man switch, or 72h per-market pause expiry; pays fallback `Proposer Reward` from fees only)
 12. `redeem()` -> `PositionRedeemed { is_void: false }` (unstoppable `1:1` winning share payout + `Position` close)
 13. `redeem_void()` -> `PositionRedeemed { is_void: true }` (unstoppable zero-fee cost-basis refund + `Position` close)
-14. `pause()` / `unpause()` -> `MarketPausedEvent` / `ProtocolPausedEvent` / `ProtocolUnpausedEvent` (global pause auto-expires at 72h; per-market pause is one-way and unlocks permissionless `Void` at 72h)
+14. `pause()` -> `MarketPausedEvent` / `ProtocolPausedEvent` (when `market` is supplied: one-way per-market `MarketState::Paused`; when omitted: protocol-level `Config` pause switch)
+15. `unpause()` -> `ProtocolUnpausedEvent` (clears global `Config` pause early when `market` is omitted; always rejects `ErrorCode::PauseIsOneWay` if a `Market` account is supplied)
+
+### Pause Mechanics (Two Distinct Mechanisms)
+
+1. **Per-market `Paused` state (`pause(Some(market))`):** One-way pause by `Config.authority` (`Market.state = MarketState::Paused`, max **72h** `PAUSE_EXPIRY`, TWAP frozen). **No unpause exists** — calling `unpause(Some(market))` always rejects with `ErrorCode::PauseIsOneWay`. Exits happen via rapid `OUTCOME_VOID` proposal (`6h` window), Trend proposal post-`end_time`, or permissionless `finalize_and_sweep` -> `Void` after 72h (`sell` remains active until `cutoff_time`).
+2. **Global `Config` pause (`pause(None)` / `unpause(None)`):** Protocol-level authority switch (`Config.paused`, `Config.paused_at`) distinct from `SPEC-v5.md`'s market `Paused` state. Blocks `create_market` and `buy` only (`ProtocolPaused`), never blocks `sell`, `redeem`, `redeem_void`, or settlement, auto-expires at **72h**, and can be cleared early via `unpause(None)`.
 
 ### Market Lifecycle State Machine (`SPEC-v5.md` §3)
 
@@ -630,24 +636,26 @@ stateDiagram-v2
     VetoQueue --> Expired: veto window passes unapproved
     VetoQueue --> Active: create_market (on-chain)
 
-    Active --> TradingClosed: cutoffTime reached (automatic)
-    Active --> Paused: Guardian pause()
+    Active --> TradingClosed: cutoffTime reached (automatic or close_trading)
+    Active --> Paused: authority/guardian pause(Some(market))
 
-    Paused --> Proposed: propose Outcome / VOID + bond
-    Paused --> Void: 72h pause, no proposal
+    Paused --> Proposed: propose_outcome (Outcome or VOID + bond)
+    Paused --> Void: finalize_and_sweep (72h pause, no proposal)
 
-    TradingClosed --> Proposed: propose Outcome / VOID + bond
-    TradingClosed --> Void: source timeout
+    TradingClosed --> Proposed: propose_outcome (Outcome or VOID + bond)
+    TradingClosed --> Void: 12h fallback VOID proposal -> finalize (SPEC: source timeout)
 
-    Proposed --> Final: dispute window closes, no dispute
+    Proposed --> Final: finalize_and_sweep (dispute window closes, no dispute)
     Proposed --> Disputed: dispute + equal bond (1 round only)
 
-    Disputed --> Final: arbiter rules outcome
-    Disputed --> Void: arbiter rules VOID, or arbiter silent 7 days (permissionless VOID)
+    Disputed --> Final: arbitrate(outcome) -> finalize_and_sweep
+    Disputed --> Void: arbitrate(VOID) or 7d timeout -> finalize_and_sweep
 
-    Final --> Redemption: winners redeem
-    Void --> Redemption: everyone refunded at cost basis
+    Final --> Redemption: redeem (1:1 winning shares)
+    Void --> Redemption: redeem_void (refunded at cost basis)
 
     Redemption --> [*]
     Expired --> [*]
 ```
+
+> **Phase 2 Implementation Notes:** In `agentic_market`, `close_trading` provides an explicit permissionless `Active -> Closed` transition after `cutoff_time` (while `buy`/`sell` enforce `cutoff_time` directly), `arbitrate` records the ruling/settles bonds and unlocks `finalize_and_sweep` from `Disputed`, and unproposed post-cutoff markets route through the `12h` permissionless fallback `propose_outcome(OUTCOME_VOID)` + dispute window rather than a separate direct `source_timeout` instruction. See [PORTING-NOTES.md](../../PORTING-NOTES.md) §6 for shared `PriceRing` retention bounds.

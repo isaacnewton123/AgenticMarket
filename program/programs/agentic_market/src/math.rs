@@ -16,7 +16,9 @@ pub fn mul_div_down(a: u64, b: u64, denom: u64) -> Result<u64> {
     let prod = (a as u128)
         .checked_mul(b as u128)
         .ok_or(ErrorCode::MathOverflow)?;
-    let res = prod.checked_div(denom as u128).ok_or(ErrorCode::MathOverflow)?;
+    let res = prod
+        .checked_div(denom as u128)
+        .ok_or(ErrorCode::MathOverflow)?;
     u64::try_from(res).map_err(|_| error!(ErrorCode::MathOverflow))
 }
 
@@ -30,7 +32,11 @@ pub fn mul_div_up(a: u64, b: u64, denom: u64) -> Result<u64> {
         return Ok(0);
     }
     let adjusted = prod
-        .checked_add((denom as u128) - 1)
+        .checked_add(
+            (denom as u128)
+                .checked_sub(1)
+                .ok_or(ErrorCode::MathOverflow)?,
+        )
         .ok_or(ErrorCode::MathOverflow)?;
     let res = adjusted
         .checked_div(denom as u128)
@@ -57,7 +63,8 @@ pub fn isqrt_ceil_u128(n: u128) -> Result<u128> {
     let s = isqrt_u128(n);
     let sq = s.checked_mul(s).ok_or(ErrorCode::MathOverflow)?;
     if sq < n {
-        s.checked_add(1).ok_or_else(|| error!(ErrorCode::MathOverflow))
+        s.checked_add(1)
+            .ok_or_else(|| error!(ErrorCode::MathOverflow))
     } else {
         Ok(s)
     }
@@ -100,12 +107,12 @@ pub fn calc_seed(seed: u64, prob_up_bps: u16) -> Result<(u64, u64, u64, u64)> {
 
     if seed < DEEP_SEED_THRESHOLD {
         require!(
-            prob_up_bps >= LEAN_PROB_MIN_BPS && prob_up_bps <= LEAN_PROB_MAX_BPS,
+            (LEAN_PROB_MIN_BPS..=LEAN_PROB_MAX_BPS).contains(&prob_up_bps),
             ErrorCode::InvalidInitialProbability
         );
     } else {
         require!(
-            prob_up_bps >= DEEP_PROB_MIN_BPS && prob_up_bps <= DEEP_PROB_MAX_BPS,
+            (DEEP_PROB_MIN_BPS..=DEEP_PROB_MAX_BPS).contains(&prob_up_bps),
             ErrorCode::InvalidInitialProbability
         );
     }
@@ -120,7 +127,10 @@ pub fn calc_seed(seed: u64, prob_up_bps: u16) -> Result<(u64, u64, u64, u64)> {
         (r_up, seed)
     };
 
-    require!(r_up >= R_MIN && r_down >= R_MIN, ErrorCode::ReserveBelowMinimum);
+    require!(
+        r_up >= R_MIN && r_down >= R_MIN,
+        ErrorCode::ReserveBelowMinimum
+    );
 
     let vault_up = seed.checked_sub(r_up).ok_or(ErrorCode::MathOverflow)?;
     let vault_down = seed.checked_sub(r_down).ok_or(ErrorCode::MathOverflow)?;
@@ -141,7 +151,9 @@ pub fn calc_buy(r_target: u64, r_other: u64, net_in: u64) -> Result<(u64, u64, u
 
     let new_r_other = r_other.checked_add(net_in).ok_or(ErrorCode::MathOverflow)?;
     let new_r_target = mul_div_up(r_target, r_other, new_r_other)?;
-    let total_target = r_target.checked_add(net_in).ok_or(ErrorCode::MathOverflow)?;
+    let total_target = r_target
+        .checked_add(net_in)
+        .ok_or(ErrorCode::MathOverflow)?;
     let shares_out = total_target
         .checked_sub(new_r_target)
         .ok_or(ErrorCode::MathOverflow)?;
@@ -182,9 +194,7 @@ pub fn calc_sell(r_target: u64, r_other: u64, shares_in: u64) -> Result<(u64, u6
             .checked_add(s)
             .and_then(|v| v.checked_sub(c as u128))
             .ok_or(ErrorCode::MathOverflow)?;
-        let new_ro_try = ro
-            .checked_sub(c as u128)
-            .ok_or(ErrorCode::MathOverflow)?;
+        let new_ro_try = ro.checked_sub(c as u128).ok_or(ErrorCode::MathOverflow)?;
         let k_after = new_rt_try
             .checked_mul(new_ro_try)
             .ok_or(ErrorCode::MathOverflow)?;
@@ -218,7 +228,9 @@ pub fn effective_fee_bps(
     let dynamic_bps = if now >= cutoff_time {
         FEE_MAX_BPS
     } else {
-        let time_left = cutoff_time.checked_sub(now).ok_or(ErrorCode::MathOverflow)?;
+        let time_left = cutoff_time
+            .checked_sub(now)
+            .ok_or(ErrorCode::MathOverflow)?;
         if time_left >= ramp {
             FEE_MIN_BPS
         } else {
@@ -226,30 +238,37 @@ pub fn effective_fee_bps(
             let fee_span = FEE_MAX_BPS
                 .checked_sub(FEE_MIN_BPS)
                 .ok_or(ErrorCode::MathOverflow)?;
-            let increment = mul_div_down(fee_span, elapsed_in_ramp as u64, ramp as u64)?;
+            let elapsed_u64 =
+                u64::try_from(elapsed_in_ramp).map_err(|_| error!(ErrorCode::MathOverflow))?;
+            let ramp_u64 = u64::try_from(ramp).map_err(|_| error!(ErrorCode::MathOverflow))?;
+            let increment = mul_div_down(fee_span, elapsed_u64, ramp_u64)?;
             FEE_MIN_BPS
                 .checked_add(increment)
                 .ok_or(ErrorCode::MathOverflow)?
         }
     };
 
-    let opening_bps = if matches!(kind, MarketKind::Price1h | MarketKind::Price4h) && now >= start_time
-    {
-        let elapsed = now.checked_sub(start_time).ok_or(ErrorCode::MathOverflow)?;
-        if elapsed < OPENING_FEE_DURATION {
-            let decay_span = OPENING_FEE_START_BPS
-                .checked_sub(FEE_MIN_BPS)
-                .ok_or(ErrorCode::MathOverflow)?;
-            let reduction = mul_div_down(decay_span, elapsed as u64, OPENING_FEE_DURATION as u64)?;
-            OPENING_FEE_START_BPS
-                .checked_sub(reduction)
-                .ok_or(ErrorCode::MathOverflow)?
+    let opening_bps =
+        if matches!(kind, MarketKind::Price1h | MarketKind::Price4h) && now >= start_time {
+            let elapsed = now.checked_sub(start_time).ok_or(ErrorCode::MathOverflow)?;
+            if elapsed < OPENING_FEE_DURATION {
+                let decay_span = OPENING_FEE_START_BPS
+                    .checked_sub(FEE_MIN_BPS)
+                    .ok_or(ErrorCode::MathOverflow)?;
+                let elapsed_u64 =
+                    u64::try_from(elapsed).map_err(|_| error!(ErrorCode::MathOverflow))?;
+                let duration_u64 = u64::try_from(OPENING_FEE_DURATION)
+                    .map_err(|_| error!(ErrorCode::MathOverflow))?;
+                let reduction = mul_div_down(decay_span, elapsed_u64, duration_u64)?;
+                OPENING_FEE_START_BPS
+                    .checked_sub(reduction)
+                    .ok_or(ErrorCode::MathOverflow)?
+            } else {
+                0
+            }
         } else {
             0
-        }
-    } else {
-        0
-    };
+        };
 
     Ok(dynamic_bps.max(opening_bps))
 }
@@ -269,11 +288,15 @@ fn preview_leaky_level(
     if now <= last_updated || last_updated == 0 || used_outflow == 0 {
         return Ok(used_outflow);
     }
-    let elapsed = now.checked_sub(last_updated).ok_or(ErrorCode::MathOverflow)?;
+    let elapsed = now
+        .checked_sub(last_updated)
+        .ok_or(ErrorCode::MathOverflow)?;
     if elapsed >= LEAK_WINDOW {
         return Ok(0);
     }
-    let recovered = mul_div_down(max_outflow_per_window, elapsed as u64, LEAK_WINDOW as u64)?;
+    let elapsed_u64 = u64::try_from(elapsed).map_err(|_| error!(ErrorCode::MathOverflow))?;
+    let window_u64 = u64::try_from(LEAK_WINDOW).map_err(|_| error!(ErrorCode::MathOverflow))?;
+    let recovered = mul_div_down(max_outflow_per_window, elapsed_u64, window_u64)?;
     Ok(used_outflow.saturating_sub(recovered))
 }
 
@@ -287,7 +310,10 @@ pub fn leaky_bucket_debit(
 ) -> Result<(u64, i64)> {
     let preview = preview_leaky_level(used_outflow, last_updated, max_outflow_per_window, now)?;
     let new_used = preview.checked_add(amount).ok_or(ErrorCode::MathOverflow)?;
-    require!(new_used <= max_outflow_per_window, ErrorCode::LeakyBucketExceeded);
+    require!(
+        new_used <= max_outflow_per_window,
+        ErrorCode::LeakyBucketExceeded
+    );
     Ok((new_used, now))
 }
 
@@ -313,7 +339,12 @@ pub fn advance_twap(market: &mut Market, now: i64) -> Result<()> {
     if t_eff <= market.twap_last_ts {
         return Ok(());
     }
-    let dt = (t_eff - market.twap_last_ts) as u128;
+    let dt = u128::try_from(
+        t_eff
+            .checked_sub(market.twap_last_ts)
+            .ok_or(ErrorCode::MathOverflow)?,
+    )
+    .map_err(|_| error!(ErrorCode::MathOverflow))?;
     let p_up = spot_price_up(market.reserve_up, market.reserve_down)? as u128;
     let delta = p_up.checked_mul(dt).ok_or(ErrorCode::MathOverflow)?;
     market.twap_cum_up = market
@@ -335,7 +366,12 @@ pub fn compute_frozen_twap_up(market: &mut Market, now: i64) -> Result<u64> {
     if t_stop <= market.start_time {
         return mul_div_down(market.initial_prob_up_bps as u64, PRICE_SCALE, BPS);
     }
-    let elapsed = (t_stop - market.start_time) as u128;
+    let elapsed = u128::try_from(
+        t_stop
+            .checked_sub(market.start_time)
+            .ok_or(ErrorCode::MathOverflow)?,
+    )
+    .map_err(|_| error!(ErrorCode::MathOverflow))?;
     let avg = market
         .twap_cum_up
         .checked_div(elapsed)
@@ -359,12 +395,30 @@ mod tests {
     fn test_opening_and_dynamic_fee_curves() {
         let start = 3_600;
         let cutoff = 7_200 - 300;
-        assert_eq!(effective_fee_bps(MarketKind::Price1h, start, cutoff, start).unwrap(), 250);
-        assert_eq!(effective_fee_bps(MarketKind::Price1h, start, cutoff, start + 60).unwrap(), 175);
-        assert_eq!(effective_fee_bps(MarketKind::Price1h, start, cutoff, start + 120).unwrap(), 100);
-        assert_eq!(effective_fee_bps(MarketKind::Price1h, start, cutoff, cutoff - 450).unwrap(), 200);
-        assert_eq!(effective_fee_bps(MarketKind::TrendBinary, start, cutoff, start).unwrap(), 100);
-        assert_eq!(effective_fee_bps(MarketKind::TrendBinary, start, cutoff, cutoff - 900).unwrap(), 200);
+        assert_eq!(
+            effective_fee_bps(MarketKind::Price1h, start, cutoff, start).unwrap(),
+            250
+        );
+        assert_eq!(
+            effective_fee_bps(MarketKind::Price1h, start, cutoff, start + 60).unwrap(),
+            175
+        );
+        assert_eq!(
+            effective_fee_bps(MarketKind::Price1h, start, cutoff, start + 120).unwrap(),
+            100
+        );
+        assert_eq!(
+            effective_fee_bps(MarketKind::Price1h, start, cutoff, cutoff - 450).unwrap(),
+            200
+        );
+        assert_eq!(
+            effective_fee_bps(MarketKind::TrendBinary, start, cutoff, start).unwrap(),
+            100
+        );
+        assert_eq!(
+            effective_fee_bps(MarketKind::TrendBinary, start, cutoff, cutoff - 900).unwrap(),
+            200
+        );
     }
 
     #[test]
