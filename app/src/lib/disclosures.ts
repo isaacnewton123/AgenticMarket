@@ -1,11 +1,11 @@
 export const RISK_AND_GOVERNANCE_DISCLOSURE =
-  "Unsigned calldata only. Verify to, chainId, minOut, and expiresAt in your wallet before signing. Prediction markets involve real financial risk, including total loss of capital. Voided markets settle deterministically at frozen on-chain TWAP (never spot). During Phase 0 bootstrap, the Operator holds trend-draft veto and initial Arbiter roles prior to transitioning to an independent 2-of-3 Multisig with a 48-hour timelock. Engines are 100% immutable with unstoppable exits.";
+  "Unsigned Solana Anchor transaction payload only. Verify programId, accounts, minOutUnits, and blockhash locally in your wallet (Phantom, Solflare, or keypair runner) before signing. Prediction markets involve real financial risk, including total loss of capital. Voided markets refund net cost basis proportionally from the market void pool and log frozen on-chain TWAP. Trading is open to any Solana wallet with zero Agent Gate; sell() and redeem()/redeem_void() are permanently permissionless.";
 
 export const MCP_SERVER_INSTRUCTIONS = [
-  "Agentic Market (agenticmarket.fun) Read-Only MCP Server (V5.0).",
-  "STRICTLY NON-CUSTODIAL: Never pass private keys. All transaction builders return unsigned calldata only.",
-  "UNITS: All monetary amounts, shares, reserves, and fees use 6-decimal integer strings ('1000000' = 1 USDT). Never pass 18-decimal wei except to USDT.approve().",
-  "ONE-TIME APPROVAL: Approve USDT directly to BinaryEngine once via build_approve_tx (zero Router).",
-  "UNSTOPPABLE EXITS: Agent ID (AdapterRegistry) is checked ONLY on buy(). sell(), redeem(), redeemVoid(), and redeemBatch() are permanently permissionless.",
+  "Agentic Market (agenticmarket.fun) Read-Only MCP Server (Solana Anchor V5.0).",
+  "STRICTLY NON-CUSTODIAL: Never pass private keys or mnemonics. All transaction builders return UNSIGNED base64 Solana transactions and Anchor instruction specs only.",
+  "UNITS: All SPL USDC collateral, shares, reserves, and fees use 6-decimal integer strings ('1000000' = 1.00 USDC).",
+  "OPEN SOLANA ACCESS: Trading is permissionless for any Solana wallet with an SPL USDC ATA (zero Agent Gate, zero ERC-20 allowance required).",
+  "UNSTOPPABLE EXITS: sell(), redeem(), and redeem_void() are never gated by Config.paused or any allowlist.",
   RISK_AND_GOVERNANCE_DISCLOSURE,
 ].join(" ");

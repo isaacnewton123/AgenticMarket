@@ -58,6 +58,21 @@ services:
     networks:
       - agenticmarket-net
 
+  agenticmarket-resolver:
+    container_name: agenticmarket-resolver
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/workers
+    command: ["bun", "run", "src/index.ts", "--mode=resolver"]
+    env_file:
+      - ./.env.resolver
+    mem_limit: 512m
+    restart: unless-stopped
+    depends_on:
+      agenticmarket-api:
+        condition: service_started
+    networks:
+      - agenticmarket-net
+
   agenticmarket-cloudflared:
     container_name: agenticmarket-cloudflared
     image: cloudflare/cloudflared:latest

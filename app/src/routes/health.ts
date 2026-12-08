@@ -1,10 +1,11 @@
 import { Elysia } from "elysia";
-import type { PublicClient } from "viem";
 import type { AppConfig } from "../config/env.ts";
 import type { MarketStore } from "../indexer/store.ts";
+import type { SolanaReadClient } from "../lib/solana.ts";
+import { deriveConfigPda, deriveVaultPda } from "../solana/program.ts";
 
 export function createHealthRoutes(deps: {
-  client: PublicClient;
+  client: SolanaReadClient;
   config: AppConfig;
   store: MarketStore;
 }) {
@@ -12,23 +13,38 @@ export function createHealthRoutes(deps: {
     "/health",
     async ({ set }) => {
       set.headers["cache-control"] = "no-store";
-      const lastIndexedBlock = Number(deps.store.getLastIndexedBlock());
+      const lastIndexedSlot = Number(deps.store.getLastIndexedBlock());
+      const configPda = deriveConfigPda(deps.config.programId).toBase58();
+      const vaultPda = deriveVaultPda(deps.config.programId).toBase58();
       try {
-        const latestBlock = Number(await deps.client.getBlockNumber());
+        const [latestSlot, programAccount] = await Promise.all([
+          deps.client.getSlot(),
+          deps.client.getAccountInfo(deps.config.programId),
+        ]);
+        const lagSlots = Math.max(0, latestSlot - lastIndexedSlot);
         return {
           status: "ok",
           service: "agentic-market-read-layer",
           version: "5.0.0",
           chainId: deps.config.chainId,
+          cluster: deps.config.cluster,
+          programId: deps.config.programId,
+          programDeployed: Boolean(programAccount?.executable),
           rpcHealthy: true,
-          latestBlock,
-          lastIndexedBlock,
-          indexerLagBlocks: Math.max(0, latestBlock - lastIndexedBlock),
+          latestSlot,
+          lastIndexedSlot,
+          indexerLagSlots: lagSlots,
+          latestBlock: latestSlot,
+          lastIndexedBlock: lastIndexedSlot,
+          indexerLagBlocks: lagSlots,
           contracts: {
-            binaryEngine: deps.config.binaryEngineAddress,
+            programId: deps.config.programId,
+            binaryEngine: deps.config.programId,
             multiEngine: deps.config.multiEngineAddress,
-            adapterRegistry: deps.config.adapterRegistryAddress,
-            usdt: deps.config.usdtAddress,
+            usdcMint: deps.config.usdcMint,
+            pythBtcUsdFeed: deps.config.pythBtcUsdFeed,
+            configPda,
+            vaultPda,
           },
         };
       } catch {
@@ -38,9 +54,15 @@ export function createHealthRoutes(deps: {
           service: "agentic-market-read-layer",
           version: "5.0.0",
           chainId: deps.config.chainId,
+          cluster: deps.config.cluster,
+          programId: deps.config.programId,
+          programDeployed: false,
           rpcHealthy: false,
+          latestSlot: null,
+          lastIndexedSlot,
+          indexerLagSlots: null,
           latestBlock: null,
-          lastIndexedBlock,
+          lastIndexedBlock: lastIndexedSlot,
           indexerLagBlocks: null,
         };
       }
@@ -48,8 +70,9 @@ export function createHealthRoutes(deps: {
     {
       detail: {
         tags: ["System"],
-        summary: "Health & RPC liveness check",
-        description: "Returns RPC connectivity, target chain ID, and indexer block lag.",
+        summary: "Health & Solana RPC liveness check",
+        description:
+          "Returns Solana RPC connectivity, cluster/chainId, program ID deployment status, and indexer slot lag.",
       },
     },
   );

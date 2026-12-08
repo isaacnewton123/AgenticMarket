@@ -1,9 +1,9 @@
 ---
 title: Backend Architecture
-description: How the ElysiaJS + Bun + Viem Agent Read Layer indexes assembly log3 events, mirrors BinaryEngine BigInt math, and enforces zero-custody isolation.
+description: How the ElysiaJS + Bun + Anchor IDL Agent Read Layer indexes Solana PDA state, mirrors FPMM BigInt math, and enforces zero-custody isolation.
 ---
 
-The `app/` workspace is designed as a stateless, horizontally scalable public read layer with **zero private keys** in its environment and exact mathematical parity with the Solidity smart contracts.
+The `app/` workspace is designed as a stateless, horizontally scalable public read layer with **zero private keys** in its environment and exact mathematical parity with the `agentic_market` Anchor program (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`).
 
 ---
 
@@ -12,17 +12,19 @@ The `app/` workspace is designed as a stateless, horizontally scalable public re
 | Module (`app/src/`) | Responsibility |
 | --- | --- |
 | `app.ts` & `index.ts` | Composes ElysiaJS routes, CORS, `@elysiajs/openapi` (Scalar `/docs`), and per-IP rate limiters (`createApp()` exported separately for socket-free testing). |
-| `indexer/sync.ts` & `store.ts` | Live Viem event indexer decoding `BinaryEngine`'s assembly `log3` `MarketCreated` events alongside `Trade`, `MarketPaused`, `MarketProposed`, `MarketDisputed`, `MarketFinalized`, `Swept`, and `Redeemed`. |
-| `indexer/event-bus.ts` | In-memory pub/sub fanning out `market.created`, `price.updated`, `market.paused`, `market.proposed`, `market.disputed`, `market.finalized`, and `market.voided` over SSE. |
-| `lib/math.ts` | Exact 6-decimal `BigInt` implementation of Complete-Set FPMM buy/sell, `ceilDiv` dynamic & opening fees, and `INV-4` TWAP Void payout capping—verified unit-for-unit against live Cancun Anvil in `test/integration/anvil-e2e.test.ts`. |
-| `lib/calldata.ts` | Encodes unsigned `buy`, `sell`, `redeem`, `redeemVoid`, `redeemBatch`, and `USDT.approve` calldata targeting `BinaryEngine` directly (zero Router contract). |
-| `lib/price-feed.ts` | Supplies strictly-increasing OHLC candles (`1m\|5m\|15m`) anchored to on-chain Chainlink `marketKey.startPrice` (`targetPrice`) with `deltaUsd` and `deltaPercent`. |
+| `solana/program.ts` & `idl/agentic_market.json` | Anchor `BorshCoder` encoder/decoder synchronized from `program/target/idl/agentic_market.json`, deterministic PDA helpers (`Config`, `Vault`, `Market`, `PriceRing`, `Position`), `sha256` Commit-to-ID hasher, and `PriceUpdateV2` parser. |
+| `lib/solana.ts` | Pooled Solana JSON-RPC client built on `@solana/web3.js` `Connection` with fresh blockhash retrieval and SPL Token account checks (`getParsedTokenAccountsByOwner` / ATA reads). |
+| `indexer/sync.ts` & `store.ts` | Polls `getProgramAccounts` / Anchor account discriminators for `Market` and `Position` PDAs plus transaction signature logs (`TradeExecuted`, `MarketCreated`, `OutcomeProposed`, `OutcomeDisputed`, `MarketFinalized`, `MarketVoided`, `PositionRedeemed`). |
+| `indexer/event-bus.ts` | In-memory pub/sub fanning out live `price.updated` and lifecycle events over SSE (`/api/v1/stream`). |
+| `lib/math.ts` | Exact 6-decimal `BigInt` mirror of `program/programs/agentic_market/src/math.rs` (Complete-Set FPMM buy/sell, `ceilDiv` dynamic & opening fees, and `redeem_void` prorated cost-basis refunds). |
+| `lib/tx-builder.ts` | Serializes zero-signature base64 `Transaction` payloads (and instruction metadata) for `buy`, `sell`, `redeem`, `redeem_void`, batch claims, and idempotent SPL USDC ATA creation. |
+| `lib/price-feed.ts` | Supplies strictly-increasing OHLC candles (`1m\|5m\|15m`) anchored to on-chain Pyth `market.start_price` (`targetPrice`) with `deltaUsd` and `deltaPercent`. |
 | `lib/rate-limit.ts` | In-memory sliding-window per-IP rate limiters (`120 req/min` indexed reads, `60 req/min` fresh-RPC quote/build/MCP) and concurrent SSE cap (`3` streams per IP). |
 
 ---
 
 ## Zero-Key Process Isolation
 
-- `app/` NEVER holds `KEEPER_PRIVATE_KEY`, `GUARDIAN_PRIVATE_KEY`, `RESOLVER_PRIVATE_KEY`, or user keys.
-- All privileged on-chain automation runs in the separate [`workers/`](/operations/workers) workspace with single-role key isolation.
-- Automated CI compliance checks fail any PR that imports private-key account signers, wallet-request RPC hooks, or raw transaction-broadcasting primitives inside `app/src/`.
+- `app/` NEVER holds `KEEPER_KEYPAIR_JSON`, `AUTHORITY_KEYPAIR_JSON`, `RESOLVER_KEYPAIR_JSON`, or user keys.
+- All privileged on-chain automation runs in the separate [`workers/`](/operations/workers) workspace with single-role keypair isolation.
+- Automated CI compliance checks fail any PR that imports wallet-adapter packages or transaction-authorizing primitives inside `app/src/` or `agenticmarket/`.

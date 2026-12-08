@@ -120,7 +120,7 @@ jobs:
           set -euo pipefail
           cd "$HOME/agenticmarket"
 
-          for f in deploy/docker-compose.yml deploy/.env.api deploy/.env.watcher deploy/.env.keeper deploy/.env.tunnel; do
+          for f in deploy/docker-compose.yml deploy/.env.api deploy/.env.watcher deploy/.env.keeper deploy/.env.resolver deploy/.env.tunnel; do
             test -f "$f"
           done
 
@@ -163,7 +163,7 @@ jobs:
 
           echo "=== VPS Local API Health ==="
           printf '%s\n' "$health_json"
-          printf '%s' "$health_json" | jq -e '.status == "ok" and .chainId == 97 and .rpcHealthy == true' >/dev/null
+          printf '%s' "$health_json" | jq -e '.status == "ok" and (.chainId == "devnet" or .chainId == "mainnet-beta") and .programId == "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP" and .rpcHealthy == true' >/dev/null
 
           echo "=== VPS Docker Containers ==="
           docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
@@ -172,6 +172,7 @@ jobs:
             agenticmarket-api \
             agenticmarket-watcher \
             agenticmarket-workers \
+            agenticmarket-resolver \
             agenticmarket-cloudflared \
             point-ai \
             bitpredict-api \
@@ -185,7 +186,7 @@ jobs:
               exit 1
             fi
           done
-          echo "ACCEPTANCE_OK: All 4 agenticmarket containers and 5 pre-existing VPS services are running."
+          echo "ACCEPTANCE_OK: All 5 agenticmarket containers and 5 pre-existing VPS services are running."
           EOF
 
       - name: Cleanup ephemeral SSH private key

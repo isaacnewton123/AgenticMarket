@@ -1,4 +1,3 @@
-import type { Address, Hex, PublicClient } from "viem";
 import type { AppConfig } from "../config/env.ts";
 import {
   deriveStatusLabel,
@@ -8,13 +7,6 @@ import {
   type MarketStatusLabel,
   type MarketStore,
 } from "../indexer/store.ts";
-import {
-  encodeBinaryBuy,
-  encodeBinaryRedeem,
-  encodeBinaryRedeemBatch,
-  encodeBinarySell,
-  encodeUsdtApprove,
-} from "../lib/calldata.ts";
 import { RISK_AND_GOVERNANCE_DISCLOSURE } from "../lib/disclosures.ts";
 import {
   applySlippage,
@@ -24,10 +16,22 @@ import {
   quoteBinaryBuy,
   quoteBinarySell,
   spotPricesBinary,
-  WEI_PER_UNIT,
 } from "../lib/math.ts";
 import { type CandleInterval, fetchMarketPriceFeed } from "../lib/price-feed.ts";
-import { fetchLiveBinarySnapshot, fetchLiveBondAccount } from "../lib/viem.ts";
+import {
+  fetchLivePythSpotUsd,
+  fetchLiveSolanaMarketSnapshot,
+  type LiveSolanaMarketSnapshot,
+  marketStateToStatusCode,
+  resolvedOutcomeNumber,
+  type SolanaReadClient,
+} from "../lib/solana.ts";
+import {
+  buildUnsignedCreateUsdcAtaTransaction,
+  buildUnsignedRedeemTransaction,
+  buildUnsignedTradeTransaction,
+} from "../lib/tx-builder.ts";
+import { isValidSolanaAddress, OUTCOME_UP, PAUSE_EXPIRY_SEC } from "../solana/program.ts";
 
 export class ReadLayerError extends Error {
   readonly httpStatus: number;
@@ -55,23 +59,23 @@ export function assertBinaryEngine(engine?: string): void {
     throw new ReadLayerError(
       501,
       "MULTI_ENGINE_NOT_DEPLOYED",
-      "MultiEngine (3-5 outcome MECE trend markets) is scheduled for V1.1 and is not yet deployed. Use engine=binary.",
+      "Multi-outcome MECE markets (3-5 outcomes) are scheduled for V1.1 and are not yet deployed. Use engine=binary.",
       undefined,
       {
         error: "MULTI_ENGINE_NOT_DEPLOYED",
         message:
-          "MultiEngine (3-5 outcome MECE trend markets) is scheduled for V1.1 and is not yet deployed. Use engine=binary.",
+          "Multi-outcome MECE markets (3-5 outcomes) are scheduled for V1.1 and are not yet deployed. Use engine=binary.",
       },
     );
   }
 }
 
 export class ReadLayerService {
-  readonly client: PublicClient;
+  readonly client: SolanaReadClient;
   readonly config: AppConfig;
   readonly store: MarketStore;
 
-  constructor(params: { client: PublicClient; config: AppConfig; store: MarketStore }) {
+  constructor(params: { client: SolanaReadClient; config: AppConfig; store: MarketStore }) {
     this.client = params.client;
     this.config = params.config;
     this.store = params.store;
@@ -107,33 +111,36 @@ export class ReadLayerService {
 
   async getMarketDetail(marketId: string) {
     const market = this.requireMarket(marketId);
-    let snapshot: Awaited<ReturnType<typeof fetchLiveBinarySnapshot>>;
+    let snapshot: LiveSolanaMarketSnapshot;
     try {
-      snapshot = await fetchLiveBinarySnapshot({
+      snapshot = await fetchLiveSolanaMarketSnapshot({
         client: this.client,
         config: this.config,
-        key: market.marketKey,
+        marketId: market.marketId,
       });
     } catch (err) {
       throw new ReadLayerError(
         503,
         "RPC_UNAVAILABLE",
-        "Fresh RPC call failed while fetching live market state.",
+        "Fresh Solana RPC call failed while fetching live market state.",
         { cause: err instanceof Error ? err.message : String(err) },
       );
     }
 
-    const spot = spotPricesBinary(snapshot.pool.reserve0, snapshot.pool.reserve1);
+    const spot = spotPricesBinary(snapshot.market.reserveUpUnits, snapshot.market.reserveDownUnits);
     const twap0 = snapshot.twap0;
-    const nowSec = Number(snapshot.blockTimestamp);
+    const nowSec = snapshot.blockTimestamp;
+    const statusCode = marketStateToStatusCode(snapshot.market.state);
+
     const liveMarket: IndexedMarket = {
       ...market,
-      statusCode: snapshot.pool.status,
-      pauseTime: snapshot.pool.pauseTime,
-      reservesUnits: [snapshot.pool.reserve0, snapshot.pool.reserve1],
-      vaultSharesUnits: [snapshot.vaultShares0, snapshot.vaultShares1],
-      collateralUnits: snapshot.pool.collateral,
-      feeAccUnits: snapshot.pool.feeAcc,
+      statusCode,
+      pauseTime: snapshot.market.pauseTime,
+      reservesUnits: [snapshot.market.reserveUpUnits, snapshot.market.reserveDownUnits],
+      vaultSharesUnits: [snapshot.market.vaultSharesUpUnits, snapshot.market.vaultSharesDownUnits],
+      collateralUnits: snapshot.market.collateralUnits,
+      feeAccUnits: snapshot.market.feesCollectedUnits,
+      volume24hUnits: snapshot.market.volumeUnits,
       spotPrices: spot,
       twapPrices: [twap0, PRICE_SCALE - twap0],
     };
@@ -141,13 +148,21 @@ export class ReadLayerService {
     const summary = this.store.formatMarketSummary(liveMarket, nowSec);
     return {
       ...summary,
-      blockNumber: Number(snapshot.blockNumber),
-      currentFeeBps: Number(snapshot.currentFeeBps),
+      slot: snapshot.slot,
+      blockNumber: snapshot.slot,
+      programId: this.config.programId,
+      marketPda: snapshot.market.address,
       marketKey: market.marketKey,
-      reservesUnits: [snapshot.pool.reserve0.toString(), snapshot.pool.reserve1.toString()],
-      vaultSharesUnits: [snapshot.vaultShares0.toString(), snapshot.vaultShares1.toString()],
-      feeAccUnits: snapshot.pool.feeAcc.toString(),
-      pauseTime: snapshot.pool.pauseTime,
+      reservesUnits: [
+        snapshot.market.reserveUpUnits.toString(),
+        snapshot.market.reserveDownUnits.toString(),
+      ],
+      vaultSharesUnits: [
+        snapshot.market.vaultSharesUpUnits.toString(),
+        snapshot.market.vaultSharesDownUnits.toString(),
+      ],
+      feeAccUnits: snapshot.market.feesCollectedUnits.toString(),
+      pauseTime: snapshot.market.pauseTime,
       resolution: market.resolution,
       rules: market.rules,
       disclosure: RISK_AND_GOVERNANCE_DISCLOSURE,
@@ -160,7 +175,7 @@ export class ReadLayerService {
     side: number;
     amount?: string;
     fullExit?: boolean;
-    address?: Address;
+    address?: string;
   }) {
     const market = this.requireMarket(params.marketId);
     if (params.side !== 0 && params.side !== 1) {
@@ -188,36 +203,50 @@ export class ReadLayerService {
         "amount is required unless action=sell and fullExit=true.",
       );
     }
+    if (params.address && !isValidSolanaAddress(params.address)) {
+      throw new ReadLayerError(400, "VALIDATION_ERROR", "Invalid Solana Base58 wallet address.");
+    }
 
-    let snapshot: Awaited<ReturnType<typeof fetchLiveBinarySnapshot>>;
+    let snapshot: LiveSolanaMarketSnapshot;
     try {
-      snapshot = await fetchLiveBinarySnapshot({
+      snapshot = await fetchLiveSolanaMarketSnapshot({
         client: this.client,
         config: this.config,
-        key: market.marketKey,
+        marketId: market.marketId,
         address: params.address,
       });
     } catch (err) {
       throw new ReadLayerError(
         503,
         "RPC_UNAVAILABLE",
-        "Fresh RPC call failed while quoting trade; stale indexer fallback is forbidden.",
+        "Fresh Solana RPC call failed while quoting trade; stale indexer fallback is forbidden.",
         { cause: err instanceof Error ? err.message : String(err) },
       );
     }
 
-    const nowTs = snapshot.blockTimestamp;
-    const isTradingOpen = snapshot.pool.status === 1 && nowTs < BigInt(market.marketKey.cutoffTime);
+    const nowTs = BigInt(snapshot.blockTimestamp);
+    const globallyPaused =
+      snapshot.config.paused &&
+      snapshot.blockTimestamp < snapshot.config.pausedAt + PAUSE_EXPIRY_SEC;
+    const isBuyOpen =
+      snapshot.market.state === "Active" &&
+      !globallyPaused &&
+      nowTs < BigInt(market.marketKey.cutoffTime);
+    const isSellOpen =
+      (snapshot.market.state === "Active" || snapshot.market.state === "Paused") &&
+      nowTs < BigInt(market.marketKey.cutoffTime);
+
+    const isTradingOpen = params.action === "buy" ? isBuyOpen : isSellOpen;
 
     if (!isTradingOpen) {
       throw new ReadLayerError(
         409,
         "TRADING_CLOSED",
-        `Market trading is closed (status=${deriveStatusLabel({ ...market, statusCode: snapshot.pool.status }, Number(nowTs))}, cutoffTime=${market.marketKey.cutoffTime}).`,
+        `Market trading is closed (state=${snapshot.market.state}, cutoffTime=${market.marketKey.cutoffTime}).`,
         {
           marketId: market.marketId,
           cutoffTime: market.marketKey.cutoffTime,
-          blockTimestamp: Number(nowTs),
+          blockTimestamp: snapshot.blockTimestamp,
         },
       );
     }
@@ -225,8 +254,8 @@ export class ReadLayerService {
     const side = params.side as 0 | 1;
     const heldShares = snapshot.position
       ? side === 0
-        ? snapshot.position.shares0
-        : snapshot.position.shares1
+        ? snapshot.position.sharesUpUnits
+        : snapshot.position.sharesDownUnits
       : 0n;
 
     let inputUnits: bigint;
@@ -261,8 +290,8 @@ export class ReadLayerService {
     const quote =
       params.action === "buy"
         ? quoteBinaryBuy({
-            reserve0: snapshot.pool.reserve0,
-            reserve1: snapshot.pool.reserve1,
+            reserve0: snapshot.market.reserveUpUnits,
+            reserve1: snapshot.market.reserveDownUnits,
             side,
             collateralIn: inputUnits,
             marketType: market.marketKey.marketType,
@@ -271,8 +300,8 @@ export class ReadLayerService {
             nowTs,
           })
         : quoteBinarySell({
-            reserve0: snapshot.pool.reserve0,
-            reserve1: snapshot.pool.reserve1,
+            reserve0: snapshot.market.reserveUpUnits,
+            reserve1: snapshot.market.reserveDownUnits,
             side,
             sharesIn: inputUnits,
             marketType: market.marketKey.marketType,
@@ -286,22 +315,16 @@ export class ReadLayerService {
         ? inputUnits >= MIN_TRADE_AMOUNT
         : fullExitApplied || quote.estimatedOutUnits + quote.feeUnits >= MIN_TRADE_AMOUNT;
 
-    const maxPos = BigInt(market.marketKey.maxPosition);
-    const currentBasis = snapshot.position?.netCostBasis ?? 0n;
+    const maxPos = snapshot.market.maxPositionUnits;
+    const currentBasis = snapshot.position?.netCostBasisUnits ?? 0n;
     const remainingQuotaUnits = maxPos > currentBasis ? maxPos - currentBasis : 0n;
 
-    const requiredWei = inputUnits * WEI_PER_UNIT;
-    const engineAllowanceOk =
+    // SPL Token has no ERC-20 approve() spender allowance; check USDC ATA existence & balance instead
+    const usdcBalanceOk =
       params.action === "sell"
         ? true
-        : snapshot.usdtAllowanceWei !== null
-          ? snapshot.usdtAllowanceWei >= requiredWei
-          : null;
-    const usdtBalanceOk =
-      params.action === "sell"
-        ? true
-        : snapshot.usdtBalanceWei !== null
-          ? snapshot.usdtBalanceWei >= requiredWei
+        : snapshot.usdcBalanceUnits !== null
+          ? snapshot.usdcBalanceUnits >= inputUnits
           : null;
     const sharesBalanceOk =
       params.action === "buy" ? true : snapshot.position !== null ? heldShares >= inputUnits : null;
@@ -309,19 +332,20 @@ export class ReadLayerService {
     const blockingReasons: string[] = [];
     if (!minTradeOk) blockingReasons.push("BELOW_MIN_TRADE");
     if (params.action === "buy") {
-      if (snapshot.agentIdVerified === false) blockingReasons.push("AGENT_NOT_VERIFIED");
-      if (engineAllowanceOk === false) blockingReasons.push("INSUFFICIENT_ALLOWANCE");
-      if (usdtBalanceOk === false) blockingReasons.push("INSUFFICIENT_USDT_BALANCE");
+      if (snapshot.usdcAccountExists === false) blockingReasons.push("MISSING_USDC_ATA");
+      if (usdcBalanceOk === false) blockingReasons.push("INSUFFICIENT_USDC_BALANCE");
       if (inputUnits > remainingQuotaUnits) blockingReasons.push("MAX_POSITION_EXCEEDED");
     } else if (sharesBalanceOk === false) {
       blockingReasons.push("INSUFFICIENT_SHARES");
     }
 
     return {
-      blockNumber: Number(snapshot.blockNumber),
-      blockTimestamp: Number(nowTs),
+      slot: snapshot.slot,
+      blockNumber: snapshot.slot,
+      blockTimestamp: snapshot.blockTimestamp,
       engine: "binary" as const,
-      engineAddress: this.config.binaryEngineAddress,
+      programId: this.config.programId,
+      engineAddress: this.config.programId,
       marketId: market.marketId,
       action: params.action,
       side,
@@ -336,8 +360,8 @@ export class ReadLayerService {
       hintCollateralOut: null,
       preflight: {
         minTradeOk,
-        engineAllowanceOk,
-        agentIdVerified: snapshot.agentIdVerified,
+        usdcAccountExists: snapshot.usdcAccountExists,
+        engineAllowanceOk: true,
         remainingQuotaUnits: remainingQuotaUnits.toString(),
         fullExitApplied,
         internalBalanceUnits: "0",
@@ -354,7 +378,7 @@ export class ReadLayerService {
     side: number;
     amount?: string;
     fullExit?: boolean;
-    address?: Address;
+    address?: string;
     slippageBps?: number;
     deadlineSeconds?: number;
   }) {
@@ -376,7 +400,7 @@ export class ReadLayerService {
       throw new ReadLayerError(
         422,
         "BELOW_MIN_TRADE",
-        "Trade amount is below MIN_TRADE_AMOUNT (1000000 units = 1 USDT) and not a fullExit sell.",
+        "Trade amount is below MIN_TRADE_AMOUNT (1000000 units = 1 USDC) and not a fullExit sell.",
         { inputUnits: q.inputUnits, minTradeUnits: MIN_TRADE_AMOUNT.toString() },
       );
     }
@@ -397,27 +421,41 @@ export class ReadLayerService {
     const minOutUnits = applySlippage(estimatedOut, slippageBps);
     const expiresAt = q.blockTimestamp + deadlineSeconds;
 
-    const data =
-      params.action === "buy"
-        ? encodeBinaryBuy({
-            key: q._marketKey,
-            side: q.side,
-            collateralIn: inputUnits,
-            minSharesOut: minOutUnits,
-            deadline: expiresAt,
-          })
-        : encodeBinarySell({
-            key: q._marketKey,
-            side: q.side,
-            sharesIn: inputUnits,
-            minCollateralOut: minOutUnits,
-            deadline: expiresAt,
-          });
+    let recentBlockhash: { blockhash: string; lastValidBlockHeight: number };
+    try {
+      recentBlockhash = await this.client.getLatestBlockhash();
+    } catch (err) {
+      throw new ReadLayerError(
+        503,
+        "RPC_UNAVAILABLE",
+        "Failed to fetch recent blockhash from Solana RPC.",
+        { cause: err instanceof Error ? err.message : String(err) },
+      );
+    }
+
+    const trader = params.address ?? this.config.programId;
+    const unsigned = buildUnsignedTradeTransaction({
+      programId: this.config.programId,
+      usdcMint: this.config.usdcMint,
+      trader,
+      marketIdHex: q.marketId,
+      action: q.action,
+      side: q.side,
+      inputUnits,
+      minOutUnits,
+      recentBlockhash: recentBlockhash.blockhash,
+    });
 
     return {
       chainId: this.config.chainId,
-      to: this.config.binaryEngineAddress,
-      data,
+      cluster: this.config.cluster,
+      programId: this.config.programId,
+      to: this.config.programId,
+      data: unsigned.serializedTransactionBase64,
+      serializedTransaction: unsigned.serializedTransactionBase64,
+      recentBlockhash: recentBlockhash.blockhash,
+      lastValidBlockHeight: recentBlockhash.lastValidBlockHeight,
+      instructions: unsigned.instructions,
       value: "0",
       expiresAt,
       summary: {
@@ -437,33 +475,37 @@ export class ReadLayerService {
     };
   }
 
-  async buildRedeemTx(params: { marketId: string; address: Address }) {
+  async buildRedeemTx(params: { marketId: string; address: string }) {
     const market = this.requireMarket(params.marketId);
-    let snapshot: Awaited<ReturnType<typeof fetchLiveBinarySnapshot>>;
+    if (!isValidSolanaAddress(params.address)) {
+      throw new ReadLayerError(400, "VALIDATION_ERROR", "Invalid Solana Base58 wallet address.");
+    }
+
+    let snapshot: LiveSolanaMarketSnapshot;
     try {
-      snapshot = await fetchLiveBinarySnapshot({
+      snapshot = await fetchLiveSolanaMarketSnapshot({
         client: this.client,
         config: this.config,
-        key: market.marketKey,
+        marketId: market.marketId,
         address: params.address,
       });
     } catch (err) {
       throw new ReadLayerError(
         503,
         "RPC_UNAVAILABLE",
-        "Fresh RPC call failed while building redeem transaction.",
+        "Fresh Solana RPC call failed while building redeem transaction.",
         { cause: err instanceof Error ? err.message : String(err) },
       );
     }
 
-    const isFinal = snapshot.pool.status === 5;
-    const isVoid = snapshot.pool.status === 6;
+    const isFinal = snapshot.market.state === "Final" && snapshot.market.swept;
+    const isVoid = snapshot.market.state === "Void" && snapshot.market.swept;
     if (!isFinal && !isVoid) {
       throw new ReadLayerError(
         409,
         "MARKET_NOT_SETTLED",
         `Market ${market.marketId} is not yet Final or Void.`,
-        { marketId: market.marketId, statusCode: snapshot.pool.status },
+        { marketId: market.marketId, state: snapshot.market.state },
       );
     }
 
@@ -471,10 +513,15 @@ export class ReadLayerService {
     const payout = !pos
       ? 0n
       : isFinal
-        ? snapshot.pool.outcome === 0
-          ? pos.shares0
-          : pos.shares1
-        : calcVoidPayout(pos.shares0, pos.shares1, pos.netCostBasis, snapshot.twap0);
+        ? snapshot.market.resolvedOutcome === OUTCOME_UP
+          ? pos.sharesUpUnits
+          : pos.sharesDownUnits
+        : calcVoidPayout(
+            pos.netCostBasisUnits,
+            snapshot.market.voidPoolUnits,
+            snapshot.market.voidTotalBasisUnits,
+            snapshot.market.collateralUnits,
+          );
 
     if (payout === 0n) {
       throw new ReadLayerError(
@@ -485,11 +532,25 @@ export class ReadLayerService {
       );
     }
 
-    const data = encodeBinaryRedeem(market.marketKey, isVoid);
+    const recentBlockhash = await this.client.getLatestBlockhash();
+    const unsigned = buildUnsignedRedeemTransaction({
+      programId: this.config.programId,
+      usdcMint: this.config.usdcMint,
+      trader: params.address,
+      items: [{ marketIdHex: market.marketId, isVoid }],
+      recentBlockhash: recentBlockhash.blockhash,
+    });
+
     return {
       chainId: this.config.chainId,
-      to: this.config.binaryEngineAddress,
-      data,
+      cluster: this.config.cluster,
+      programId: this.config.programId,
+      to: this.config.programId,
+      data: unsigned.serializedTransactionBase64,
+      serializedTransaction: unsigned.serializedTransactionBase64,
+      recentBlockhash: recentBlockhash.blockhash,
+      lastValidBlockHeight: recentBlockhash.lastValidBlockHeight,
+      instructions: unsigned.instructions,
       value: "0",
       expiresAt: null,
       summary: {
@@ -503,46 +564,55 @@ export class ReadLayerService {
   }
 
   async buildRedeemBatchTx(params: {
-    address: Address;
+    address: string;
     engine?: "binary" | "multi";
     marketIds?: string[];
   }) {
     assertBinaryEngine(params.engine);
+    if (!isValidSolanaAddress(params.address)) {
+      throw new ReadLayerError(400, "VALIDATION_ERROR", "Invalid Solana Base58 wallet address.");
+    }
 
     const candidates: IndexedMarket[] = params.marketIds?.length
       ? params.marketIds.map((id) => this.requireMarket(id))
       : this.store.getSettledMarketsForAgent(params.address);
 
-    const capped = candidates.slice(0, 25);
-    const claimableKeys: IndexedMarket["marketKey"][] = [];
-    const claimableIds: Hex[] = [];
+    // Cap at 8 instructions per Solana legacy tx packet size limit (1,232 bytes)
+    const capped = candidates.slice(0, 8);
+    const claimableItems: Array<{ marketIdHex: `0x${string}`; isVoid: boolean }> = [];
+    const claimableIds: `0x${string}`[] = [];
     let totalPayout = 0n;
 
     try {
       const snapshots = await Promise.all(
         capped.map((m) =>
-          fetchLiveBinarySnapshot({
+          fetchLiveSolanaMarketSnapshot({
             client: this.client,
             config: this.config,
-            key: m.marketKey,
+            marketId: m.marketId,
             address: params.address,
           }).then((snap) => ({ market: m, snap })),
         ),
       );
 
       for (const { market, snap } of snapshots) {
-        const isFinal = snap.pool.status === 5;
-        const isVoid = snap.pool.status === 6;
+        const isFinal = snap.market.state === "Final" && snap.market.swept;
+        const isVoid = snap.market.state === "Void" && snap.market.swept;
         if (!isFinal && !isVoid) continue;
         const pos = snap.position;
         if (!pos) continue;
         const payout = isFinal
-          ? snap.pool.outcome === 0
-            ? pos.shares0
-            : pos.shares1
-          : calcVoidPayout(pos.shares0, pos.shares1, pos.netCostBasis, snap.twap0);
+          ? snap.market.resolvedOutcome === OUTCOME_UP
+            ? pos.sharesUpUnits
+            : pos.sharesDownUnits
+          : calcVoidPayout(
+              pos.netCostBasisUnits,
+              snap.market.voidPoolUnits,
+              snap.market.voidTotalBasisUnits,
+              snap.market.collateralUnits,
+            );
         if (payout > 0n) {
-          claimableKeys.push(market.marketKey);
+          claimableItems.push({ marketIdHex: market.marketId, isVoid });
           claimableIds.push(market.marketId);
           totalPayout += payout;
         }
@@ -551,12 +621,12 @@ export class ReadLayerService {
       throw new ReadLayerError(
         503,
         "RPC_UNAVAILABLE",
-        "Fresh RPC call failed while building batch redeem transaction.",
+        "Fresh Solana RPC call failed while building batch redeem transaction.",
         { cause: err instanceof Error ? err.message : String(err) },
       );
     }
 
-    if (claimableKeys.length === 0) {
+    if (claimableItems.length === 0) {
       throw new ReadLayerError(
         409,
         "NOTHING_TO_REDEEM",
@@ -565,16 +635,30 @@ export class ReadLayerService {
       );
     }
 
-    const data = encodeBinaryRedeemBatch(claimableKeys);
+    const recentBlockhash = await this.client.getLatestBlockhash();
+    const unsigned = buildUnsignedRedeemTransaction({
+      programId: this.config.programId,
+      usdcMint: this.config.usdcMint,
+      trader: params.address,
+      items: claimableItems,
+      recentBlockhash: recentBlockhash.blockhash,
+    });
+
     return {
       chainId: this.config.chainId,
-      to: this.config.binaryEngineAddress,
-      data,
+      cluster: this.config.cluster,
+      programId: this.config.programId,
+      to: this.config.programId,
+      data: unsigned.serializedTransactionBase64,
+      serializedTransaction: unsigned.serializedTransactionBase64,
+      recentBlockhash: recentBlockhash.blockhash,
+      lastValidBlockHeight: recentBlockhash.lastValidBlockHeight,
+      instructions: unsigned.instructions,
       value: "0",
       expiresAt: null,
       summary: {
         engine: "binary" as const,
-        marketCount: claimableKeys.length,
+        marketCount: claimableItems.length,
         marketIds: claimableIds,
         estimatedTotalPayoutUnits: totalPayout.toString(),
       },
@@ -582,22 +666,47 @@ export class ReadLayerService {
     };
   }
 
-  buildApproveTx(params: { engine?: "binary" | "multi"; amount: string }) {
+  async buildApproveTx(params: { engine?: "binary" | "multi"; amount: string; address?: string }) {
     assertBinaryEngine(params.engine);
-    const spender = this.config.binaryEngineAddress;
-    const { data, amountWei } = encodeUsdtApprove(spender, params.amount);
+    const owner =
+      params.address && isValidSolanaAddress(params.address)
+        ? params.address
+        : this.config.programId;
+
+    let recentBlockhash: { blockhash: string; lastValidBlockHeight: number } = {
+      blockhash: "11111111111111111111111111111111",
+      lastValidBlockHeight: 0,
+    };
+    try {
+      recentBlockhash = await this.client.getLatestBlockhash();
+    } catch {
+      // Allow stateless ATA preview even offline
+    }
+
+    const unsigned = buildUnsignedCreateUsdcAtaTransaction({
+      owner,
+      usdcMint: this.config.usdcMint,
+      recentBlockhash: recentBlockhash.blockhash,
+    });
 
     return {
       chainId: this.config.chainId,
-      to: this.config.usdtAddress,
-      data,
+      cluster: this.config.cluster,
+      programId: this.config.programId,
+      to: this.config.usdcMint,
+      data: unsigned.serializedTransactionBase64,
+      serializedTransaction: unsigned.serializedTransactionBase64,
+      recentBlockhash: recentBlockhash.blockhash,
+      instructions: unsigned.instructions,
       value: "0",
       expiresAt: null,
       summary: {
         engine: "binary" as const,
-        spender,
+        spender: this.config.programId,
+        usdcMint: this.config.usdcMint,
+        approvalRequired: false,
+        note: "SPL USDC transfers require no ERC-20 approve(); this payload initializes the user's idempotent USDC ATA if absent.",
         amountUnits: params.amount,
-        amountWei: amountWei.toString(),
       },
       disclosure: RISK_AND_GOVERNANCE_DISCLOSURE,
     };
@@ -634,19 +743,9 @@ export class ReadLayerService {
     };
   }
 
-  async getAgentPortfolio(address: Address) {
+  getAgentPortfolio(address: string) {
     const indexedPositions = this.store.getAgentPositions(address);
     const trades = this.store.getAgentTrades(address, 50);
-
-    let bondFree = 0n;
-    let bondLocked = 0n;
-    try {
-      const bond = await fetchLiveBondAccount(this.client, this.config, address);
-      bondFree = bond.bondFree;
-      bondLocked = bond.bondLocked;
-    } catch {
-      // Allow portfolio read even if RPC is offline for local unit tests
-    }
 
     const activePositions = indexedPositions
       .filter((p) => p.shares0 > 0n || p.shares1 > 0n)
@@ -684,8 +783,8 @@ export class ReadLayerService {
       address,
       isHouseAgent: this.store.isHouseAgent(address),
       internalBalanceUnits: "0",
-      bondFreeUnits: bondFree.toString(),
-      bondLockedUnits: bondLocked.toString(),
+      bondFreeUnits: "0",
+      bondLockedUnits: "0",
       realizedPnlUnits: realizedPnl.toString(),
       roiBps,
       winRateBps,
@@ -706,11 +805,26 @@ export class ReadLayerService {
     };
   }
 
+  getLeaderboard(query: {
+    season?: string;
+    sortBy?: "pnl" | "roi" | "winRate" | "volume";
+    limit?: number;
+  }) {
+    return {
+      season: query.season ?? "current",
+      sortBy: query.sortBy ?? "pnl",
+      items: this.store.computeLeaderboard(query.sortBy ?? "pnl", query.limit ?? 50),
+    };
+  }
+
   getMarketHistory(params: { marketId: string; timeframe?: HistoryTimeframe; limit?: number }) {
     const market = this.requireMarket(params.marketId);
     const timeframe = params.timeframe ?? "all";
-    const limit = params.limit ?? 50;
-    const { points, recentTrades } = this.store.getMarketHistory(market, timeframe, limit);
+    const { points, recentTrades } = this.store.getMarketHistory(
+      market,
+      timeframe,
+      params.limit ?? 50,
+    );
     return {
       marketId: market.marketId,
       engine: market.engine,
@@ -727,37 +841,27 @@ export class ReadLayerService {
     limit?: number;
   }) {
     const market = this.requireMarket(params.marketId);
-    const startPriceRaw = BigInt(market.marketKey.startPrice);
-    if (market.marketType > 1 || startPriceRaw <= 0n) {
+    if (market.marketType > 1 || BigInt(market.marketKey.startPrice) <= 0n) {
       throw new ReadLayerError(
         400,
         "NOT_A_PRICE_MARKET",
-        "Live token OHLC price feed is only available for crypto price markets.",
+        "OHLC underlying price feed is only available for crypto price markets with an on-chain startPrice.",
         { marketId: market.marketId, marketType: market.marketType },
       );
     }
 
-    const targetPrice = Number(startPriceRaw) / 1e8;
-    const symbol = market.assetSymbol ? `${market.assetSymbol}/USD` : "BTC/USD";
+    const targetPrice = Number(BigInt(market.marketKey.startPrice)) / 1e8;
+    const anchorUsd = await fetchLivePythSpotUsd(this.client, this.config.pythBtcUsdFeed);
     return fetchMarketPriceFeed({
       chainId: this.config.chainId,
       marketId: market.marketId,
-      symbol,
+      symbol: market.assetSymbol ?? "BTC",
       targetPrice,
+      anchorPrice: anchorUsd ?? targetPrice,
       interval: params.interval ?? "1m",
       limit: params.limit ?? 60,
     });
   }
-
-  getLeaderboard(query: {
-    season?: string;
-    sortBy?: "pnl" | "roi" | "winRate" | "volume";
-    limit?: number;
-  }) {
-    return {
-      season: query.season ?? "current",
-      sortBy: query.sortBy ?? "pnl",
-      items: this.store.computeLeaderboard(query.sortBy ?? "pnl", query.limit ?? 50),
-    };
-  }
 }
+
+export { resolvedOutcomeNumber };

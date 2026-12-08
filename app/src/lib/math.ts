@@ -1,10 +1,9 @@
 /**
- * Exact BigInt port of BinaryFpmmLib.sol, FeeMathLib.sol, and MarketConstants (V5.0).
- * Guaranteed unit-for-unit parity with on-chain Solidity execution (zero floats).
+ * Exact BigInt port of `program/programs/agentic_market/src/math.rs` (Solana V5.0).
+ * Native 6-decimal SPL USDC integer arithmetic (zero floats, zero 1e12 boundary scaling).
  */
 
 export const UNIT = 1_000_000n;
-export const WEI_PER_UNIT = 10n ** 12n;
 export const PRICE_SCALE = 1_000_000_000n;
 export const BPS = 10_000n;
 
@@ -21,8 +20,7 @@ export const OPENING_FEE_DURATION = 120n;
 export const DYNAMIC_RAMP_1H = 900n;
 export const DYNAMIC_RAMP_4H_AND_TREND = 1800n;
 
-export const MAX_UINT40 = (1n << 40n) - 1n;
-export const MAX_UINT48 = (1n << 48n) - 1n;
+export const MAX_U64 = (1n << 64n) - 1n;
 
 export function mulDiv(a: bigint, b: bigint, denominator: bigint): bigint {
   if (denominator === 0n) throw new Error("Division by zero");
@@ -35,7 +33,7 @@ export function mulDivUp(a: bigint, b: bigint, denominator: bigint): bigint {
   return (a * b + denominator - 1n) / denominator;
 }
 
-/** Exact integer floor square root for non-negative BigInt (matches Solady FixedPointMathLib.sqrt). */
+/** Exact integer floor square root for non-negative BigInt (matches `math.rs::isqrt_u128`). */
 export function sqrtBigInt(value: bigint): bigint {
   if (value < 0n) throw new Error("Square root of negative number");
   if (value < 2n) return value;
@@ -65,7 +63,8 @@ export function dynamicFeeBps(marketType: number, cutoffTime: bigint, nowTs: big
 /** Opening fee for price markets only: 250 bps -> 100 bps linear decay over first 120s. */
 export function openingFeeBps(marketType: number, startTime: bigint, nowTs: bigint): bigint {
   if (marketType > MARKET_TYPE_PRICE_BTC_4H) return 0n;
-  if (nowTs <= startTime) return OPENING_FEE_START_BPS;
+  if (nowTs < startTime) return 0n;
+  if (nowTs === startTime) return OPENING_FEE_START_BPS;
 
   const elapsed = nowTs - startTime;
   if (elapsed >= OPENING_FEE_DURATION) return 0n;
@@ -84,11 +83,10 @@ export function feeBps(
 ): bigint {
   const dyn = dynamicFeeBps(marketType, cutoffTime, nowTs);
   const open = openingFeeBps(marketType, startTime, nowTs);
-  if (dyn > open) return dyn;
-  return open;
+  return dyn > open ? dyn : open;
 }
 
-/** Strict ceiling division fee in 6-decimal units (matches FeeMathLib.computeFee). */
+/** Strict ceiling division fee in 6-decimal units (matches `math.rs::compute_fee`). */
 export function computeFee(amount: bigint, bps: bigint): bigint {
   if (amount === 0n || bps === 0n) return 0n;
   return mulDivUp(amount, bps, BPS);
@@ -112,7 +110,7 @@ export interface BinaryBuyResult {
   newReserve1: bigint;
 }
 
-/** Exact port of BinaryFpmmLib.calcBuy (netIn is post-fee collateral entering the pool). */
+/** Exact port of `math.rs::calc_buy` (netIn is post-fee collateral entering the pool). */
 export function calcBuy(
   reserve0: bigint,
   reserve1: bigint,
@@ -125,11 +123,11 @@ export function calcBuy(
   const rOther = outcome === 0 ? reserve1 : reserve0;
 
   const newROther = rOther + netIn;
-  if (newROther > MAX_UINT48) throw new Error("Overflow");
+  if (newROther > MAX_U64) throw new Error("Overflow");
 
   const newRTarget = mulDivUp(rTarget, rOther, newROther);
   const out = rTarget + netIn - newRTarget;
-  if (out > MAX_UINT40) throw new Error("Overflow");
+  if (out > MAX_U64) throw new Error("Overflow");
 
   return outcome === 0
     ? { sharesOut: out, newReserve0: newRTarget, newReserve1: newROther }
@@ -142,7 +140,7 @@ export interface BinarySellResult {
   newReserve1: bigint;
 }
 
-/** Exact port of BinaryFpmmLib.calcSell (solves quadratic with pool-favorable rounding). */
+/** Exact port of `math.rs::calc_sell` (solves quadratic with pool-favorable k rounding). */
 export function calcSell(
   reserve0: bigint,
   reserve1: bigint,
@@ -168,7 +166,7 @@ export function calcSell(
 
   const newRTarget = rTarget + s - c;
   const newROther = rOther - c;
-  if (newRTarget > MAX_UINT48 || c > MAX_UINT48) {
+  if (newRTarget <= 0n || newROther <= 0n || c > MAX_U64) {
     throw new Error("Overflow");
   }
 
@@ -276,16 +274,20 @@ export function quoteBinarySell(params: {
   };
 }
 
-/** Exact port of BinaryEngine void payout formula: min((s0*twap0 + s1*(1e9-twap0))/1e9, netCostBasis). */
+/**
+ * Exact port of `program/programs/agentic_market/src/instructions/redeem_void.rs`:
+ * refunds `net_cost_basis` (or pro-rata `mul_div_down(basis, void_pool, void_total_basis)`), capped at remaining collateral.
+ */
 export function calcVoidPayout(
-  shares0: bigint,
-  shares1: bigint,
   netCostBasis: bigint,
-  frozenTwap0: bigint,
+  voidPool: bigint,
+  voidTotalBasis: bigint,
+  remainingCollateral?: bigint,
 ): bigint {
-  const twap1 = PRICE_SCALE - frozenTwap0;
-  const twapValue = (shares0 * frozenTwap0 + shares1 * twap1) / PRICE_SCALE;
-  return twapValue < netCostBasis ? twapValue : netCostBasis;
+  if (netCostBasis <= 0n || voidTotalBasis <= 0n || voidPool <= 0n) return 0n;
+  const raw =
+    voidPool === voidTotalBasis ? netCostBasis : mulDiv(netCostBasis, voidPool, voidTotalBasis);
+  return remainingCollateral !== undefined && raw > remainingCollateral ? remainingCollateral : raw;
 }
 
 export function applySlippage(estimatedOut: bigint, slippageBps: number): bigint {

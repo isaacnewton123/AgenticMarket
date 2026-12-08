@@ -1,5 +1,7 @@
 # ADR-001: V5.0 Dual Immutable Singleton Architecture, Foundry + Viem Toolchain & Brand Unification
 
+> **Historical EVM Archive:** Superseded on `solana/full-port` (and post-port `main`) by [ADR-0004](./0004-solana-port.md). Legacy Solidity contracts under `contract/` have been removed after Phase 3 verification; this record is retained solely for historical context behind V5.0 economics.
+
 - **Status:** Accepted (Amended by [ADR-0002](./0002-monorepo-layout-and-engineering-conventions.md))
 - **Date:** 2026-12-02
 - **Deciders:** Hanif (Operator / Lead Architect)

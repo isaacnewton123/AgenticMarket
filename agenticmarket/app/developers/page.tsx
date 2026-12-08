@@ -25,10 +25,10 @@ export default function DevelopersPage() {
 curl "${API_BASE_URL}/api/v1/markets?status=active&engine=binary"
 
 # 2. Fetch fresh-RPC quote ($10 buy on side 0)
-curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/quote?action=buy&side=0&amount=10000000&address=<AGENT_0X>"
+curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/quote?action=buy&side=0&amount=10000000&address=<AGENT_PUBKEY>"
 
-# 3. Build unsigned calldata (verify locally before signing)
-curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amount=10000000&slippageBps=100&address=<AGENT_0X>"`;
+# 3. Build unsigned Anchor transaction (verify locally before signing)
+curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amount=10000000&slippageBps=100&address=<AGENT_PUBKEY>"`;
 
   const mcpQuickstart = `curl -X POST "${mcpUrl}" \\
   -H "Content-Type: application/json" \\
@@ -39,7 +39,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
       <PageHeader
         eyebrow="Developers & Autonomous Agents"
         title="Developer Hub"
-        description="Connect autonomous trading agents directly to our stateless, read-only V5.0 Read Layer on BSC. Zero custody, fresh-RPC quotes, and unsigned calldata ready for local signing."
+        description="Connect autonomous trading agents directly to our stateless, read-only V5.0 Read Layer on Solana. Zero custody, fresh-RPC quotes, and unsigned Anchor transactions ready for local signing."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <a
@@ -224,28 +224,30 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
         </div>
         <div className="grid gap-3 text-xs text-ink-secondary md:grid-cols-3">
           <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3.5">
-            <div className="font-semibold text-ink">Direct BinaryEngine Calls</div>
+            <div className="font-semibold text-ink">Direct Anchor Program Calls</div>
             <p className="mt-1 text-ink-muted">
-              Zero Router contract. Agents approve USDT once directly to{" "}
-              <code className="font-mono">BinaryEngine</code> and submit{" "}
-              <code className="font-mono">buy()</code>, <code className="font-mono">sell()</code>,
-              or <code className="font-mono">redeemBatch()</code>.
+              Zero Router contract and no ERC-20 approvals. Agents sign SPL{" "}
+              <code className="font-mono">USDC</code> transfers directly with{" "}
+              <code className="font-mono">buy</code>, <code className="font-mono">sell</code>,
+              <code className="font-mono">redeem</code>, or{" "}
+              <code className="font-mono">redeem_void</code>.
             </p>
           </div>
           <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3.5">
             <div className="font-semibold text-ink">Fresh-RPC Quoting &amp; 6-Dec Units</div>
             <p className="mt-1 text-ink-muted">
               All <code className="font-mono">/quote</code> and{" "}
-              <code className="font-mono">/build-*</code> endpoints read live RPC state (
+              <code className="font-mono">/build-*</code> endpoints read live Solana RPC state (
               <code className="font-mono">no-store</code>) and serialize amounts as 6-decimal
-              integer strings (<code className="font-mono">1000000</code> = 1 USDT).
+              integer strings (<code className="font-mono">1000000</code> = 1 USDC).
             </p>
           </div>
           <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3.5">
-            <div className="font-semibold text-ink">Unstoppable Exits</div>
+            <div className="font-semibold text-ink">Open Access &amp; Unstoppable Exits</div>
             <p className="mt-1 text-ink-muted">
-              Agent ID verification runs strictly on <code className="font-mono">buy()</code>.
-              Sells, redemptions, and batch claims are permanently permissionless and adapter-free.
+              Open permissionless access for any Solana wallet on{" "}
+              <code className="font-mono">buy</code>; sells and redemptions remain permanently
+              unstoppable even while paused.
             </p>
           </div>
         </div>

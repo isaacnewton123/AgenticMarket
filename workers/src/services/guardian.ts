@@ -1,70 +1,79 @@
-import type { Hex } from "viem";
-import { BinaryEngineAbi } from "../../../app/src/abi/BinaryEngine.ts";
+import { buildPauseInstruction, decodeMarketAccount } from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
-import { computeMarketId, type MarketKeyTuple } from "../lib/market-rules.ts";
-import { createGuardianPrivateClients } from "../lib/rpc-pool.ts";
+import { createGuardianPrivatePool, parseSolanaKeypair } from "../lib/rpc-pool.ts";
 
 export interface PauseExecutionResult {
-  marketId: Hex;
-  txHash: Hex;
+  scope: "market" | "global";
+  marketPda: string | null;
+  marketId: `0x${string}` | null;
+  signature: string;
   routedVia: string[];
   reason: string;
 }
 
 /**
- * Isolated one-way Guardian pause(MarketKey) executor.
- * Strictly refuses to broadcast over public mempool RPCs — uses PRIVATE_RPC_URL
- * (with automatic timeout failover to PRIVATE_RPC_FALLBACK_URL).
+ * Isolated Guardian pause executor for `agentic_market::pause`.
+ * - Passing `marketPda` executes the strictly one-way per-market 72h pause (`MarketState::Paused`).
+ * - Omitting `marketPda` executes the 72h global `Config` circuit breaker (blocks create_market/buy only).
+ * Routes strictly over PRIVATE_RPC_URL to prevent public mempool front-running.
  */
 export async function executeEmergencyPause(params: {
   config: WorkerConfig;
-  marketKey: MarketKeyTuple;
+  marketPda?: string | null;
   reason: string;
+  dryRun?: boolean;
 }): Promise<PauseExecutionResult> {
-  if (!params.config.guardianPrivateKey) {
-    throw new Error("GUARDIAN_PRIVATE_KEY is required in guardian worker mode.");
+  const secretRaw = params.config.guardianKeypairRaw ?? params.config.authorityKeypairRaw;
+  if (!secretRaw) {
+    throw new Error("GUARDIAN_KEYPAIR (or AUTHORITY_KEYPAIR) is required in guardian worker mode.");
+  }
+  const signer = parseSolanaKeypair(secretRaw);
+  const rpcPool = createGuardianPrivatePool(params.config);
+
+  let marketId: `0x${string}` | null = null;
+  if (params.marketPda) {
+    const info = await rpcPool.getAccountInfo(params.marketPda);
+    if (!info) throw new Error(`Target Market PDA not found: ${params.marketPda}`);
+    const decoded = decodeMarketAccount(params.marketPda, info.data);
+    marketId = decoded.marketId;
   }
 
-  const { publicClient, walletClient, endpoints } = createGuardianPrivateClients(
-    params.config,
-    params.config.guardianPrivateKey,
-  );
-  const account = walletClient.account;
-  if (!account) throw new Error("Guardian walletClient missing account.");
-
-  // Pre-simulate to confirm market is still Active and caller holds ROLE_GUARDIAN
-  await publicClient.simulateContract({
-    address: params.config.binaryEngineAddress,
-    abi: BinaryEngineAbi,
-    functionName: "pause",
-    args: [params.marketKey],
-    account,
+  const { spec } = buildPauseInstruction({
+    programId: params.config.programId,
+    authority: signer.publicKey.toBase58(),
+    marketPda: params.marketPda ?? null,
   });
 
-  const txHash = await walletClient.writeContract({
-    address: params.config.binaryEngineAddress,
-    abi: BinaryEngineAbi,
-    functionName: "pause",
-    args: [params.marketKey],
-    account,
-    chain: walletClient.chain,
-  });
+  if (params.dryRun) {
+    return {
+      scope: params.marketPda ? "market" : "global",
+      marketPda: params.marketPda ?? null,
+      marketId,
+      signature: "DRY_RUN",
+      routedVia: rpcPool.endpoints,
+      reason: params.reason,
+    };
+  }
 
-  const marketId = computeMarketId(params.marketKey);
+  const txRes = await rpcPool.sendSpecs([spec], [signer]);
   console.log(
     JSON.stringify({
       type: "GUARDIAN_PAUSE_SENT",
+      scope: params.marketPda ? "market" : "global",
+      marketPda: params.marketPda ?? null,
       marketId,
-      txHash,
+      signature: txRes.signature,
       reason: params.reason,
-      privateRpcEndpoints: endpoints.length,
+      privateRpcEndpoints: rpcPool.endpoints.length,
     }),
   );
 
   return {
+    scope: params.marketPda ? "market" : "global",
+    marketPda: params.marketPda ?? null,
     marketId,
-    txHash,
-    routedVia: endpoints,
+    signature: txRes.signature,
+    routedVia: rpcPool.endpoints,
     reason: params.reason,
   };
 }

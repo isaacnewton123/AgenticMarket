@@ -2,22 +2,22 @@ import { t } from "elysia";
 
 export const HexBytes32Schema = t.String({
   pattern: "^0x[0-9a-fA-F]{64}$",
-  description: "32-byte hex string (bytes32)",
+  description: "32-byte market_id SHA-256 hex digest",
 });
 
 export const AddressSchema = t.String({
-  pattern: "^0x[0-9a-fA-F]{40}$",
-  description: "EVM address (20-byte hex string)",
+  pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+  description: "Solana Base58 public key",
 });
 
 export const UintStringSchema = t.String({
   pattern: "^[0-9]+$",
-  description: "Non-negative base-10 integer string (6-decimal units: 1 USDT = '1000000')",
+  description: "Non-negative base-10 integer string (6-decimal SPL USDC units: 1 USDC = '1000000')",
 });
 
 export const AmountOrMaxSchema = t.String({
   pattern: "^([0-9]+|max)$",
-  description: "6-decimal integer string or 'max' for uint256.max approval",
+  description: "6-decimal SPL USDC integer string or 'max'",
 });
 
 export const MarketKeySchema = t.Object({
@@ -62,6 +62,6 @@ export function multiEngineNotDeployedError() {
   return {
     error: "MULTI_ENGINE_NOT_DEPLOYED",
     message:
-      "MultiEngine (3-5 outcome MECE trend markets) is scheduled for V1.1 and is not yet deployed. Use engine=binary.",
+      "Multi-outcome MECE markets (3-5 outcomes) are scheduled for V1.1 and are not yet deployed. Use engine=binary.",
   };
 }

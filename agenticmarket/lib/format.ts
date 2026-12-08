@@ -1,11 +1,11 @@
 /**
- * BigInt-safe formatters for 6-decimal USDT/share units, 1e9 PRICE_SCALE probabilities,
- * compact volumes, cents, basis points, countdowns, and EVM addresses.
+ * BigInt-safe formatters for 6-decimal USDC/share units, 1e9 PRICE_SCALE probabilities,
+ * compact volumes, cents, basis points, countdowns, and Solana Base58 addresses.
  */
 
 const UNIT = 1_000_000n;
 const PRICE_SCALE = 1_000_000_000n;
-const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const SOLANA_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 function safeBigInt(value: string | bigint | number | null | undefined): bigint {
   if (typeof value === "bigint") return value;
@@ -36,8 +36,8 @@ export function formatUnits(raw: string | bigint | null | undefined, decimals = 
   return `${neg ? "-" : ""}${wholeStr}.${frac}`;
 }
 
-/** Formats 6-decimal units with "$" prefix (and optional "+" sign for PnL). */
-export function formatUsdt(
+/** Formats 6-decimal USDC units with "$" prefix (and optional "+" sign for PnL). */
+export function formatUsdc(
   raw: string | bigint | null | undefined,
   options?: { decimals?: number; signed?: boolean },
 ): string {
@@ -49,8 +49,10 @@ export function formatUsdt(
   return `$${formatted}`;
 }
 
-/** Formats 6-decimal units into compact consumer currency (e.g. "$12.4K", "$1.2M", "$450"). */
-export function formatCompactUsdt(raw: string | bigint | null | undefined): string {
+export const formatUsdt = formatUsdc;
+
+/** Formats 6-decimal USDC units into compact consumer currency (e.g. "$12.4K", "$1.2M", "$450"). */
+export function formatCompactUsdc(raw: string | bigint | null | undefined): string {
   const val = safeBigInt(raw);
   const abs = val < 0n ? -val : val;
   const sign = val < 0n ? "-" : "";
@@ -67,8 +69,10 @@ export function formatCompactUsdt(raw: string | bigint | null | undefined): stri
   return `${sign}$${formatUnits(abs, whole >= 100n ? 0 : 2)}`;
 }
 
-/** Converts user decimal USDT string (e.g. "10.5") to 6-decimal integer string ("10500000"). */
-export function parseUsdtToUnits(input: string): string | null {
+export const formatCompactUsdt = formatCompactUsdc;
+
+/** Converts user decimal USDC string (e.g. "10.5") to 6-decimal integer string ("10500000"). */
+export function parseUsdcToUnits(input: string): string | null {
   const cleaned = input.trim();
   if (!/^[0-9]+(\.[0-9]{1,6})?$/.test(cleaned)) return null;
   const [wholePart, fracPart = ""] = cleaned.split(".");
@@ -76,6 +80,8 @@ export function parseUsdtToUnits(input: string): string | null {
   const units = BigInt(wholePart || "0") * UNIT + BigInt(paddedFrac);
   return units.toString();
 }
+
+export const parseUsdtToUnits = parseUsdcToUnits;
 
 /** Formats PRICE_SCALE (1e9) integer string into percentage string (e.g. "524100000" -> "52.4%"). */
 export function formatProbPercent(raw: string | bigint | null | undefined, digits = 1): string {
@@ -115,8 +121,8 @@ export function formatBps(bps: number, options?: { signed?: boolean }): string {
   return `${sign}${whole}.${frac}%`;
 }
 
-/** Formats 8-decimal Chainlink price string (e.g. "9542015000000" -> "$95,420.15"). */
-export function formatChainlinkPrice8(raw: string | bigint | null | undefined): string {
+/** Formats 8-decimal Pyth oracle price string (e.g. "9542015000000" -> "$95,420.15"). */
+export function formatOraclePrice8(raw: string | bigint | null | undefined): string {
   const val = safeBigInt(raw);
   if (val <= 0n) return "—";
   const whole = val / 10n ** 8n;
@@ -162,11 +168,13 @@ export function formatUtcDateTime(unixSec: number): string {
   return `${mon} ${day}, ${hh}:${mm} UTC`;
 }
 
-export function truncateHex(value: string, head = 6, tail = 4): string {
+export function truncateAddress(value: string, head = 6, tail = 4): string {
   if (value.length <= head + tail + 3) return value;
   return `${value.slice(0, head)}...${value.slice(-tail)}`;
 }
 
-export function isValidEvmAddress(value: string): value is `0x${string}` {
-  return ADDRESS_RE.test(value.trim());
+export const truncateHex = truncateAddress;
+
+export function isValidSolanaAddress(value: string): boolean {
+  return SOLANA_ADDRESS_RE.test(value.trim());
 }

@@ -36,14 +36,14 @@ export const WIKI_ONLY_DOMAINS = new Set([
  */
 export const CATEGORY_DOMAIN_WHITELIST: Record<WorkerMarketCategory, ReadonlySet<string>> = {
   crypto: new Set([
-    "data.chain.link",
-    "docs.chain.link",
+    "pyth.network",
+    "hermes.pyth.network",
+    "solscan.io",
+    "solana.com",
     "coingecko.com",
     "coinmarketcap.com",
     "defillama.com",
-    "ethereum.org",
     "sec.gov",
-    "bscscan.com",
   ]),
   sports: new Set([
     "premierleague.com",
@@ -203,9 +203,8 @@ export function validateTrendDraft(draft: TrendDraftInput): ValidationResult {
     );
   }
 
-  // Seed, maxPosition, adaptive initial probabilities, and R_MIN >= 5 USDT
   if (draft.seedUnits < MIN_SEED_UNITS) {
-    errors.push(`seedUnits must be >= MIN_SEED (${MIN_SEED_UNITS}).`);
+    errors.push(`seedUnits must be >= MIN_SEED (${MIN_SEED_UNITS} = 30 USDC).`);
   }
 
   const maxAllowedPos = (draft.seedUnits * MAX_POSITION_MULT_BPS) / BPS;
@@ -241,7 +240,7 @@ export function validateTrendDraft(draft: TrendDraftInput): ValidationResult {
       if (p < minProb) minProb = p;
     }
 
-    // Post-seed reserve floor: r_i = floor(seed * p_min / p_i) >= R_MIN (5 USDT)
+    // Post-seed reserve floor: r_i = floor(seed * p_min / p_i) >= R_MIN (5 USDC)
     if (minProb > 0 && Number.isFinite(minProb)) {
       const minProbBig = BigInt(minProb);
       for (let i = 0; i < draft.initialProbBps.length; i++) {
@@ -251,7 +250,7 @@ export function validateTrendDraft(draft: TrendDraftInput): ValidationResult {
         const reserve = (draft.seedUnits * minProbBig) / pBig;
         if (reserve < R_MIN_UNITS) {
           errors.push(
-            `Post-seed reserve r[${i}]=${reserve} violates R_MIN >= ${R_MIN_UNITS} (5 USDT).`,
+            `Post-seed reserve r[${i}]=${reserve} violates R_MIN >= ${R_MIN_UNITS} (5 USDC).`,
           );
         }
       }
@@ -297,7 +296,7 @@ export function validateTrendDraft(draft: TrendDraftInput): ValidationResult {
 
 export interface SourceAttestation {
   sourceUrl: string;
-  outcome: number; // 0, 1, ..., or 255 (VOID)
+  outcome: number; // 0 = UP/Yes, 1 = DOWN/No, 2 = VOID
   excerpt: string;
 }
 

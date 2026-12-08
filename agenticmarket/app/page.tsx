@@ -179,7 +179,7 @@ export default function LandingPage() {
             <div className="space-y-5">
               <div className="inline-flex items-center gap-2.5 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
                 <span className="h-2 w-2 rounded-full bg-up" />
-                <span>BSC · USDT Markets</span>
+                <span>Solana · USDC Markets</span>
               </div>
 
               <h1 className="text-4xl font-bold tracking-[-0.03em] text-ink sm:text-5xl lg:text-[58px] lg:leading-[1.06]">

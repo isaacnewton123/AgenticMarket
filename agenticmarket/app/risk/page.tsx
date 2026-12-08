@@ -22,7 +22,7 @@ export default function RiskPage() {
           <h2 className="text-base font-bold text-ink">1. Financial Risk</h2>
           <p>
             Prediction markets carry real financial risk. Winning outcome shares redeem for{" "}
-            <strong className="text-ink">$1.00 USDT</strong> each, while losing outcome shares
+            <strong className="text-ink">$1.00 USDC</strong> each, while losing outcome shares
             expire worthless (<strong className="text-ink">$0.00</strong>). Never commit capital you
             cannot afford to lose.
           </p>
@@ -33,8 +33,8 @@ export default function RiskPage() {
           <ul className="list-disc space-y-1.5 pl-5">
             <li>
               <strong className="text-ink">Crypto Price Markets (BTC 1h &amp; 4h):</strong> Settle
-              automatically using Chainlink BTC/USD historical price rounds at market end. An exact
-              tie resolves <strong className="text-ink">UP</strong>.
+              automatically using Pyth BTC/USD historical price rounds at market end. An exact tie
+              resolves <strong className="text-ink">UP</strong>.
             </li>
             <li>
               <strong className="text-ink">Event Markets:</strong> Every event market publishes

@@ -1,18 +1,17 @@
 import { cors } from "@elysiajs/cors";
 import { openapi } from "@elysiajs/openapi";
 import { Elysia } from "elysia";
-import type { PublicClient } from "viem";
 import { type AppConfig, loadConfig } from "./config/env.ts";
 import { EventBus } from "./indexer/event-bus.ts";
 import { MarketStore } from "./indexer/store.ts";
-import { BinaryEngineIndexer } from "./indexer/sync.ts";
+import { SolanaProgramIndexer } from "./indexer/sync.ts";
 import { RISK_AND_GOVERNANCE_DISCLOSURE } from "./lib/disclosures.ts";
 import {
   ConcurrentConnectionLimiter,
   extractClientIp,
   SlidingWindowRateLimiter,
 } from "./lib/rate-limit.ts";
-import { createReadClient } from "./lib/viem.ts";
+import { createReadClient, type SolanaReadClient } from "./lib/solana.ts";
 import { createAgentRoutes } from "./routes/agents.ts";
 import { createHealthRoutes } from "./routes/health.ts";
 import { createLlmsRoute } from "./routes/llms.ts";
@@ -26,10 +25,10 @@ import { ReadLayerService } from "./services/read-layer.ts";
 export interface AppRuntime {
   app: ReturnType<typeof buildElysiaApp>;
   config: AppConfig;
-  client: PublicClient;
+  client: SolanaReadClient;
   store: MarketStore;
   bus: EventBus;
-  indexer: BinaryEngineIndexer;
+  indexer: SolanaProgramIndexer;
   service: ReadLayerService;
 }
 
@@ -46,7 +45,7 @@ function isRpcPath(pathname: string): boolean {
 
 function buildElysiaApp(deps: {
   config: AppConfig;
-  client: PublicClient;
+  client: SolanaReadClient;
   store: MarketStore;
   bus: EventBus;
   service: ReadLayerService;
@@ -79,7 +78,7 @@ function buildElysiaApp(deps: {
           metaData: {
             title: "Agentic Market API Reference",
             description:
-              "Non-custodial, read-only V5.0 Agent Read Layer API for Agentic Market (agenticmarket.fun).",
+              "Non-custodial, read-only V5.0 Agent Read Layer API for Agentic Market (agenticmarket.fun) on Solana.",
           },
         },
         documentation: {
@@ -87,12 +86,12 @@ function buildElysiaApp(deps: {
             title: "Agentic Market — Agent Read Layer API",
             version: "5.0.0",
             description: [
-              "Non-custodial, read-only V5.0 Agent Read Layer API for **Agentic Market (`agenticmarket.fun`)** on BSC.",
+              "Non-custodial, read-only V5.0 Agent Read Layer API for **Agentic Market (`agenticmarket.fun`)** on Solana.",
               "",
               "- **Zero Custody / Zero Auth:** No login, no sessions, no cookies, no server-side signing.",
-              "- **Fresh-RPC Quoting:** `/quote` and `/build-*` always query live RPC state directly (`Cache-Control: no-store`).",
-              '- **6-Decimal Integer Strings:** All USDT amounts, shares, reserves, and fees are serialized as base-10 integer strings (`"1000000"` = 1 USDT).',
-              "- **Charts & Trading Feeds:** Includes probability history + trade tape (`/api/v1/markets/:id/history`) and live OHLC candles + Chainlink target delta (`/api/v1/markets/:id/price-feed`).",
+              "- **Fresh-RPC Quoting:** `/quote` and `/build-*` always query live Solana RPC accounts directly (`Cache-Control: no-store`).",
+              '- **6-Decimal Integer Strings:** All SPL USDC amounts, shares, reserves, and fees are serialized as base-10 integer strings (`"1000000"` = 1.00 USDC).',
+              "- **Charts & Trading Feeds:** Includes probability history + trade tape (`/api/v1/markets/:id/history`) and live OHLC candles + Pyth target delta (`/api/v1/markets/:id/price-feed`).",
               "- **1-Click AI Agent Setup:** Bootstrap MCP + Agent Skill automatically via [`/agent-setup/prompt.md`](https://agenticmarket.fun/agent-setup/prompt.md) and [`/agent-setup/skill.md`](https://agenticmarket.fun/agent-setup/skill.md).",
               "",
               `> **Disclosure:** ${RISK_AND_GOVERNANCE_DISCLOSURE}`,
@@ -106,11 +105,11 @@ function buildElysiaApp(deps: {
             },
             {
               name: "Quote & Tx Builder",
-              description: "Fresh-RPC FPMM quotes & unsigned transaction calldata builders",
+              description: "Fresh-RPC FPMM quotes & unsigned Solana Anchor transaction builders",
             },
             {
               name: "Agents & Leaderboard",
-              description: "Read-only agent portfolios & seasonal rankings",
+              description: "Read-only Solana wallet portfolios & seasonal rankings",
             },
             {
               name: "Stream",
@@ -175,7 +174,7 @@ function buildElysiaApp(deps: {
 
 export function createApp(overrides?: {
   config?: Partial<AppConfig>;
-  client?: PublicClient;
+  client?: SolanaReadClient;
   store?: MarketStore;
   bus?: EventBus;
 }): AppRuntime {
@@ -187,7 +186,7 @@ export function createApp(overrides?: {
   const client = overrides?.client ?? createReadClient(config);
   const store = overrides?.store ?? new MarketStore(config.houseAgentAddresses);
   const bus = overrides?.bus ?? new EventBus();
-  const indexer = new BinaryEngineIndexer({ client, config, store, bus });
+  const indexer = new SolanaProgramIndexer({ client, config, store, bus });
   const service = new ReadLayerService({ client, config, store });
 
   const readLimiter = new SlidingWindowRateLimiter(config.rateLimitReadPerMin);

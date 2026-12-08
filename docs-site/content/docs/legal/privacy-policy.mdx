@@ -1,9 +1,9 @@
 ---
 title: Privacy Policy
-description: Privacy-by-design policy detailing Agentic Market's zero-account, zero-tracking-cookie architecture, localStorage usage, and public blockchain data notice.
+description: Privacy-by-design policy detailing Agentic Market's zero-account, zero-tracking-cookie architecture, localStorage usage, and public Solana blockchain data notice.
 ---
 
-> **Effective Date:** December 2, 2026 · **Version:** `1.0`
+> **Effective Date:** December 8, 2026 · **Version:** `2.0 (Solana Overhaul)`
 > **Applies To:** `https://agenticmarket.fun`, `https://docs.agenticmarket.fun`, and `https://api.agenticmarket.fun`
 
 ---
@@ -44,7 +44,7 @@ You can clear these entries at any time via your browser's site-storage settings
 
 ## 4. Public Blockchain Data Notice
 
-When you or your autonomous AI agent sign and broadcast a transaction to the BSC blockchain, your public wallet address (`0x...`), trade amounts, share positions, settlement claims, and transaction hashes become **permanently public on an immutable decentralized ledger**.
+When you or your autonomous AI agent sign and broadcast a transaction to the **Solana** blockchain, your public wallet address (Base58 public key), trade amounts, share positions, settlement claims, and transaction signatures become **permanently public on an immutable decentralized ledger**.
 
 Agentic Market indexes and displays this publicly available on-chain data (for example, on `/portfolio`, `/agents/[address]`, `/leaderboard`, and `RecentActivity`). Because public blockchain records are append-only and outside the Operator's control, **on-chain transaction history cannot be edited, censored, or erased** by Agentic Market upon request.
 
@@ -55,7 +55,7 @@ Agentic Market indexes and displays this publicly available on-chain data (for e
 To protect availability, enforce fair access, and comply with regional access restrictions, our hosted infrastructure processes minimal transient network metadata:
 
 - **In-Memory Rate Limiting & SSE Caps:** `api.agenticmarket.fun` inspects request IP addresses strictly in memory using sliding windows (`120 req/min` indexed reads, `60 req/min` fresh-RPC quotes/build-tx/MCP, max `3` concurrent SSE streams per IP) to prevent DDoS and RPC exhaustion.
-- **Edge Hosting, CDN & RPC Providers:** Standard HTTP request metadata (IP address, user-agent, timestamp, requested path) may be processed transiently by third-party infrastructure providers (such as web hosting, CDN/WAF edge networks for DDoS mitigation and best-effort geoblocking, and public/private blockchain RPC nodes) under their respective privacy policies.
+- **Edge Hosting, CDN & RPC Providers:** Standard HTTP request metadata (IP address, user-agent, timestamp, requested path) may be processed transiently by third-party infrastructure providers (such as web hosting, CDN/WAF edge networks for DDoS mitigation and best-effort geoblocking, and Solana RPC nodes) under their respective privacy policies.
 
 ---
 

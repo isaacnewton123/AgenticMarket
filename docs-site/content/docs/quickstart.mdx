@@ -1,9 +1,9 @@
 ---
 title: Developer Quickstart
-description: Run the entire Agentic Market stack locally in one command or test individual workspaces.
+description: Run the Agentic Market Solana stack locally in one command or verify individual workspaces.
 ---
 
-Agentic Market is organized as a Bun + Foundry monorepo. You can boot the entire local arena—including Cancun Anvil, deployed `BinaryEngine`, seeded live and resolved markets, `INV-1` solvency verification, ElysiaJS API, and Next.js storefront—with a single command.
+Agentic Market is organized as a **Bun + Anchor 1.2.2** monorepo. You can run the Agent Read Layer API (`app/`), isolated workers (`workers/`), and read-only storefront (`agenticmarket/`) together against Solana Devnet (`https://api.devnet.solana.com`) or a local Solana validator with one command.
 
 ---
 
@@ -11,21 +11,24 @@ Agentic Market is organized as a Bun + Foundry monorepo. You can boot the entire
 
 | Tool | Minimum Version | Purpose |
 | --- | --- | --- |
-| **Bun** | `>= 1.2` | Root tooling, `app/`, `agenticmarket/`, `workers/`, `docs-site/` |
-| **Foundry** (`forge`, `cast`, `anvil`) | Latest stable | Solidity `0.8.28` compilation, unit/fuzz/invariant tests, local EVM |
+| **Bun** | `>= 1.2` | Root scripts, `app/`, `workers/`, `agenticmarket/`, `docs-site/` |
+| **Rust & Agave / Anchor** | Rust `1.89.0`, Anchor `1.2.2` | Only needed when compiling/testing `program/` (`NO_DNA=1 anchor build`) |
 | **Git** | `>= 2.40` | Branching & `.husky` hooks |
 
 ---
 
-## 1-Command Local Full-Stack Arena
+## 1-Command Local Arena (`bun run dev:local`)
 
 ```bash
 # Install root dev tooling and activate repository git hooks
 bun install
 git config core.hooksPath .husky
 
-# Boot Anvil (31337) + deploy contracts + seed 5 markets + verify INV-1 + start API & Storefront
+# Start app/ (:3001) and agenticmarket/ (:3000) wired to Solana Devnet
 bun run dev:local
+
+# Or run the automated non-mutating Devnet health + MCP + worker smoke check
+bun scripts/dev-local.ts --smoke-test
 ```
 
 <Callout type="warn" title="Never run bunx husky init">
@@ -48,24 +51,26 @@ bun run dev:local
 
 | Workspace | Stack | Port | Verification Commands |
 | --- | --- | --- | --- |
-| `contract/` | Solidity `0.8.28`, Foundry (`cancun`, `via_ir`), Solady | — | `forge fmt --check && forge build --sizes && forge test` |
-| `app/` | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, Viem | `3001` | `bunx tsc --noEmit && bun test` |
-| `workers/` | Bun, Viem (isolated least-privilege workers) | — | `bunx tsc --noEmit && bun test` |
+| `program/` | Rust `1.89.0`, Anchor `1.2.2`, LiteSVM `0.15.0` | — | `cargo fmt --check && cargo clippy --all-targets -- -D warnings && NO_DNA=1 anchor build && cargo test` |
+| `app/` | Bun, ElysiaJS, TypeBox, `@anchor-lang/core`, `@solana/web3.js` | `3001` | `bunx tsc --noEmit && bun test` |
+| `workers/` | Bun, `@anchor-lang/core`, `@solana/web3.js`, `@solana/spl-token` | — | `bunx tsc --noEmit && bun test` |
 | `agenticmarket/` | Next.js `16.4.6` App Router, React `19.3`, Tailwind v4 | `3000` | `bunx tsc --noEmit && bun test && bun run lint && bun run build` |
-| `docs-site/` | Next.js `16.4.6`, Fumadocs, KaTeX, Tailwind v4 | `3002` | `bunx tsc --noEmit && bun run build` |
+| `docs-site/` | Next.js `16.4.6`, Fumadocs, KaTeX, Tailwind v4 | `3002` | `bunx fumadocs-mdx && bunx tsc --noEmit && bun run build` |
 
 ---
 
 ## Running Individual Workspaces
 
-<Tabs items={["Contracts", "API (app/)", "Workers", "Storefront", "Docs Portal"]}>
-  <Tab value="Contracts">
+<Tabs items={["Program (Anchor)", "API (app/)", "Workers", "Storefront", "Docs Portal"]}>
+  <Tab value="Program (Anchor)">
     ```bash
-    cd contract
-    forge build --sizes
-    forge test
-    bun scripts/export-abis.ts
-    bun scripts/verify-anvil-e2e.ts
+    cd program
+    cargo fmt --check
+    cargo clippy --all-targets -- -D warnings
+    NO_DNA=1 anchor build
+    cargo test
+    cd ..
+    bun scripts/export-idl.ts
     ```
   </Tab>
   <Tab value="API (app/)">
@@ -73,8 +78,8 @@ bun run dev:local
     cd app
     bun install
     cp env.example .env
-    bun test
     bunx tsc --noEmit
+    bun test
     bun run dev
     ```
   </Tab>
@@ -83,9 +88,9 @@ bun run dev:local
     cd workers
     bun install
     cp env.example .env
-    bun test
     bunx tsc --noEmit
-    bun run src/index.ts --mode=watcher --once
+    bun test
+    bun run src/index.ts --mode=watcher --once --dry-run
     ```
   </Tab>
   <Tab value="Storefront">
@@ -93,6 +98,7 @@ bun run dev:local
     cd agenticmarket
     bun install
     cp env.example .env.local
+    bunx tsc --noEmit
     bun test
     bun run lint
     bun run build
@@ -103,20 +109,10 @@ bun run dev:local
     ```bash
     cd docs-site
     bun install
-    cp env.example .env.local
+    bunx fumadocs-mdx
     bunx tsc --noEmit
     bun run build
     bun run dev
     ```
   </Tab>
 </Tabs>
-
----
-
-## Automated Full-Stack Smoke Test
-
-To run the same end-to-end Anvil + `INV-1` + API + Storefront smoke test used in GitHub Actions CI:
-
-```bash
-bun scripts/dev-local.ts --smoke-test
-```

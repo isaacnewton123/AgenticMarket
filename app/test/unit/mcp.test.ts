@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { Keypair, Transaction } from "@solana/web3.js";
 import { createApp } from "../../src/app.ts";
+import { DEFAULT_DEVNET_USDC_MINT, DEFAULT_PROGRAM_ID } from "../../src/solana/program.ts";
 
-const TEST_ENGINE = "0x1111111111111111111111111111111111111111" as const;
-const TEST_USDT = "0x3333333333333333333333333333333333333333" as const;
+const TEST_USER = Keypair.generate().publicKey.toBase58();
 
 async function mcpCall(app: ReturnType<typeof createApp>["app"], payload: Record<string, unknown>) {
   return app.handle(
@@ -14,13 +15,14 @@ async function mcpCall(app: ReturnType<typeof createApp>["app"], payload: Record
   );
 }
 
-describe("Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
+describe("Solana Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
   test("initialize, notifications/initialized, and tools/list expose strictly read-only tools", async () => {
     const { app } = createApp({
       config: {
-        chainId: 97,
-        binaryEngineAddress: TEST_ENGINE,
-        usdtAddress: TEST_USDT,
+        chainId: "devnet",
+        cluster: "devnet",
+        programId: DEFAULT_PROGRAM_ID,
+        usdcMint: DEFAULT_DEVNET_USDC_MINT,
         indexerEnabled: false,
       },
     });
@@ -39,6 +41,7 @@ describe("Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
     expect(initJson.result.serverInfo.name).toBe("agentic-market");
     expect(initJson.result.serverInfo.version).toBe("5.0.0");
     expect(initJson.result.instructions).toContain("NON-CUSTODIAL");
+    expect(initJson.result.instructions).not.toContain("AdapterRegistry");
 
     const notifRes = await mcpCall(app, {
       jsonrpc: "2.0",
@@ -71,15 +74,17 @@ describe("Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
     ]);
     for (const tool of listJson.result.tools) {
       expect(tool.description.toLowerCase()).toContain("read-only");
+      expect(tool.description).not.toContain("Agent ID");
     }
   });
 
-  test("tools/call builds unsigned approve calldata and returns isError=true for multi-engine", async () => {
+  test("tools/call builds unsigned ATA init payload and returns isError=true for multi-engine", async () => {
     const { app } = createApp({
       config: {
-        chainId: 97,
-        binaryEngineAddress: TEST_ENGINE,
-        usdtAddress: TEST_USDT,
+        chainId: "devnet",
+        cluster: "devnet",
+        programId: DEFAULT_PROGRAM_ID,
+        usdcMint: DEFAULT_DEVNET_USDC_MINT,
         indexerEnabled: false,
       },
     });
@@ -90,7 +95,7 @@ describe("Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
       method: "tools/call",
       params: {
         name: "build_approve_tx",
-        arguments: { engine: "binary", amount: "25000000" },
+        arguments: { engine: "binary", amount: "25000000", address: TEST_USER },
       },
     });
     expect(approveRes.status).toBe(200);
@@ -100,12 +105,13 @@ describe("Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
     expect(approveJson.result.isError).toBe(false);
     const parsed = JSON.parse(approveJson.result.content[0]?.text ?? "{}") as {
       to: string;
-      value: string;
-      data: string;
+      serializedTransaction: string;
+      summary: { approvalRequired: boolean };
     };
-    expect(parsed.to).toBe(TEST_USDT);
-    expect(parsed.value).toBe("0");
-    expect(parsed.data.startsWith("0x095ea7b3")).toBe(true);
+    expect(parsed.to).toBe(DEFAULT_DEVNET_USDC_MINT);
+    expect(parsed.summary.approvalRequired).toBe(false);
+    const tx = Transaction.from(Buffer.from(parsed.serializedTransaction, "base64"));
+    expect(tx.signatures.every((s) => s.signature === null)).toBe(true);
 
     const multiRes = await mcpCall(app, {
       jsonrpc: "2.0",

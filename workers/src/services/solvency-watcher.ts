@@ -1,18 +1,15 @@
-import type { Address, PublicClient } from "viem";
-import { BinaryEngineAbi } from "../../../app/src/abi/BinaryEngine.ts";
-import type { MarketKeyTuple } from "../lib/market-rules.ts";
-
-const WEI_PER_UNIT = 1_000_000_000_000n; // 1e12 (18-dec USDT <-> 6-dec internal)
-
-const Erc20BalanceAbi = [
-  {
-    type: "function",
-    name: "balanceOf",
-    inputs: [{ name: "account", type: "address", internalType: "address" }],
-    outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
-    stateMutability: "view",
-  },
-] as const;
+import { AccountLayout } from "@solana/spl-token";
+import {
+  accountDiscriminatorBase58,
+  type DecodedConfig,
+  type DecodedMarket,
+  decodeConfigAccount,
+  decodeMarketAccount,
+  deriveConfigPda,
+  deriveVaultPda,
+  LEAK_WINDOW_SEC,
+} from "../../../app/src/solana/program.ts";
+import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
 
 export type AlertSeverity = "P0" | "P1" | "WARN";
 
@@ -20,126 +17,95 @@ export interface WatcherAlert {
   severity: AlertSeverity;
   code:
     | "INV1_SOLVENCY_DEFICIT"
-    | "INV5_SCALING_DRIFT"
+    | "MARKET_LEDGER_DRIFT"
     | "VAULT_BUFFER_LOW"
     | "LEAKY_BUCKET_HIGH"
-    | "KEEPER_GAS_LOW";
+    | "KEEPER_SOL_LOW";
   message: string;
   details: Record<string, string | number | boolean>;
 }
 
 export interface SolvencyReport {
   checkedAtIso: string;
-  blockNumber: bigint;
-  engineUsdtWei: bigint;
-  requiredWei: bigint;
-  deficitWei: bigint;
-  surplusWei: bigint;
+  slot: number;
+  configInitialized: boolean;
+  vaultTokenUnits: bigint;
+  requiredUnits: bigint;
+  deficitUnits: bigint;
+  surplusUnits: bigint;
   solvencyOk: boolean;
   exactScalingOk: boolean;
   vaultBalanceUnits: bigint;
-  marketLiabilityUnits: bigint;
-  bondLiabilityUnits: bigint;
+  bondBalanceUnits: bigint;
+  marketCollateralUnits: bigint;
+  feesCollectedUnits: bigint;
   totalAccountedUnits: bigint;
+  openMarketCollateralSum: bigint;
+  openMarketCount: number;
   leakyBucketUtilizationPct: number;
-  keeperGasWei: bigint | null;
+  keeperLamports: bigint | null;
   alerts: WatcherAlert[];
 }
 
-export interface CheckSolvencyParams {
-  client: PublicClient;
-  binaryEngineAddress: Address;
-  usdtAddress: Address;
-  marketKeys: MarketKeyTuple[];
-  bondAccounts?: Address[];
-  keeperAddress?: Address;
-  minKeeperGasWei?: bigint;
+export interface EvaluateSolvencyParams {
+  slot: number;
+  config: DecodedConfig;
+  vaultTokenUnits: bigint;
+  markets: DecodedMarket[];
+  keeperPubkey?: string;
+  keeperLamports?: bigint | null;
+  minKeeperSolLamports?: bigint;
   activeFloatUnits?: bigint;
-  donatedWei?: bigint;
-  /** Test-only hook for simulating a solvency deficit without mutating live chain state. */
-  overrideEngineUsdtWei?: bigint;
+  nowSec?: number;
 }
 
 /**
- * Verifies INV-1 (Global Cross-Market Solvency) and INV-5 (Exact 1e12 Boundary Alignment)
- * directly against live on-chain BinaryEngine storage & USDT.balanceOf(BinaryEngine):
- *
- *   totalAccountedUnits = vaultBalance + sum(bondFree + bondLocked) + sum(pool.collateral + pool.feeAcc)
- *   INV-1: (USDT.balanceOf(Engine) - donatedWei) >= totalAccountedUnits * 1e12
- *   INV-5: (USDT.balanceOf(Engine) - donatedWei) % 1e12 == 0
+ * Pure INV-1 evaluator (exact 6-decimal SPL USDC parity, zero RPC dependencies)
+ * matching `Config::assert_solvency` in `program/.../src/state.rs`.
  */
-export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<SolvencyReport> {
-  const [blockNumber, vaultState, liveUsdtWei] = await Promise.all([
-    params.client.getBlockNumber({ cacheTime: 0 }),
-    params.client.readContract({
-      address: params.binaryEngineAddress,
-      abi: BinaryEngineAbi,
-      functionName: "vaultState",
-    }),
-    params.overrideEngineUsdtWei !== undefined
-      ? Promise.resolve(params.overrideEngineUsdtWei)
-      : params.client.readContract({
-          address: params.usdtAddress,
-          abi: Erc20BalanceAbi,
-          functionName: "balanceOf",
-          args: [params.binaryEngineAddress],
-        }),
-  ]);
+export function evaluateSolvencyState(params: EvaluateSolvencyParams): SolvencyReport {
+  const { config, vaultTokenUnits } = params;
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
 
-  const vaultBalanceUnits = BigInt(vaultState.vaultBalance);
-
-  // Sum active & unsettled markets: pool.collateral + pool.feeAcc
-  let marketLiabilityUnits = 0n;
-  const pools = await Promise.all(
-    params.marketKeys.map((key) =>
-      params.client.readContract({
-        address: params.binaryEngineAddress,
-        abi: BinaryEngineAbi,
-        functionName: "getPool",
-        args: [key],
-      }),
-    ),
-  );
-  for (const pool of pools) {
-    marketLiabilityUnits += BigInt(pool.collateral) + BigInt(pool.feeAcc);
+  const openMarkets = params.markets.filter((m) => !m.swept);
+  let openMarketCollateralSum = 0n;
+  let openMarketFeesSum = 0n;
+  for (const m of openMarkets) {
+    openMarketCollateralSum += m.collateralUnits;
+    openMarketFeesSum += m.feesCollectedUnits;
   }
 
-  // Sum tracked bond accounts: bondFree + bondLocked
-  let bondLiabilityUnits = 0n;
-  const uniqueBondAccounts = [...new Set((params.bondAccounts ?? []).map((a) => a.toLowerCase()))];
-  const bonds = await Promise.all(
-    uniqueBondAccounts.map((addr) =>
-      params.client.readContract({
-        address: params.binaryEngineAddress,
-        abi: BinaryEngineAbi,
-        functionName: "bondAccount",
-        args: [addr as Address],
-      }),
-    ),
-  );
-  for (const b of bonds) {
-    bondLiabilityUnits += BigInt(b.bondFree) + BigInt(b.bondLocked);
+  const totalAccountedUnits =
+    config.vaultBalanceUnits +
+    config.bondBalanceUnits +
+    config.totalMarketCollateralUnits +
+    config.totalFeesCollectedUnits;
+
+  const solvencyOk = vaultTokenUnits >= totalAccountedUnits;
+  const deficitUnits = solvencyOk ? 0n : totalAccountedUnits - vaultTokenUnits;
+  const surplusUnits = solvencyOk ? vaultTokenUnits - totalAccountedUnits : 0n;
+
+  // Decayed 7-day leaky bucket level matching `math.rs::preview_leaky_level`
+  let decayedUsedOutflow = config.leakUsedOutflowUnits;
+  if (
+    nowSec > config.leakLastUpdated &&
+    config.leakLastUpdated > 0 &&
+    config.leakUsedOutflowUnits > 0n
+  ) {
+    const elapsed = nowSec - config.leakLastUpdated;
+    if (elapsed >= LEAK_WINDOW_SEC) {
+      decayedUsedOutflow = 0n;
+    } else {
+      const recovered =
+        (config.maxOutflowPerWindowUnits * BigInt(elapsed)) / BigInt(LEAK_WINDOW_SEC);
+      decayedUsedOutflow =
+        config.leakUsedOutflowUnits > recovered ? config.leakUsedOutflowUnits - recovered : 0n;
+    }
   }
-
-  const totalAccountedUnits = vaultBalanceUnits + marketLiabilityUnits + bondLiabilityUnits;
-  const requiredWei = totalAccountedUnits * WEI_PER_UNIT;
-  const donatedWei = params.donatedWei ?? 0n;
-  const protocolUsdtWei = liveUsdtWei >= donatedWei ? liveUsdtWei - donatedWei : 0n;
-
-  const solvencyOk = liveUsdtWei >= donatedWei && protocolUsdtWei >= requiredWei;
-  const deficitWei = solvencyOk ? 0n : requiredWei - protocolUsdtWei;
-  const surplusWei = solvencyOk ? protocolUsdtWei - requiredWei : 0n;
-  const exactScalingOk = protocolUsdtWei % WEI_PER_UNIT === 0n;
-
-  const maxOutflow = BigInt(vaultState.maxOutflowPerWindow);
-  const bucketLevel = BigInt(vaultState.bucketLevel);
   const leakyBucketUtilizationPct =
-    maxOutflow > 0n ? Number((bucketLevel * 10_000n) / maxOutflow) / 100 : 0;
-
-  let keeperGasWei: bigint | null = null;
-  if (params.keeperAddress) {
-    keeperGasWei = await params.client.getBalance({ address: params.keeperAddress });
-  }
+    config.maxOutflowPerWindowUnits > 0n
+      ? Number((decayedUsedOutflow * 10_000n) / config.maxOutflowPerWindowUnits) / 100
+      : 0;
 
   const alerts: WatcherAlert[] = [];
 
@@ -147,22 +113,37 @@ export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<
     alerts.push({
       severity: "P0",
       code: "INV1_SOLVENCY_DEFICIT",
-      message: `CRITICAL INV-1 breach: BinaryEngine USDT balance (${liveUsdtWei}) is below required liability (${requiredWei}) by ${deficitWei} wei.`,
+      message: `CRITICAL INV-1 breach: SPL vault USDC balance (${vaultTokenUnits} units) is below required liabilities (${totalAccountedUnits} units) by ${deficitUnits} units.`,
       details: {
-        engineUsdtWei: liveUsdtWei.toString(),
-        requiredWei: requiredWei.toString(),
-        deficitWei: deficitWei.toString(),
+        vaultTokenUnits: vaultTokenUnits.toString(),
+        requiredUnits: totalAccountedUnits.toString(),
+        deficitUnits: deficitUnits.toString(),
       },
     });
   }
 
-  if (!exactScalingOk) {
+  // Note: settled Unredeemed Final/Void markets have swept=true while still holding remaining
+  // claimable payout collateral + void pools in Config.total_market_collateral, so we aggregate ALL markets.
+  let allMarketCollateralSum = 0n;
+  let allMarketFeesSum = 0n;
+  for (const m of params.markets) {
+    allMarketCollateralSum += m.collateralUnits;
+    allMarketFeesSum += m.feesCollectedUnits;
+  }
+  if (
+    params.markets.length > 0 &&
+    (allMarketCollateralSum !== config.totalMarketCollateralUnits ||
+      allMarketFeesSum !== config.totalFeesCollectedUnits)
+  ) {
     alerts.push({
-      severity: "WARN",
-      code: "INV5_SCALING_DRIFT",
-      message: `USDT balance has non-zero 1e12 remainder (${protocolUsdtWei % WEI_PER_UNIT} wei); check for unsolicited direct ERC-20 donation.`,
+      severity: "P0",
+      code: "MARKET_LEDGER_DRIFT",
+      message: `Config aggregate market ledger drift detected: sum(markets)=${allMarketCollateralSum}/${allMarketFeesSum} vs Config=${config.totalMarketCollateralUnits}/${config.totalFeesCollectedUnits}.`,
       details: {
-        remainderWei: (protocolUsdtWei % WEI_PER_UNIT).toString(),
+        sumMarketCollateral: allMarketCollateralSum.toString(),
+        configMarketCollateral: config.totalMarketCollateralUnits.toString(),
+        sumMarketFees: allMarketFeesSum.toString(),
+        configFees: config.totalFeesCollectedUnits.toString(),
       },
     });
   }
@@ -173,22 +154,22 @@ export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<
       code: "LEAKY_BUCKET_HIGH",
       message: `Vault 7-day Leaky Bucket utilization reached ${leakyBucketUtilizationPct.toFixed(1)}% (> 70% threshold).`,
       details: {
-        bucketLevelUnits: bucketLevel.toString(),
-        maxOutflowUnits: maxOutflow.toString(),
+        bucketLevelUnits: decayedUsedOutflow.toString(),
+        maxOutflowUnits: config.maxOutflowPerWindowUnits.toString(),
         utilizationPct: leakyBucketUtilizationPct,
       },
     });
   }
 
   if (params.activeFloatUnits !== undefined && params.activeFloatUnits > 0n) {
-    const minBuffer = (params.activeFloatUnits * 15n) / 10n; // 1.5x Active Float
-    if (vaultBalanceUnits < minBuffer) {
+    const minBuffer = (params.activeFloatUnits * 15n) / 10n;
+    if (config.vaultBalanceUnits < minBuffer) {
       alerts.push({
         severity: "P1",
         code: "VAULT_BUFFER_LOW",
-        message: `Vault balance (${vaultBalanceUnits} units) dropped below 1.5x Active Float (${minBuffer} units).`,
+        message: `Vault balance (${config.vaultBalanceUnits} units) dropped below 1.5x Active Float (${minBuffer} units).`,
         details: {
-          vaultBalanceUnits: vaultBalanceUnits.toString(),
+          vaultBalanceUnits: config.vaultBalanceUnits.toString(),
           recommendedMinUnits: minBuffer.toString(),
         },
       });
@@ -196,39 +177,119 @@ export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<
   }
 
   if (
-    keeperGasWei !== null &&
-    params.minKeeperGasWei !== undefined &&
-    keeperGasWei < params.minKeeperGasWei
+    params.keeperLamports !== undefined &&
+    params.keeperLamports !== null &&
+    params.minKeeperSolLamports !== undefined &&
+    params.keeperLamports < params.minKeeperSolLamports
   ) {
     alerts.push({
       severity: "P1",
-      code: "KEEPER_GAS_LOW",
-      message: `Keeper native gas balance (${keeperGasWei} wei) is below minimum threshold (${params.minKeeperGasWei} wei).`,
+      code: "KEEPER_SOL_LOW",
+      message: `Keeper SOL balance (${params.keeperLamports} lamports) is below minimum (${params.minKeeperSolLamports} lamports).`,
       details: {
-        keeperAddress: params.keeperAddress ?? "",
-        keeperGasWei: keeperGasWei.toString(),
-        minKeeperGasWei: params.minKeeperGasWei.toString(),
+        keeperPubkey: params.keeperPubkey ?? config.keeper,
+        keeperLamports: params.keeperLamports.toString(),
+        minKeeperSolLamports: params.minKeeperSolLamports.toString(),
       },
     });
   }
 
   return {
     checkedAtIso: new Date().toISOString(),
-    blockNumber,
-    engineUsdtWei: liveUsdtWei,
-    requiredWei,
-    deficitWei,
-    surplusWei,
+    slot: params.slot,
+    configInitialized: true,
+    vaultTokenUnits,
+    requiredUnits: totalAccountedUnits,
+    deficitUnits,
+    surplusUnits,
     solvencyOk,
-    exactScalingOk,
-    vaultBalanceUnits,
-    marketLiabilityUnits,
-    bondLiabilityUnits,
+    exactScalingOk: true,
+    vaultBalanceUnits: config.vaultBalanceUnits,
+    bondBalanceUnits: config.bondBalanceUnits,
+    marketCollateralUnits: config.totalMarketCollateralUnits,
+    feesCollectedUnits: config.totalFeesCollectedUnits,
     totalAccountedUnits,
+    openMarketCollateralSum,
+    openMarketCount: openMarkets.length,
     leakyBucketUtilizationPct,
-    keeperGasWei,
+    keeperLamports: params.keeperLamports ?? null,
     alerts,
   };
+}
+
+export interface CheckSolvencyParams {
+  rpcPool: SolanaRpcPool;
+  programId: string;
+  keeperPubkey?: string;
+  minKeeperSolLamports?: bigint;
+  activeFloatUnits?: bigint;
+  overrideVaultTokenUnits?: bigint;
+}
+
+/**
+ * Read-only Watcher tick: verifies INV-1 Global Cross-Market Solvency (exact 6-decimal SPL USDC)
+ * directly against `Config`, `vault_token_account`, and `Market` accounts on Solana.
+ * Never signs or submits transactions.
+ */
+export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<SolvencyReport> {
+  const configPda = deriveConfigPda(params.programId).toBase58();
+  const vaultPda = deriveVaultPda(params.programId).toBase58();
+
+  const [slot, accountInfos] = await Promise.all([
+    params.rpcPool.getSlot(),
+    params.rpcPool.getMultipleAccountsInfo([configPda, vaultPda]),
+  ]);
+
+  const configInfo = accountInfos[0];
+  const vaultInfo = accountInfos[1];
+  if (!configInfo || !vaultInfo) {
+    return {
+      checkedAtIso: new Date().toISOString(),
+      slot,
+      configInitialized: false,
+      vaultTokenUnits: 0n,
+      requiredUnits: 0n,
+      deficitUnits: 0n,
+      surplusUnits: 0n,
+      solvencyOk: true,
+      exactScalingOk: true,
+      vaultBalanceUnits: 0n,
+      bondBalanceUnits: 0n,
+      marketCollateralUnits: 0n,
+      feesCollectedUnits: 0n,
+      totalAccountedUnits: 0n,
+      openMarketCollateralSum: 0n,
+      openMarketCount: 0,
+      leakyBucketUtilizationPct: 0,
+      keeperLamports: null,
+      alerts: [],
+    };
+  }
+
+  const config = decodeConfigAccount(configPda, configInfo.data);
+  const rawTokenAccount = AccountLayout.decode(vaultInfo.data);
+  const vaultTokenUnits = params.overrideVaultTokenUnits ?? rawTokenAccount.amount;
+
+  const marketAccounts = await params.rpcPool.getProgramAccounts(params.programId, [
+    { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
+  ]);
+  const markets = marketAccounts.map((acc) =>
+    decodeMarketAccount(acc.pubkey.toBase58(), acc.account.data),
+  );
+
+  const keeperToCheck = params.keeperPubkey ?? config.keeper;
+  const keeperLamports = await params.rpcPool.getBalance(keeperToCheck);
+
+  return evaluateSolvencyState({
+    slot,
+    config,
+    vaultTokenUnits,
+    markets,
+    keeperPubkey: keeperToCheck,
+    keeperLamports,
+    minKeeperSolLamports: params.minKeeperSolLamports,
+    activeFloatUnits: params.activeFloatUnits,
+  });
 }
 
 export async function dispatchAlerts(

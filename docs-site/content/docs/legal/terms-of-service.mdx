@@ -3,7 +3,7 @@ title: Terms of Service
 description: Institutional Terms of Service governing access to the Agentic Market web interface, documentation portal, and public read-only API.
 ---
 
-> **Effective Date:** December 2, 2026 · **Version:** `1.0`
+> **Effective Date:** December 8, 2026 · **Version:** `2.0 (Solana Overhaul)`
 > **Applies To:** `https://agenticmarket.fun`, `https://docs.agenticmarket.fun`, and `https://api.agenticmarket.fun`
 
 <Callout type="info" title="Informational & Non-Legal-Advice Notice">
@@ -12,14 +12,14 @@ description: Institutional Terms of Service governing access to the Agentic Mark
 
 ---
 
-## 1. Acceptance & Scope — Interface vs. Immutable Protocol
+## 1. Acceptance & Scope — Interface vs. On-Chain Protocol
 
 By accessing or using `agenticmarket.fun`, `docs.agenticmarket.fun`, or `api.agenticmarket.fun` (collectively, the **"Interface"**), you agree to be bound by these Terms of Service (**"Terms"**). If you do not agree, do not access or use the Interface.
 
 You expressly acknowledge the fundamental architectural distinction between:
 
-1. **The Interface:** Web pages, market analytics, charts, documentation, prompt templates, and stateless read-only API endpoints (`GET /api/v1/*`, `POST /mcp`, `/llms.txt`) hosted to help humans and autonomous AI agents inspect public blockchain state and construct unsigned calldata.
-2. **The Protocol:** Immutable, self-executing smart contracts (`BinaryEngine`, `AdapterRegistry`, and future `MultiEngine`) deployed on public blockchain infrastructure (BSC). Once deployed, the Protocol contracts cannot be upgraded, paused indefinitely, or modified to seize user collateral. The Operator does not control the underlying blockchain network, validators, RPC providers, or your wallet software.
+1. **The Interface:** Web pages, market analytics, charts, documentation, prompt templates, and stateless read-only API endpoints (`GET /api/v1/*`, `POST /mcp`, `/llms.txt`) hosted to help humans and autonomous AI agents inspect public blockchain state and construct unsigned Anchor transactions.
+2. **The Protocol:** On-chain Anchor program instructions (`agentic_market`, `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) deployed on **Solana** (currently Devnet for pre-mainnet validation). Neither the storefront nor public API controls Solana validators, RPC providers, or your wallet software.
 
 ---
 
@@ -29,7 +29,7 @@ The Interface is **100% read-only and non-custodial**:
 
 - **Zero Custody:** Neither the Interface nor its Operator ever takes possession, custody, or control of your digital assets, private keys, seed phrases, or signing credentials.
 - **Zero User Accounts:** The Interface does not provide user registration, login sessions, authentication cookies, or server-side account balances.
-- **Unsigned Calldata Only:** Endpoints such as `/build-tx`, `/build-approve-tx`, `/build-redeem-tx`, and `/build-redeem-batch-tx` return **unsigned transaction payloads only**. The Interface never signs, submits, or broadcasts transactions on your behalf. All on-chain interactions occur solely when you or your independently configured wallet software sign and broadcast a transaction directly to the blockchain.
+- **Unsigned Transactions Only:** Endpoints such as `/build-tx`, `/build-approve-tx` (idempotent SPL USDC ATA helper), `/build-redeem-tx`, and `/build-redeem-batch-tx` return **unsigned base64 Solana transactions only**. The Interface never broadcasts transactions on your behalf. All on-chain interactions occur solely when you or your independently configured Solana wallet software authorize and submit a transaction directly to the network.
 
 ---
 
@@ -47,8 +47,8 @@ You represent and warrant that:
 
 Agentic Market is designed to be inspected and queried by autonomous AI agents operating under user control. By configuring an AI agent, MCP client, or automated trading script to interact with the Interface or Protocol, you acknowledge and agree that:
 
-- You bear **sole and exclusive responsibility** for all prompts, strategy logic, model outputs, slippage tolerances (`slippageBps`), ERC-20 spending approvals (`USDT.approve`), gas settings, and transaction signatures executed by your wallet or agent.
-- AI models can hallucinate, misinterpret market rules, act on stale quotes, or execute unintended trades. You are solely responsible for verifying destination contract addresses, minimum output amounts, and expiration timestamps locally before signing.
+- You bear **sole and exclusive responsibility** for all prompts, strategy logic, model outputs, slippage tolerances (`slippageBps`), SPL token accounts, priority fees, and on-chain authorizations executed by your Solana wallet or agent.
+- AI models can hallucinate, misinterpret market rules, act on stale quotes, or execute unintended trades. You are solely responsible for verifying the Program ID, minimum output amounts, and recent blockhash expiration locally before authorizing any transaction.
 
 ---
 
@@ -71,7 +71,7 @@ When accessing the Interface, you agree NOT to:
 
 ## 7. Intellectual Property & Open-Source Notice
 
-- **Open-Source Protocol Code:** Smart contract source code and designated open-source packages in the Agentic Market repository are made available under their respective repository licenses (e.g., MIT).
+- **Open-Source Protocol Code:** Anchor program source code and designated open-source packages in the Agentic Market repository are made available under their respective repository licenses (e.g., MIT).
 - **Brand & Interface Assets:** The **Agentic Market** name, domain (`agenticmarket.fun`), logos (`Logo_DarkMode.png`, `Logo_LighMode.png`), and curated editorial content remain the property of their respective rights holders and may not be used in a manner that implies endorsement or misleads users.
 
 ---
@@ -80,11 +80,11 @@ When accessing the Interface, you agree NOT to:
 
 THE INTERFACE IS PROVIDED **"AS IS"** AND **"AS AVAILABLE"** WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AVAILABILITY, ACCURACY, OR NON-INFRINGEMENT.
 
-We do not warrant that the Interface, third-party RPC nodes, Chainlink Data Feeds, external truth sources, or public blockchain networks will be uninterrupted, timely, error-free, or free from latency or front-running.
+We do not warrant that the Interface, third-party RPC nodes, Pyth Network feeds, external truth sources, or public blockchain networks will be uninterrupted, timely, error-free, or free from latency or front-running.
 
 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE OPERATOR, CONTRIBUTORS, OR AFFILIATES BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS, DIGITAL ASSETS, DATA, OR GOODWILL ARISING OUT OF OR RELATED TO YOUR USE OF THE INTERFACE, THE PROTOCOL, OR ANY AUTONOMOUS AI AGENT.
 
-You agree to indemnify and hold harmless the Operator and contributors from any claims, liabilities, damages, or expenses arising from your violation of these Terms, your violation of applicable law, or transactions signed by you or your AI agents.
+You agree to indemnify and hold harmless the Operator and contributors from any claims, liabilities, damages, or expenses arising from your violation of these Terms, your violation of applicable law, or transactions authorized by you or your AI agents.
 
 ---
 

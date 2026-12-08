@@ -5,10 +5,10 @@ import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { fetchResolvedMarkets } from "../../lib/api";
 import {
-  formatChainlinkPrice8,
+  formatOraclePrice8,
   formatProbPercent,
   formatUtcDateTime,
-  truncateHex,
+  truncateAddress,
 } from "../../lib/format";
 
 async function ResolvedList() {
@@ -86,7 +86,7 @@ async function ResolvedList() {
                 <div className="text-right">
                   <div className="text-[11px] text-ink-muted">Final Price</div>
                   <div className="font-mono font-semibold text-ink">
-                    {formatChainlinkPrice8(item.endPrice)}
+                    {formatOraclePrice8(item.endPrice)}
                   </div>
                 </div>
               )}
@@ -100,9 +100,9 @@ async function ResolvedList() {
               </summary>
               <div className="mt-1.5 flex flex-wrap gap-4 font-mono">
                 {item.evidenceHash && (
-                  <span>Evidence: {truncateHex(item.evidenceHash, 10, 8)}</span>
+                  <span>Evidence: {truncateAddress(item.evidenceHash, 10, 8)}</span>
                 )}
-                {item.rulingHash && <span>Ruling: {truncateHex(item.rulingHash, 10, 8)}</span>}
+                {item.rulingHash && <span>Ruling: {truncateAddress(item.rulingHash, 10, 8)}</span>}
               </div>
             </details>
           )}

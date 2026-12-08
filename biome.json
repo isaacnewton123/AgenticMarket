@@ -20,10 +20,8 @@
       "!!**/public",
       "!!**/agenticmarket/app/icon0.svg",
       "!!**/.agents/skills",
-      "!!**/contract/cache",
-      "!!**/contract/cache_forge",
-      "!!**/contract/lib",
-      "!!**/contract/out",
+      "!!**/program/target",
+      "!!**/program/.anchor",
       "!!**/package-lock.json",
       "!!**/skills-lock.json"
     ]

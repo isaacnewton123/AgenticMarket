@@ -1,9 +1,9 @@
 ---
 title: Risk & Settlement Disclosure
-description: Comprehensive plain-English and technical disclosure of financial, smart contract, oracle, TWAP Void, AMM fee, and AI agent execution risks.
+description: Comprehensive plain-English and technical disclosure of financial, Solana program, Pyth oracle, Void refund, AMM fee, and AI agent execution risks.
 ---
 
-> **Effective Date:** December 2, 2026 · **Version:** `1.0`
+> **Effective Date:** December 8, 2026 · **Version:** `2.0 (Solana Overhaul)`
 
 <Callout type="warn" title="Read Before Trading">
   Participating in on-chain prediction markets involves substantial financial risk, including the **total loss of all capital committed to a market**. Never commit funds you cannot afford to lose.
@@ -13,54 +13,54 @@ description: Comprehensive plain-English and technical disclosure of financial, 
 
 ## 1. Risk of Total Loss
 
-Every prediction market share is binary or mutually exclusive:
+Every prediction market share is binary:
 
-- Winning shares redeem for **`1.00 USDT`** each upon `Final` settlement.
-- Losing shares expire worthless at **`0.00 USDT`**.
-- There is zero guarantee of profit, positive expected value, or exit liquidity prior to `cutoffTime`.
+- Winning shares redeem for **`1.00 USDC`** (SPL USDC, 6 decimals) each upon `Final` settlement.
+- Losing shares expire worthless at **`0.00 USDC`**.
+- There is zero guarantee of profit, positive expected value, or exit liquidity prior to `cutoff_time`.
 
 ---
 
-## 2. Smart Contract & Immutability Risk
+## 2. Solana Program & Upgradeability Risk
 
-`BinaryEngine` and `AdapterRegistry` are **100% immutable** smart contracts (no proxy, no admin upgrade path, no `delegatecall`). While `BinaryEngine` passed an adversarial audit (`0` Critical, `0` High, all `5` Medium/Low findings fixed) and deep stateful fuzzing (`131,072`–`204,800` interleaved calls across `INV-1`–`INV-11`), **no audit or test suite eliminates the possibility of undiscovered smart contract bugs, EVM edge cases, or blockchain consensus failures**. Because contracts are immutable, bugs cannot be patched in place.
+During Solana **Devnet** testing, the `agentic_market` program (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) may retain deployer upgrade authority for rapid iteration and verification. Prior to any `mainnet-beta` deployment, upgrade authority will be permanently revoked (`--final`) so the program is immutable. While `agentic_market` passes `20/20` unit and LiteSVM invariant tests and `solana-mcp` `program_autofixer` static analysis, **no audit or test suite eliminates all possibility of undiscovered bugs or blockchain runtime failures**.
 
 ---
 
 ## 3. Oracle & External Data Risk
 
-- **Price Markets (BTC 1h & 4h):** Depend on Chainlink Data Feeds (`AggregatorV3Interface`) on BSC. Oracle latency, heartbeat delays, aggregator phase rollovers, or feed halts can affect resolution timing. If a feed remains stale past `sourceTimeout` (`24h`), anyone can settle the market to `Void` via `voidIfStale()`.
-- **Trend Markets:** Depend on whitelisted external truth sources, bonded proposals, and—when disputed—Arbiter adjudication. External publishers may revise scores, delay official rulings, or experience outages, potentially triggering a dispute or `Void` timeout.
+- **Price Markets (BTC 1h & 4h):** Depend on **Pyth Network** `PriceUpdateV2` BTC/USD feeds on Solana and keeper checkpoints posted into each market's per-market `PriceRing` PDA. Oracle latency, confidence spikes (`max_conf_bps`), staleness bounds (`2x heartbeat`), or feed halts can affect resolution timing.
+- **Trend Markets:** Depend on whitelisted external truth sources, bonded proposals, and—when disputed—Arbiter adjudication. External publishers may revise scores, delay official rulings, or experience outages, potentially triggering a dispute (`24h` window) or `Void` timeout (`12h` fallback / `7d` arbiter dead-man switch).
 
 ---
 
-## 4. Deterministic TWAP Void Settlement Risk
+## 4. Deterministic `Void` Settlement Mechanics
 
-If a market is paused by the Guardian, canceled before an official result, invalidated by a dispute ruling, or hits a hard timeout (`voidIfStale`, `voidIfSourceTimeout`, `voidIfPauseExpired`, `voidIfArbiterTimeout`), it settles as **`Void`**:
+If a market is paused (`pause(Some(market))`) and receives a rapid `VOID` proposal or hits `72h` expiry, or fails arbitration within `7 days`, it settles as **`Void`**:
 
-- **Settled at Frozen On-Chain TWAP:** Voided markets **do not** refund your original purchase price and **do not** settle at last-second spot prices. Instead, every outcome share pays out at the frozen historical time-weighted average price (TWAP) computed up to $t_{\text{stop}} = \min(\text{block.timestamp},\ \text{cutoffTime},\ \text{pauseTime})$ (capped so late front-runners cannot profit, `INV-4`).
-- **Implication:** If you bought shares above the market's historical TWAP prior to a cancellation or pause, your `redeemVoid()` payout may be **less than your purchase cost**.
+- **Cost-Basis Refunds (`redeem_void`):** Every trader recovers their tracked `Position.net_cost_basis` (protocol fees excluded) with **zero exit fee**, closing the `Position` PDA to reclaim SOL rent, backed by `void_pool = min(total_net_cost_basis, market.collateral + net_fees)`. If available pool reserves are below total cost basis after fallback proposer rewards, payouts scale pro-rata via floor division so `INV-1` solvency holds unconditionally.
+- **Pre-Close Front-Running Protection:** Every market continuously updates its $N-1$ cumulative TWAP accumulator up to $t_{\text{stop}} = \min(\text{now},\ \text{cutoff\_time},\ \text{pause\_time})$.
 
 ---
 
 ## 5. AMM Liquidity, Slippage & Dynamic Fee Risk
 
-- **Thin Pool Price Impact:** Automated Market Maker (FPMM) pools with smaller seeds (`30`–`100 USDT`) experience significant price impact on large orders. Always inspect `priceImpactBps` in `/quote` and set explicit `slippageBps` limits.
-- **Symmetric Dynamic Fees (`1% -> 3%`):** Trading fees ramp linearly from `100 bps` (`1.0%`) to `300 bps` (`3.0%`) during the final `15m` (1h BTC) or `30m` (4h BTC and trend) before `cutoffTime` on **both buys and sells**, always rounding up (`ceilDiv`).
+- **Thin Pool Price Impact:** Complete-Set FPMM pools with smaller seeds (`30`–`100 USDC`) experience significant price impact on large orders. Always inspect `priceImpactBps` in `/quote` and set explicit `slippageBps` limits.
+- **Symmetric Dynamic Fees (`1% -> 3%`):** Trading fees ramp linearly from `100 bps` (`1.0%`) to `300 bps` (`3.0%`) during the final `15m` (1h BTC) or `30m` (4h BTC and trend) before `cutoff_time` on **both buys and sells**, always rounding up (`ceil`).
 - **Opening Fees (`2.5% -> 1%`):** Price markets apply an opening fee decaying from `250 bps` to `100 bps` over the first `120s` after launch.
 
 ---
 
 ## 6. Autonomous AI Agent Execution Risk
 
-Using autonomous AI agents, LLMs, or MCP clients introduces operational risks including prompt misinterpretation, hallucinated trade sizes, stale quotes, misconfigured slippage bounds, or excessive ERC-20 allowances. Always verify destination contracts, least-privilege approval amounts, and `minOut` limits in your local wallet before signing.
+Using autonomous AI agents, LLMs, or MCP clients introduces operational risks including prompt misinterpretation, hallucinated trade sizes, stale quotes, or misconfigured slippage bounds. Always verify the Program ID (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), SPL USDC instruction accounts, and minimum output bounds in your Solana wallet before authorizing.
 
 ---
 
 ## 7. Permanent Protocol Protections (Unstoppable Exits)
 
-Even under adverse operational conditions, the immutable V5.0 contracts enforce hard user protections on-chain:
+Even under adverse operational conditions, `agentic_market` enforces hard user protections on-chain:
 
-- **Zero Admin Collateral Seizure:** Neither Governance, Keeper, Guardian, Resolver, nor Arbiter can withdraw user `collateral` or block redemptions (`INV-1`, `INV-6`).
-- **Unstoppable User Exits (`INV-8`):** `AdapterRegistry` is queried **strictly on `buy()`**. Selling shares (`sell()`), claiming settled winnings (`redeem()`, `redeemBatch()`), claiming void refunds (`redeemVoid()`), and withdrawing bonds (`withdrawBond()`) remain permanently permissionless even if every external adapter fails.
-- **Zero Permanent Deadlocks (`INV-11`):** Hard timeouts (`72h` pause expiry, `24h`/`72h` source timeout, `7d` arbiter timeout) guarantee every market reaches a redeemable terminal state without Operator cooperation.
+- **Zero Admin Collateral Seizure:** Neither `authority`, `keeper`, `resolver`, nor `arbiter` can withdraw user collateral or bond escrow (`INV-1`, `INV-6`).
+- **Open & Unstoppable Exits (`INV-8`):** Zero allowlist gating exists. Any Solana wallet can trade on `buy`, and `sell`, `redeem`, and `redeem_void` succeed even under global or per-market pause.
+- **Zero Permanent Deadlocks (`INV-11`):** Hard timeouts (`72h` pause expiry, `12h` fallback proposal, `24h`/`6h` dispute window, `7d` arbiter timeout) guarantee every market reaches a redeemable terminal state.

@@ -1,9 +1,9 @@
 ---
 title: 11 Mandatory Invariants & Testing
-description: Formal mathematical invariants (INV-1 through INV-11), 16+ adversarial attack tests, and stateful cross-market Foundry fuzzing.
+description: Formal mathematical invariants (INV-1 through INV-11) and 20 Rust/LiteSVM unit & adversarial integration tests on Solana.
 ---
 
-Every state transition in `BinaryEngine` is continuously checked against **11 formal security invariants** inside `contract/test/invariants/BinaryEngine.invariant.t.sol`.
+Every instruction in `agentic_market` (`program/programs/agentic_market/src/`) is designed and tested against **11 formal security invariants** inside `program/programs/agentic_market/tests/agentic_market.rs` and unit math suites in `math.rs`.
 
 ---
 
@@ -11,47 +11,48 @@ Every state transition in `BinaryEngine` is continuously checked against **11 fo
 
 ### INV-1: Global Cross-Market Solvency *(Critical Singleton Gate)*
 
-Across any number of concurrent markets $m$ and any interleaved sequence of launches, trades, pauses, disputes, sweeps, bond updates, and redemptions:
+Across any number of concurrent markets $m$ and interleaved launches, trades, pauses, disputes, sweeps, bonds, and redemptions, the SPL USDC vault (`["vault"]`) strictly covers all protocol liabilities:
 
 $$
-\text{USDT.balanceOf}(\text{Engine}) \ge 10^{12} \times \left(\text{vaultBalance} + \sum_a \left(\text{internalBalance}_a + \text{bondFree}_a + \text{bondLocked}_a\right) + \sum_{m} \left(\text{collateral}_m + \text{feeAcc}_m\right)\right)
+\text{vault.amount} \ge \text{config.vault\_balance} + \text{config.bond\_balance}
 $$
+
+Checked atomically on-chain in `assert_solvency` (`fund_vault`, `buy`, `sell`, `propose_outcome`, `dispute`, `arbitrate`, `finalize_and_sweep`, `redeem`, `redeem_void`) and monitored continuously off-chain by `workers/ --mode=watcher`.
 
 ### INV-2: Per-Market Solvency & Cross-Market Isolation
-Complete-set conservation $\forall i,\ r_i + v_i + u_i = C_m$ holds after every operation, redemption liabilities never exceed `markets[marketId].collateral`, and mutating market $A$ leaves every field of market $B \ne A$ bit-for-bit unchanged.
+Complete-set conservation $\forall i \in \{0, 1\},\ r_i + v_i + u_i = C_m$ holds after every trade, redemption liabilities never exceed `market.collateral`, and mutating market $A$ (including >64 `PriceRing` checkpoints) leaves market $B \ne A$ and its `PriceRing` untouched.
 
 ### INV-3: Probability Unity & Virtual TWAP Cutoff
-At every block, $\sum P_i =$ `PRICE_SCALE` and $\sum \text{TWAP}_i =$ `PRICE_SCALE`. Triggering `Void` days after `cutoffTime` yields the exact TWAP frozen at $t_{\text{stop}} = \min(\text{block.timestamp},\ \text{cutoffTime},\ \text{pauseTime})$.
+At every slot, $P_0 + P_1 = \text{PRICE\_SCALE}$ (`1e9`). Computing TWAP after `cutoff_time` freezes cleanly at $t_{\text{stop}} = \min(\text{now},\ \text{cutoff\_time},\ \text{pause\_time})$.
 
-### INV-4: Anti-Void Front-Running
-A large 1-block buy immediately preceding `pause()` never yields positive net arbitrage profit upon TWAP Void redemption.
+### INV-4: Anti-Void Front-Running & Cost-Basis Void Bounds
+Large buys immediately preceding `pause` cannot extract surplus collateral from `redeem_void`: refunds equal `Position.net_cost_basis` (excluding protocol fees), prorated cleanly via `void_pool = min(total_net_cost_basis, market.collateral + net_fees)` with zero fees.
 
-### INV-5: Overflow Immunity, Exact $10^{12}$ Conversion & Hint Equivalence
-Zero arithmetic overflows at extreme reserves; every external USDT transfer is an exact multiple of $10^{12}\ \text{wei}$; multi-outcome sell hints (V1.1) match deterministic bisection.
+### INV-5: Overflow Immunity & Exact 6-Decimal SPL Parity
+All arithmetic uses checked operations and `u128` intermediates. Both internal `agentic_market` accounting and SPL USDC (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`) run on native 6 decimals via `transfer_checked` + vault reload delta checks, rejecting unsafe Token-2022 extensions.
 
-### INV-6: Strict `sweep()` Non-Interference
-`resolvePriceMarketAndSweep()`, `finalizeAndSweep()`, `arbitrate()`, and `voidIf*()` never reduce `markets[marketId].collateral` below the sum of unclaimed user entitlements.
+### INV-6: Strict `finalize_and_sweep` Non-Interference
+`finalize_and_sweep`, `arbitrate`, and `Proposer Reward` payouts never reduce `market.collateral` below unclaimed user obligations (`reward <= fees_collected`).
 
-### INV-7: `MarketKey` Cryptographic Integrity & Saturating `netCostBasis`
-Mutating any single bit in `MarketKey` reverts with `MarketNotInitialized`. Profitable sells saturate `netCostBasis` to `0` without arithmetic underflow.
+### INV-7: Commit-to-ID Cryptographic Integrity & Saturating `net_cost_basis`
+Every `Market` PDA seed is `sha256("agentic_market:v5:market_id" || LE(CreateMarketParams))`. Passing mismatched `PriceRing` or wrong market PDAs fails Anchor seed/`has_one` constraints. Profitable sells saturate `net_cost_basis` to `0` without underflow.
 
 ### INV-8: Unstoppable Exits & Full-Exit Exemption
-Even under total `AdapterRegistry` failure (`revert`, OOG, or malformed return), `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, and `withdrawBond()` succeed 100% of the time. Full exits (`type(uint40).max`) bypass `MIN_TRADE_AMOUNT`.
+Participation is permissionless with zero allowlist gating. Even during global `Config.paused` or one-way `MarketState::Paused`, `sell`, `redeem`, and `redeem_void` always succeed. Passing `shares_in = u64::MAX` triggers a full exit exempt from `MIN_TRADE_AMOUNT` (`1 USDC`).
 
 ### INV-9: Strict Share Non-Transferability
-No internal or external code path permits transferring position shares between distinct addresses.
+`Position` PDAs (`["position", market, trader]`) are bound non-transferably to `trader` and closed back to `trader` on redemption (`#[account(mut, close = trader)]`).
 
 ### INV-10: $O(1)$ Leaky-Bucket Circuit Breaker & Vault Loss Bound
-Rolling 7-day net Vault debits never exceed `maxOutflowPerWindow` plus linear time recovery, and net Vault loss on any single market never exceeds `key.seed`.
+Rolling 7-day net Vault outflows never exceed `config.max_outflow_per_window` plus linear time recovery, capping net Vault risk on any market at its initial `seed`.
 
 ### INV-11: Absolute Liveness (Zero Permanent Deadlocks)
-Every non-terminal state (`Active`, `Paused`, `TradingClosed`, `Proposed`, `Disputed`) has a verified permissionless timeout path to `Final` or `Void`.
+Every non-terminal `MarketState` has a deterministic permissionless progression to `Final` or `Void` (`close_trading` post-cutoff, `12h` fallback `propose_outcome`, `24h`/`6h` dispute deadlines, `72h` pause expiry, `7d` arbiter dead-man switch).
 
 ---
 
-## Verification Suites & Attack Coverage
+## Verification Suites (`program/`, `app/`, `workers/`, `agenticmarket/`)
 
-- **Unit & Library Tests (`contract/test/unit/*.t.sol`):** Exact fuzz & unit coverage for `BinaryEngine`, `AdapterRegistry`, `BinaryFpmmLib`, `BinaryTwapLib`, `FeeMathLib`, and `LeakyBucketLib`.
-- **16 Adversarial Attack Scenarios (`BinaryEngineAttacks.t.sol`):** Dust buy revert, full-exit dust sell, `MarketKey` bit-flipping, cross-market EIP-1153 reentrancy, duplicate `redeemBatch`, zero-volume fallback proposer reward, 7-day post-cutoff TWAP freeze, `phaseId + 1` Chainlink rollover, second-dispute rejection, stalled Guardian/Arbiter timeouts, and total `AdapterRegistry` outage.
-- **10 Audit Regression Tests (`BinaryEngineAuditRegressions.t.sol`):** Proves every fix (`M-01`–`M-03`, `L-01`–`L-02`), assembly `log3` differential parity, dirty calldata upper-bit immunity, 85-checkpoint ring wraparound, and unsolicited 1-wei USDT donations.
-- **Live Anvil + Viem E2E (`verify-anvil-e2e.ts` & `app/test/integration/anvil-e2e.test.ts`):** Verifies Viem decoding of assembly `log3` `MarketCreated` and unit-for-unit quote-vs-onchain parity.
+- **Rust Math Unit Tests (`4 / 4` passing):** Exact `calc_seed`, FPMM $k$-invariant, ceil fee rounding, opening + dynamic fee curves, and bond + proposer reward bounds.
+- **LiteSVM Program Integration Tests (`16 / 16` passing):** Full buy/sell/redeem lifecycle, Trend `[15%, 85%]` & `[10%, 90%]` bounds, position cap & sell relief, `1 USDC` min-trade + `u64::MAX` full exit, Pyth `PriceUpdateV2` spoof/staleness/confidence rejections, leaky bucket recovery, both arbitration outcomes (`50/50` slash), single-round dispute guard, `12h` fallback + `Proposer Reward`, `7d` arbiter timeout, global vs one-way pause behavior, stale `PriceRing` rejection, `redeem_void` cost-basis refund, and per-market `PriceRing` cross-market isolation.
+- **Off-Chain Suites:** `workers/` (`13/13` passing), `app/` (`21/21` passing), and `agenticmarket/` (`21/21` passing + `next build` across `24/24` routes).

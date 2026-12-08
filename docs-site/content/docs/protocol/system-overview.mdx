@@ -1,9 +1,9 @@
 ---
 title: System Overview
-description: Actors, deterministic vs. AI division of labor, market lifecycle state machine, and V5.0 gas reduction benchmarks.
+description: Actors, deterministic vs. AI division of labor, market lifecycle state machine, and Solana Anchor V5.0 architecture.
 ---
 
-Agentic Market V5.0 is engineered around a strict division between **deterministic on-chain smart contracts**, **stateless public read APIs**, and **isolated off-chain operational workers**.
+Agentic Market V5.0 on Solana is engineered around a strict division between **deterministic on-chain Anchor instructions (`agentic_market`)**, **stateless public read APIs (`app/`)**, and **isolated off-chain operational workers (`workers/`)**.
 
 ---
 
@@ -11,51 +11,45 @@ Agentic Market V5.0 is engineered around a strict division between **determinist
 
 | Actor | Role | Execution Environment |
 | --- | --- | --- |
-| **Autonomous AI Agents & Users** | Discover markets, quote via fresh RPC, sign trades & batch redemptions locally | User-controlled wallets (direct `BinaryEngine` calls) |
-| **Storefront (`agenticmarket.fun`) & Read API (`api.agenticmarket.fun`)** | Strictly read-only discovery, live charts, quotes, and unsigned calldata generation | Stateless public servers (**zero private keys, zero auth**) |
-| **Price Engine + Keeper (`KEEPER`)** | Launches UTC-aligned BTC 1h/4h markets and resolves via Chainlink historical rounds | Isolated worker (`workers/ --mode=keeper`) |
-| **AI Curator & Resolver (`RESOLVER`)** | Drafts trend markets and submits bonded proposals through deterministic validation firewalls | Isolated worker (`workers/ --mode=curator`) |
-| **Guardian (`GUARDIAN`)** | Submits emergency `pause(key)` exclusively via MEV-protected private BSC RPC | Isolated worker (`workers/ --mode=guardian`) |
-| **Solvency Watcher** | Continuously verifies `INV-1` ledger balance vs. `USDT.balanceOf(BinaryEngine)` | Isolated read-only worker (`workers/ --mode=watcher`) |
-| **Governance (`GOV`) & Arbiter (`ARBITER`)** | Manages Vault limits, `AdapterRegistry` 48h timelock, and single-round trend disputes | Phase 0 Operator → Phase 1 2-of-3 Multisig + 48h timelock |
+| **Autonomous AI Agents & Users** | Discover markets, quote via fresh Solana RPC, authorize unsigned trades & redemptions locally | User-controlled Solana wallets (direct `agentic_market` calls; zero Agent Gate) |
+| **Storefront (`agenticmarket.fun`) & Read API (`api.agenticmarket.fun`)** | Strictly read-only discovery, live charts, quotes, and unsigned Anchor transaction generation | Stateless public servers (**zero private keys, zero auth**) |
+| **Price Engine + Keeper (`Config.keeper`)** | Launches UTC-aligned BTC 1h/4h markets (`create_market`) and writes Pyth observations into each market's `PriceRing` (`post_price_checkpoint`) | Isolated worker (`workers/ --mode=keeper`) |
+| **AI Curator & Resolver (`Config.resolver`)** | Drafts trend markets and submits bonded proposals (`propose_outcome`) through deterministic validation firewalls | Isolated worker (`workers/ --mode=resolver` / `--mode=curator`) |
+| **Guardian (`Config.authority`)** | Submits emergency `pause` over dedicated low-latency/private Solana RPC | Isolated worker (`workers/ --mode=guardian`) |
+| **Solvency Watcher** | Continuously verifies `INV-1` ledger accounting vs. `Vault` SPL USDC token balance | Isolated read-only worker (`workers/ --mode=watcher`) |
+| **Authority & Arbiter (`Config.arbiter`)** | Manages vault funding, leaky bucket limits, and single-round trend disputes (`arbitrate`) | Phase 0 Operator → Phase 1 Multisig + Timelock (`OD-11`) |
 
 ---
 
 ## Deterministic Code vs. AI Division
 
-- **100% Deterministic (Zero LLM):** All AMM math, dynamic/opening fees, Vault Leaky Bucket enforcement, BTC 1h/4h Price Engine scheduling, Chainlink bracketing resolution, TWAP Void payouts, and `INV-1` global solvency verification.
+- **100% Deterministic (Zero LLM):** All FPMM math, dynamic/opening fees, Vault Leaky Bucket enforcement, BTC 1h/4h Price Engine scheduling, Pyth `PriceRing` bracketing resolution, cost-basis `redeem_void` payouts, and `INV-1` global solvency verification.
 - **AI-Assisted (Firewalled):** Trend market ideation and external truth-source summarization. Every AI output must pass a deterministic TypeBox + rule-engine firewall (domain allowlist, adaptive probability/seed bounds, MECE slot-5 `"Other"`, pre-match cutoff buffers, cross-source quorum, and prompt-injection stripping) before touching the chain.
 
 ---
 
 ## Market Lifecycle State Machine
 
-Every market starts as `Active` upon launch and reaches a permanent terminal state (`Final` or `Void`):
+Every market starts as `Active` upon `create_market` (alongside its dedicated `PriceRing` PDA) and reaches a permanent terminal state (`Final` or `Void`):
 
 ```text
-Active ──(block.timestamp >= cutoffTime, 0 gas)──> TradingClosed
-  │                                                      │
-  │ (Guardian pause via private RPC)                     ├──(Price: Chainlink bracketing)──> Final
-  ▼                                                      ├──(Trend: bonded propose + 24h)──> Proposed ──> Final
-Paused                                                   │                                       │
-  ├──(Rapid VOID proposal + 6h window)──> Void           │                          (1-round dispute)
-  └──(72h PAUSE_EXPIRY permissionless)──> Void           │                                       ▼
-                                                         │                                   Disputed
-                                                         │                                    ├──(Arbiter)──> Final / Void
-                                                         │                                    └──(7d timeout)──> Void
-                                                         └──(sourceTimeout permissionless)──> Void
+Active ──(now >= cutoff_time -> close_trading)──> Closed
+  │                                                  │
+  │ (pause(Some(market)))                            ├──(Price: Pyth PriceRing bracketing)──> Final
+  ▼                                                  ├──(Trend: bonded propose + 24h)───────> Proposed ──> Final
+Paused                                               │                                           │
+  ├──(Rapid VOID proposal + 6h window)──> Void       │                              (1-round dispute)
+  └──(72h PAUSE_EXPIRY permissionless)──> Void       │                                           ▼
+                                                     │                                       Disputed
+                                                     │                                        ├──(Arbiter)──> Final / Void
+                                                     │                                        └──(7d timeout)──> Void
+                                                     └──(12h fallback + void/propose)──> Final / Void
 ```
 
 ---
 
-## V5.0 Gas Efficiency Benchmarks
+## Solana Anchor Program Overview (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`)
 
-| Operation | V4.1 Baseline | V5.0 Max-Optimized | Reduction |
-| --- | --- | --- | --- |
-| **Create + Seed + Init TWAP (Binary)** | ~380k – 450k gas | **~55k – 75k gas** *(~45k batch)* | **-83%** |
-| **Create + Seed + Init TWAP (Multi-5)** | ~650k – 800k gas | **~95k – 125k gas** *(~80k batch)* | **-84%** |
-| **Buy / Sell (Binary — Direct USDT)** | ~150k – 200k gas | **~55k – 70k gas** | **-64%** |
-| **Sell (Multi-5 — Hint Verified)** | ~230k – 320k gas | **~75k – 95k gas** | **-68%** |
-| **Close Trading** | 0 – 50k gas | **0 gas** (virtual `cutoffTime`) | **-100%** |
-| **Resolve + Sweep (Atomic)** | ~240k – 300k gas | **~40k – 55k gas** (0 ERC-20 transfer) | **-82%** |
-| **Redeem (Single / Batch Incremental)** | ~95k – 120k gas | **~45k / ~15k extra** (`delete` refund) | **-57% to -85%** |
+- **Phases 1–3 Complete on `solana/full-port`:** `agentic_market` (15 instructions, Anchor `1.2.2`, `20/20` Rust/LiteSVM tests) paired with the Solana off-chain read layer (`app/`), workers (`workers/`), and storefront (`agenticmarket/`).
+- **Two Distinct Pause Switches:** Per-market `pause(Some(market))` is strictly one-way (`PauseIsOneWay`, `72h` max → permissionless `Void`); global `pause(None)` / `unpause(None)` is a protocol-level authority switch blocking only `create_market` and `buy` (`72h` auto-expiry). Neither ever blocks `sell`, `redeem`, or `redeem_void`.
+- **Full Settlement Matrix:** See [Smart Contracts](/protocol/smart-contracts) and [Resolution, Disputes & Void Settlement](/protocol/resolution-and-twap-void).

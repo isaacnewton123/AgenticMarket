@@ -9,17 +9,17 @@ Security is foundational to Agentic Market's non-custodial design. We welcome re
 
 ## In-Scope Targets
 
-1. **Smart Contracts (`contract/src/`):** `BinaryEngine`, `EngineBase`, `AdapterRegistry`, core math/TWAP/LeakyBucket libraries, and any violation of `INV-1` through `INV-11`.
-2. **Agent Read Layer (`app/`):** Fresh-RPC bypasses, calldata manipulation, quote-vs-onchain discrepancies, MCP injection, or rate-limit bypasses.
-3. **Off-Chain Workers (`workers/`):** Prompt-injection firewall bypasses in the AI Curator/Resolver, Chainlink round bracketing bugs, or key-isolation violations.
-4. **Web Interfaces (`agenticmarket/` & `docs-site/`):** XSS, unauthorized script execution, or UI spoofing of unsigned calldata summaries.
+1. **Solana Anchor Program (`program/programs/agentic_market/src/`):** `agentic_market` instructions, PDA constraints, `math.rs`, `pyth.rs`, `PriceRing`, `token_interface` checks, and any violation of `INV-1` through `INV-11`.
+2. **Agent Read Layer (`app/`):** Fresh-RPC bypasses, unsigned Anchor transaction manipulation, quote-vs-onchain discrepancies, MCP injection, or rate-limit bypasses.
+3. **Off-Chain Workers (`workers/`):** Prompt-injection firewall bypasses in the AI Curator/Resolver, Pyth `PriceRing` bracketing bugs, or keypair-isolation violations.
+4. **Web Interfaces (`agenticmarket/` & `docs-site/`):** XSS, unauthorized script execution, or UI spoofing of unsigned transaction summaries.
 
 ### Out of Scope
 
-- Theoretical bugs requiring compromise of a user's own private key or local wallet device.
+- Theoretical bugs requiring compromise of a user's own secret key, seed phrase, or local wallet device.
 - Volumetric DDoS / flooding attacks against public RPC nodes or hosted interfaces.
 - Issues in third-party external dependencies without a demonstrated impact on Agentic Market.
-- Testnet mock contracts (`MockUSDT18`, `MockChainlinkFeed`, `MockAgentIdAdapter`) used strictly on chain `31337` or `DEPLOY_MOCKS=true` testnet runs.
+- Test-only LiteSVM mock helpers used strictly inside `program/programs/agentic_market/tests/`.
 
 ---
 
@@ -33,12 +33,12 @@ Report vulnerabilities privately via **GitHub Security Advisories** on the offic
 
 Please include:
 
-- Affected component, commit SHA, or contract/endpoint path.
-- Clear reproduction steps or a minimal Foundry PoC (`forge test`) demonstrating impact.
+- Affected component, commit SHA, or program instruction / endpoint path.
+- Clear reproduction steps or a minimal Rust LiteSVM test (`cargo test`) demonstrating impact.
 - Estimated severity and potential mitigation guidance.
 
 ---
 
 ## Safe Harbor
 
-We commit not to pursue legal action against researchers who conduct good-faith security research strictly within scope, avoid accessing or modifying third-party funds or live mainnet state, avoid service disruption, and report findings promptly through the private channel above.
+We commit not to pursue legal action against researchers who conduct good-faith security research strictly within scope, avoid accessing or modifying third-party funds or live network state, avoid service disruption, and report findings promptly through the private channel above.

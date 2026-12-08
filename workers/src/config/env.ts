@@ -1,6 +1,13 @@
-import type { Address, Hex } from "viem";
+import {
+  DEFAULT_DEVNET_USDC_MINT,
+  DEFAULT_PROGRAM_ID,
+  DEFAULT_PYTH_BTC_USD_FEED,
+  isValidSolanaAddress,
+  normalizeCluster,
+  type SolanaCluster,
+} from "../../../app/src/solana/program.ts";
 
-export type WorkerMode = "keeper" | "watcher" | "guardian" | "curator";
+export type WorkerMode = "keeper" | "resolver" | "watcher" | "guardian" | "curator";
 
 export interface LlmTierConfig {
   name: "nemotron-primary" | "nvidia-nim" | "gemini-flash";
@@ -10,48 +17,37 @@ export interface LlmTierConfig {
 }
 
 export interface WorkerConfig {
-  chainId: number;
+  chainId: SolanaCluster;
   allowMainnetBroadcast: boolean;
   rpcUrl: string;
   fallbackRpcUrls: string[];
   privateRpcUrl: string | null;
   privateRpcFallbackUrl: string | null;
-  binaryEngineAddress: Address;
-  adapterRegistryAddress: Address;
-  usdtAddress: Address;
-  btcUsdFeedAddress: Address;
-  keeperPrivateKey: Hex | null;
-  guardianPrivateKey: Hex | null;
-  resolverPrivateKey: Hex | null;
+  programId: string;
+  usdcMint: string;
+  pythBtcUsdFeed: string;
+  authorityKeypairRaw: string | null;
+  keeperKeypairRaw: string | null;
+  guardianKeypairRaw: string | null;
+  resolverKeypairRaw: string | null;
   pollIntervalMs: number;
+  checkpointIntervalSec: number;
   feedMaxStalenessSec: number;
-  minKeeperGasWei: bigint;
+  maxConfBps: number;
+  minKeeperSolLamports: bigint;
   activeFloatUnits: bigint;
   alertWebhookUrl: string | null;
   llmTiers: LlmTierConfig[];
   llmTimeoutMs: number;
 }
 
-const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
-const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
-const PRIVATE_KEY_RE = /^0x[0-9a-fA-F]{64}$/;
-
-function parseAddress(value: string | undefined, fallback: Address): Address {
+function parseSolanaPubkey(value: string | undefined, fallback: string, label: string): string {
   if (!value?.trim()) return fallback;
   const trimmed = value.trim();
-  if (!ADDRESS_RE.test(trimmed)) {
-    throw new Error(`Invalid EVM address in worker config: ${trimmed}`);
+  if (!isValidSolanaAddress(trimmed)) {
+    throw new Error(`Invalid Solana public key for ${label}: ${trimmed}`);
   }
-  return trimmed as Address;
-}
-
-function parseOptionalPrivateKey(value: string | undefined, name: string): Hex | null {
-  if (!value?.trim()) return null;
-  const trimmed = value.trim();
-  if (!PRIVATE_KEY_RE.test(trimmed)) {
-    throw new Error(`Invalid private key format for ${name} (expected 0x + 64 hex chars).`);
-  }
-  return trimmed as Hex;
+  return trimmed;
 }
 
 function parseIntEnv(value: string | undefined, fallback: number, min = 0): number {
@@ -78,36 +74,43 @@ function parseCsvList(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
+function defaultRpcForCluster(cluster: SolanaCluster): string {
+  if (cluster === "localnet") return "http://127.0.0.1:8899";
+  if (cluster === "mainnet-beta") return "https://api.mainnet-beta.solana.com";
+  return "https://api.devnet.solana.com";
+}
+
 /**
- * Loads validated operational configuration for a specific isolated worker process.
- * Enforces strict least-privilege key isolation and explicit mainnet broadcast gating.
+ * Loads validated operational configuration for a specific isolated Solana worker process.
+ * Enforces least-privilege key isolation and explicit mainnet-beta broadcast gating.
  */
 export function loadWorkerConfig(
   mode: WorkerMode,
   env: Record<string, string | undefined> = process.env,
 ): WorkerConfig {
-  const chainId = parseIntEnv(env.CHAIN_ID, 97, 1);
+  const chainId = normalizeCluster(env.CHAIN_ID);
   const allowMainnetBroadcast = (env.ALLOW_MAINNET_BROADCAST ?? "false").toLowerCase() === "true";
 
-  if (chainId === 56 && !allowMainnetBroadcast && mode !== "watcher") {
+  if (chainId === "mainnet-beta" && !allowMainnetBroadcast && mode !== "watcher") {
     throw new Error(
-      "Safety guard: CHAIN_ID=56 (BSC Mainnet) is blocked for signing workers unless ALLOW_MAINNET_BROADCAST=true is explicitly set by the Operator.",
+      "Safety guard: CHAIN_ID=mainnet-beta is blocked for signing workers unless ALLOW_MAINNET_BROADCAST=true is explicitly set by the Operator.",
     );
   }
 
-  // Least-privilege isolation: only read the key belonging to this worker mode.
-  const keeperPrivateKey =
+  // Least-privilege isolation: only read the keypair secret belonging to this worker mode.
+  const keeperKeypairRaw = mode === "keeper" ? env.KEEPER_KEYPAIR?.trim() || null : null;
+  const authorityKeypairRaw =
     mode === "keeper"
-      ? parseOptionalPrivateKey(env.KEEPER_PRIVATE_KEY, "KEEPER_PRIVATE_KEY")
-      : null;
-  const guardianPrivateKey =
+      ? env.AUTHORITY_KEYPAIR?.trim() || env.KEEPER_KEYPAIR?.trim() || null
+      : mode === "guardian"
+        ? env.AUTHORITY_KEYPAIR?.trim() || env.GUARDIAN_KEYPAIR?.trim() || null
+        : null;
+  const guardianKeypairRaw =
     mode === "guardian"
-      ? parseOptionalPrivateKey(env.GUARDIAN_PRIVATE_KEY, "GUARDIAN_PRIVATE_KEY")
+      ? env.GUARDIAN_KEYPAIR?.trim() || env.AUTHORITY_KEYPAIR?.trim() || null
       : null;
-  const resolverPrivateKey =
-    mode === "curator"
-      ? parseOptionalPrivateKey(env.RESOLVER_PRIVATE_KEY, "RESOLVER_PRIVATE_KEY")
-      : null;
+  const resolverKeypairRaw =
+    mode === "resolver" || mode === "curator" ? env.RESOLVER_KEYPAIR?.trim() || null : null;
 
   const llmTiers: LlmTierConfig[] = [];
   if (env.LLM_PRIMARY_URL?.trim()) {
@@ -138,20 +141,26 @@ export function loadWorkerConfig(
   return {
     chainId,
     allowMainnetBroadcast,
-    rpcUrl: env.RPC_URL?.trim() || "http://127.0.0.1:8545",
+    rpcUrl: env.RPC_URL?.trim() || defaultRpcForCluster(chainId),
     fallbackRpcUrls: parseCsvList(env.FALLBACK_RPC_URLS),
     privateRpcUrl: env.PRIVATE_RPC_URL?.trim() || null,
     privateRpcFallbackUrl: env.PRIVATE_RPC_FALLBACK_URL?.trim() || null,
-    binaryEngineAddress: parseAddress(env.BINARY_ENGINE_ADDRESS, ZERO_ADDRESS),
-    adapterRegistryAddress: parseAddress(env.ADAPTER_REGISTRY_ADDRESS, ZERO_ADDRESS),
-    usdtAddress: parseAddress(env.USDT_ADDRESS, ZERO_ADDRESS),
-    btcUsdFeedAddress: parseAddress(env.BTC_USD_FEED_ADDRESS, ZERO_ADDRESS),
-    keeperPrivateKey,
-    guardianPrivateKey,
-    resolverPrivateKey,
+    programId: parseSolanaPubkey(env.PROGRAM_ID, DEFAULT_PROGRAM_ID, "PROGRAM_ID"),
+    usdcMint: parseSolanaPubkey(env.USDC_MINT, DEFAULT_DEVNET_USDC_MINT, "USDC_MINT"),
+    pythBtcUsdFeed: parseSolanaPubkey(
+      env.PYTH_BTC_USD_FEED,
+      DEFAULT_PYTH_BTC_USD_FEED,
+      "PYTH_BTC_USD_FEED",
+    ),
+    authorityKeypairRaw,
+    keeperKeypairRaw,
+    guardianKeypairRaw,
+    resolverKeypairRaw,
     pollIntervalMs: parseIntEnv(env.POLL_INTERVAL_MS, 15_000, 500),
-    feedMaxStalenessSec: parseIntEnv(env.FEED_MAX_STALENESS_SEC, 7200, 60),
-    minKeeperGasWei: parseBigIntEnv(env.MIN_KEEPER_GAS_WEI, 50_000_000_000_000_000n),
+    checkpointIntervalSec: parseIntEnv(env.CHECKPOINT_INTERVAL_SEC, 120, 15),
+    feedMaxStalenessSec: parseIntEnv(env.FEED_MAX_STALENESS_SEC, 60, 5),
+    maxConfBps: parseIntEnv(env.MAX_CONF_BPS, 100, 1),
+    minKeeperSolLamports: parseBigIntEnv(env.MIN_KEEPER_SOL_LAMPORTS, 50_000_000n),
     activeFloatUnits: parseBigIntEnv(env.ACTIVE_FLOAT_UNITS, 1_120_000_000n),
     alertWebhookUrl: env.ALERT_WEBHOOK_URL?.trim() || null,
     llmTiers,

@@ -1,73 +1,86 @@
-import { privateKeyToAccount } from "viem/accounts";
 import { loadWorkerConfig, type WorkerMode } from "./config/env.ts";
-import { createWorkerPublicClient, createWorkerWalletClient } from "./lib/rpc-pool.ts";
-import { DraftVetoQueue } from "./services/curator-resolver.ts";
-import { runPriceEngineLaunchTick } from "./services/price-engine.ts";
+import { createWorkerRpcPool, parseSolanaKeypair } from "./lib/rpc-pool.ts";
+import { DraftVetoQueue, runResolverTick } from "./services/curator-resolver.ts";
+import { runKeeperTick } from "./services/price-engine.ts";
 import { checkGlobalSolvency, dispatchAlerts } from "./services/solvency-watcher.ts";
 
-function parseMode(argv: string[]): { mode: WorkerMode; once: boolean } {
+function parseCliArgs(argv: string[]): {
+  mode: WorkerMode;
+  once: boolean;
+  dryRun: boolean;
+} {
   let mode: WorkerMode = "watcher";
   let once = false;
+  let dryRun = process.env.WORKER_DRY_RUN?.trim().toLowerCase() === "true";
 
   for (const arg of argv) {
     if (arg.startsWith("--mode=")) {
       const value = arg.slice("--mode=".length) as WorkerMode;
       if (
         value === "keeper" ||
+        value === "resolver" ||
         value === "watcher" ||
         value === "guardian" ||
         value === "curator"
       ) {
         mode = value;
       } else {
-        throw new Error(`Unsupported --mode=${value}. Expected keeper|watcher|guardian|curator.`);
+        throw new Error(
+          `Unsupported --mode=${value}. Expected keeper|resolver|watcher|guardian|curator.`,
+        );
       }
     } else if (arg === "--once") {
       once = true;
+    } else if (arg === "--dry-run") {
+      dryRun = true;
     }
   }
-  return { mode, once };
+  return { mode, once, dryRun };
 }
 
 async function run() {
-  const { mode, once } = parseMode(process.argv.slice(2));
+  const { mode, once, dryRun } = parseCliArgs(process.argv.slice(2));
   const config = loadWorkerConfig(mode);
-  const publicClient = createWorkerPublicClient(config);
+  const rpcPool = createWorkerRpcPool(config);
 
   console.log(
     JSON.stringify({
       type: "WORKER_BOOT",
       mode,
       chainId: config.chainId,
-      binaryEngineAddress: config.binaryEngineAddress,
+      rpcUrl: config.rpcUrl,
+      programId: config.programId,
+      usdcMint: config.usdcMint,
+      pythBtcUsdFeed: config.pythBtcUsdFeed,
       once,
-      deployPipeline: "vps-gha",
+      dryRun,
     }),
   );
 
   if (mode === "watcher") {
     const tick = async () => {
       const report = await checkGlobalSolvency({
-        client: publicClient,
-        binaryEngineAddress: config.binaryEngineAddress,
-        usdtAddress: config.usdtAddress,
-        marketKeys: [],
+        rpcPool,
+        programId: config.programId,
         activeFloatUnits: config.activeFloatUnits,
-        minKeeperGasWei: config.minKeeperGasWei,
+        minKeeperSolLamports: config.minKeeperSolLamports,
       });
       console.log(
         JSON.stringify({
           type: "SOLVENCY_CHECK",
-          blockNumber: report.blockNumber.toString(),
+          slot: report.slot,
+          configInitialized: report.configInitialized,
           solvencyOk: report.solvencyOk,
           exactScalingOk: report.exactScalingOk,
+          vaultTokenUnits: report.vaultTokenUnits.toString(),
           vaultBalanceUnits: report.vaultBalanceUnits.toString(),
+          openMarketCount: report.openMarketCount,
           leakyBucketUtilizationPct: report.leakyBucketUtilizationPct,
           alertCount: report.alerts.length,
         }),
       );
       await dispatchAlerts(report.alerts, config.alertWebhookUrl);
-      if (!report.solvencyOk && once) process.exit(1);
+      if (!report.solvencyOk && once && !dryRun) process.exit(1);
     };
 
     await tick();
@@ -78,17 +91,23 @@ async function run() {
   }
 
   if (mode === "keeper") {
-    if (!config.keeperPrivateKey) {
-      throw new Error("KEEPER_PRIVATE_KEY is required in --mode=keeper.");
+    const keeperKeypair = config.keeperKeypairRaw
+      ? parseSolanaKeypair(config.keeperKeypairRaw)
+      : null;
+    const authorityKeypair = config.authorityKeypairRaw
+      ? parseSolanaKeypair(config.authorityKeypairRaw)
+      : keeperKeypair;
+    if (!dryRun && !keeperKeypair) {
+      throw new Error("KEEPER_KEYPAIR is required in --mode=keeper (unless --dry-run).");
     }
-    const walletClient = createWorkerWalletClient(config, config.keeperPrivateKey);
+
     const tick = async () => {
-      const res = await runPriceEngineLaunchTick({
-        publicClient,
-        walletClient,
-        binaryEngineAddress: config.binaryEngineAddress,
-        btcUsdFeedAddress: config.btcUsdFeedAddress,
-        feedMaxStalenessSec: config.feedMaxStalenessSec,
+      const res = await runKeeperTick({
+        rpcPool,
+        config,
+        authorityKeypair,
+        keeperKeypair,
+        dryRun,
       });
       console.log(JSON.stringify({ type: "KEEPER_TICK", ...res }));
     };
@@ -100,34 +119,56 @@ async function run() {
     return;
   }
 
-  if (mode === "guardian") {
-    if (!config.guardianPrivateKey) {
-      throw new Error("GUARDIAN_PRIVATE_KEY is required in --mode=guardian.");
+  if (mode === "resolver" || mode === "curator") {
+    const resolverKeypair = config.resolverKeypairRaw
+      ? parseSolanaKeypair(config.resolverKeypairRaw)
+      : null;
+    if (!dryRun && !resolverKeypair) {
+      throw new Error(`RESOLVER_KEYPAIR is required in --mode=${mode} (unless --dry-run).`);
     }
-    if (!config.privateRpcUrl) {
-      throw new Error(
-        "PRIVATE_RPC_URL (MEV-protected private RPC) is required in --mode=guardian.",
-      );
-    }
-    const guardianAddress = privateKeyToAccount(config.guardianPrivateKey).address;
-    console.log(
-      JSON.stringify({
-        type: "GUARDIAN_READY",
-        guardianAddress,
-        privateRpcConfigured: true,
-        fallbackConfigured: Boolean(config.privateRpcFallbackUrl),
-      }),
-    );
-    return;
-  }
-
-  if (mode === "curator") {
     const queue = new DraftVetoQueue();
     console.log(
       JSON.stringify({
-        type: "CURATOR_RESOLVER_READY",
+        type: "RESOLVER_READY",
+        mode,
         llmTiersConfigured: config.llmTiers.map((t) => t.name),
         queuedDrafts: queue.list().length,
+      }),
+    );
+
+    const tick = async () => {
+      const res = await runResolverTick({
+        rpcPool,
+        config,
+        resolverKeypair,
+        dryRun,
+      });
+      console.log(JSON.stringify({ type: "RESOLVER_TICK", ...res }));
+    };
+
+    await tick();
+    if (!once) {
+      setInterval(() => void tick(), config.pollIntervalMs);
+    }
+    return;
+  }
+
+  if (mode === "guardian") {
+    const raw = config.guardianKeypairRaw ?? config.authorityKeypairRaw;
+    if (!dryRun && !raw) {
+      throw new Error("GUARDIAN_KEYPAIR is required in --mode=guardian.");
+    }
+    if (!dryRun && !config.privateRpcUrl) {
+      throw new Error("PRIVATE_RPC_URL is required in --mode=guardian.");
+    }
+    const guardianPubkey = raw ? parseSolanaKeypair(raw).publicKey.toBase58() : "DRY_RUN";
+    console.log(
+      JSON.stringify({
+        type: "GUARDIAN_READY",
+        guardianPubkey,
+        privateRpcConfigured: Boolean(config.privateRpcUrl),
+        fallbackConfigured: Boolean(config.privateRpcFallbackUrl),
+        dryRun,
       }),
     );
   }

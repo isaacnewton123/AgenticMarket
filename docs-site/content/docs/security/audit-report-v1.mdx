@@ -1,9 +1,13 @@
 ---
-title: V1 BinaryEngine Audit Report
-description: Executive summary, remediated findings (M-01 through L-02), assembly verification, and deep invariant fuzzing results for BinaryEngine V5.0.
+title: V1 BinaryEngine Audit Report (Historical EVM Archive)
+description: Historical EVM audit summary (M-01 through L-02), archived for reference following the Solana Anchor overhaul (ADR-0004).
 ---
 
-An adversarial line-by-line security audit, assembly memory-safety review, differential ABI verification, and deep stateful invariant campaign were completed on `BinaryEngine`, `EngineBase`, `AdapterRegistry`, and all five core libraries.
+<Callout type="info" title="Historical EVM Archive — Superseded on Solana">
+  This report documents the legacy Solidity V1 audit of the retired EVM contracts prior to the full Solana Anchor (`agentic_market`) overhaul in [ADR-0004](/operations/adrs). Legacy Solidity sources were removed after Phase 3 verification; current Solana program security invariants and tests are documented in [11 Mandatory Invariants & Testing](/security/invariants-and-testing) and checked via `solana-mcp` `program_autofixer` (`0` open findings).
+</Callout>
+
+An adversarial line-by-line security audit, assembly memory-safety review, differential ABI verification, and deep stateful invariant campaign were completed on the historical `BinaryEngine`, `EngineBase`, `AdapterRegistry`, and all five core EVM libraries.
 
 ---
 

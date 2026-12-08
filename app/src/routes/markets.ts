@@ -63,7 +63,7 @@ export function createMarketsRoutes(service: ReadLayerService) {
           tags: ["Markets"],
           summary: "List indexed prediction markets",
           description:
-            "Filterable catalog of active, closed, or settled Agentic Market pools. Requests with engine=multi return HTTP 501 until V1.1.",
+            "Filterable catalog of active, closed, or settled Solana Agentic Market pools. Requests with engine=multi return HTTP 501 until V1.1.",
         },
       },
     )
@@ -113,7 +113,7 @@ export function createMarketsRoutes(service: ReadLayerService) {
           tags: ["Markets"],
           summary: "Get market Yes/No probability history & recent trades",
           description:
-            "Returns chronological Yes/No probability points (0..10000 bps) reconstructed from MarketCreated + Trade logs, plus newest-first recent trades.",
+            "Returns chronological Yes/No probability points (0..10000 bps) and newest-first recent trades.",
         },
       },
     )
@@ -141,7 +141,7 @@ export function createMarketsRoutes(service: ReadLayerService) {
           tags: ["Markets"],
           summary: "Get live OHLC candles & target-price delta for crypto price markets",
           description:
-            "Returns strictly-increasing OHLC candles, on-chain Chainlink targetPrice, live currentPrice, and deltaUsd/deltaPercent.",
+            "Returns strictly-increasing OHLC candles, on-chain Pyth targetPrice, live currentPrice, and deltaUsd/deltaPercent.",
         },
       },
     )
@@ -169,7 +169,7 @@ export function createMarketsRoutes(service: ReadLayerService) {
           tags: ["Markets"],
           summary: "List historical Final & Void markets for calibration",
           description:
-            "Returns settled markets with winning outcomes, Chainlink endPrice or frozen TWAP, and evidence hashes.",
+            "Returns settled markets with winning outcomes, Pyth endPrice or frozen TWAP, and evidence hashes.",
         },
       },
     );

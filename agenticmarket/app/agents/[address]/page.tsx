@@ -8,9 +8,9 @@ import { fetchAgentPortfolio } from "../../../lib/api";
 import {
   formatBps,
   formatUnits,
-  formatUsdt,
-  isValidEvmAddress,
-  truncateHex,
+  formatUsdc,
+  isValidSolanaAddress,
+  truncateAddress,
 } from "../../../lib/format";
 import type { AddressString } from "../../../lib/types";
 
@@ -20,7 +20,7 @@ async function AgentPortfolioContent({
   paramsPromise: Promise<{ address: string }>;
 }) {
   const { address } = await paramsPromise;
-  if (!isValidEvmAddress(address)) {
+  if (!isValidSolanaAddress(address)) {
     return (
       <div className="rounded-xl border border-down/30 bg-surface p-8 text-center">
         <h2 className="text-sm font-semibold text-down">Invalid Wallet Address</h2>
@@ -53,7 +53,7 @@ async function AgentPortfolioContent({
           <div className="flex items-center gap-2.5">
             <LuWallet className="h-5 w-5 text-accent" />
             <h1 className="font-mono text-sm font-bold text-ink sm:text-base">
-              {truncateHex(p.address, 10, 8)}
+              {truncateAddress(p.address, 10, 8)}
             </h1>
             {p.isHouseAgent && (
               <span className="rounded-full border border-hairline bg-elevated px-2 py-0.5 text-[10px] font-medium text-ink-secondary">
@@ -68,7 +68,7 @@ async function AgentPortfolioContent({
           <div>
             <div className="text-[11px] text-ink-muted">Active Position Value</div>
             <div className="mt-1 font-mono text-lg font-bold text-ink">
-              {formatUsdt(totalOpenBasis)}
+              {formatUsdc(totalOpenBasis)}
             </div>
           </div>
           <div>
@@ -76,7 +76,7 @@ async function AgentPortfolioContent({
             <div
               className={`mt-1 font-mono text-lg font-bold ${pnlPositive ? "text-up" : "text-down"}`}
             >
-              {formatUsdt(p.realizedPnlUnits, { signed: true })}
+              {formatUsdc(p.realizedPnlUnits, { signed: true })}
             </div>
           </div>
           <div>
@@ -136,7 +136,7 @@ async function AgentPortfolioContent({
                       {formatUnits(pos.shares1Units)}
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-ink-secondary">
-                      {formatUsdt(pos.netCostBasisUnits)}
+                      {formatUsdc(pos.netCostBasisUnits)}
                     </td>
                   </tr>
                 ))}
@@ -181,11 +181,11 @@ async function AgentPortfolioContent({
                     </td>
                     <td className="px-4 py-3 font-mono">
                       <Link href={`/market/${tr.marketId}`} className="text-ink hover:text-accent">
-                        {truncateHex(tr.marketId, 10, 6)}
+                        {truncateAddress(tr.marketId, 10, 6)}
                       </Link>
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-ink">
-                      {formatUsdt(tr.collateralUnits)}
+                      {formatUsdc(tr.collateralUnits)}
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-ink-secondary">
                       {formatUnits(tr.sharesUnits)}

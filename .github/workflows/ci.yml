@@ -7,13 +7,6 @@ on:
   pull_request:
     branches:
       - main
-  workflow_dispatch:
-    inputs:
-      run_deep_invariants:
-        description: "Run extended CI invariant fuzzing profile (1,024 runs x 128 depth)"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -23,46 +16,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  contracts:
-    name: Smart Contracts (Foundry)
+  program:
+    name: Solana Anchor Program (Lint & Unit Tests)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (1.89.0)
+        uses: dtolnay/rust-toolchain@master
         with:
-          submodules: recursive
+          toolchain: "1.89.0"
+          components: rustfmt, clippy
 
-      - name: Install Foundry toolchain
-        uses: foundry-rs/foundry-toolchain@v1
+      - name: Check Rust formatting
+        working-directory: program
+        run: cargo fmt --check
 
-      - name: Check Solidity formatting
-        working-directory: contract
-        run: forge fmt --check
-
-      - name: Build contracts and enforce EIP-170 size limit
-        working-directory: contract
+      - name: Install Solana CLI (4.3.2) & Anchor CLI (1.2.2)
         run: |
-          forge build --sizes
-          BYTECODE=$(forge inspect BinaryEngine deployedBytecode | tr -d '\n' | sed 's/^0x//')
-          RUNTIME_BYTES=$((${#BYTECODE} / 2))
-          echo "BinaryEngine runtime bytecode: ${RUNTIME_BYTES} B / 24576 B (EIP-170)"
-          if [ "${RUNTIME_BYTES}" -gt 24576 ]; then
-            echo "::error::BinaryEngine exceeds EIP-170 24,576-byte limit (${RUNTIME_BYTES} B)"
-            exit 1
-          fi
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.2/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/otter-sec/anchor/releases/download/v1.2.2/anchor-1.2.2-x86_64-unknown-linux-gnu" -o "$HOME/.local/bin/anchor"
+          chmod +x "$HOME/.local/bin/anchor"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Run unit, gas, attack & audit regression tests
-        working-directory: contract
-        run: forge test --no-match-contract BinaryEngineInvariantTest -vv
+      - name: Build Solana program SBF artifact
+        working-directory: program
+        run: |
+          solana --version
+          anchor --version
+          NO_DNA=1 anchor build
 
-      - name: Run stateful 11-invariant suite (default profile)
-        working-directory: contract
-        run: forge test --match-contract BinaryEngineInvariantTest -vv
+      - name: Run Clippy with warnings denied
+        working-directory: program
+        run: cargo clippy --all-targets -- -D warnings
 
-      - name: Run deep CI invariant fuzzing (on-demand)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_deep_invariants }}
-        working-directory: contract
-        run: forge test --profile ci --match-contract BinaryEngineInvariantTest -vv
+      - name: Run program math unit tests
+        working-directory: program
+        run: cargo test --lib
 
   api-and-workers:
     name: Agent Read Layer API & Workers
@@ -70,18 +63,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
-
-      - name: Install Foundry toolchain (Anvil for live E2E tests)
-        uses: foundry-rs/foundry-toolchain@v1
-
-      - name: Compile contracts for Anvil E2E tests
-        working-directory: contract
-        run: forge build
 
       - name: Install workspace dependencies
         run: |
@@ -150,14 +134,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
-
-      - name: Install Foundry toolchain
-        uses: foundry-rs/foundry-toolchain@v1
 
       - name: Install monorepo dependencies
         run: |
@@ -181,7 +160,7 @@ jobs:
             docs-site/lib \
             docs-site/source.config.ts
 
-      - name: Run security & brand compliance gate
+      - name: Run security, zero-gate & brand compliance gate
         run: |
           bun -e '
             import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -224,22 +203,22 @@ jobs:
             ];
             const apiSourceFiles = walk("app/src");
 
-            // 1. Zero wallet-connect / auth libraries in storefront & docs portal
+            // 1. Zero wallet-connect / auth / adapter libraries in storefront & docs portal
             checkFiles(
               webSourceFiles,
-              /\b(wagmi|rainbowkit|walletconnect|next-auth|@privy-io|@web3modal|lucide-react)\b/i,
+              /\b(wagmi|rainbowkit|walletconnect|next-auth|@privy-io|@web3modal|lucide-react)\b|@solana\/wallet-adapter/i,
               "FORBIDDEN_WEB_DEP",
             );
             checkFiles(
               docsSourceFiles,
-              /\b(wagmi|rainbowkit|walletconnect|next-auth|@privy-io|@web3modal)\b/i,
+              /\b(wagmi|rainbowkit|walletconnect|next-auth|@privy-io|@web3modal)\b|@solana\/wallet-adapter/i,
               "FORBIDDEN_DOCS_DEP",
             );
 
             // 2. Zero private key or signing flows in public API, storefront & docs portal
             checkFiles(
               [...apiSourceFiles, ...webSourceFiles, ...docsSourceFiles],
-              /\b(privateKeyToAccount|eth_sendTransaction|eth_requestAccounts|signTransaction|sendRawTransaction)\b/,
+              /\b(privateKeyToAccount|eth_sendTransaction|eth_requestAccounts|signTransaction|sendRawTransaction|Keypair\.fromSecretKey|signAndSendTransaction|sendAndConfirmTransaction|partialSign)\b/,
               "FORBIDDEN_SIGNING_API",
             );
 
@@ -250,6 +229,13 @@ jobs:
               "FORBIDDEN_BRAND_TERM",
             );
 
+            // 4. Zero Agent ID / AdapterRegistry gate references in public API & storefront
+            checkFiles(
+              [...apiSourceFiles, ...webSourceFiles],
+              /AdapterRegistry|\bAgent ID\b/i,
+              "FORBIDDEN_GATE_TERM",
+            );
+
             console.log(`COMPLIANCE_HITS=${violations.length}`);
             if (violations.length > 0) {
               for (const v of violations) console.error(v);
@@ -257,10 +243,7 @@ jobs:
             }
           '
 
-      - name: Build contracts & storefront for full-stack smoke test
+      - name: Build storefront & run Solana Devnet API + worker smoke test
         run: |
-          (cd contract && forge build)
           (cd agenticmarket && bun run build)
-
-      - name: Run full-stack Anvil + API + Storefront smoke test
-        run: bun scripts/dev-local.ts --smoke-test
+          bun scripts/dev-local.ts --smoke-test

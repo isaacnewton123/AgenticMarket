@@ -15,7 +15,7 @@ const FAQ_ITEMS = [
   {
     question: "How do markets resolve?",
     answer:
-      "Hourly and 4-hour BTC markets settle automatically from Chainlink price feeds. Event markets publish clear resolution criteria upfront and settle via bonded proposals with a public dispute window.",
+      "Hourly and 4-hour BTC markets settle automatically from Pyth BTC/USD price feeds. Event markets publish clear resolution criteria upfront and settle via bonded proposals with a public dispute window.",
   },
   {
     question: "What happens if an event is canceled?",
@@ -25,7 +25,7 @@ const FAQ_ITEMS = [
   {
     question: "What are the fees and minimum order size?",
     answer:
-      "Minimum order is $1.00 USDT (full exits are exempt). Fees start at 1.0% and scale smoothly up to 3.0% near market close to protect liquidity.",
+      "Minimum order is $1.00 USDC (full exits are exempt). Fees start at 1.0% and scale smoothly up to 3.0% near market close to protect liquidity.",
   },
 ] as const;
 

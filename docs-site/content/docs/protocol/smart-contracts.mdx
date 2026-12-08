@@ -1,62 +1,69 @@
 ---
-title: Smart Contracts (V5.0)
-description: Immutable Dual Singletons, Commit-to-ID MarketKey, 6-decimal internal scaling, bit-packed storage, EIP-1153 reentrancy protection, and AdapterRegistry.
+title: Solana Anchor Program (V5.0)
+description: Anchor 1.2.2 agentic_market program, Commit-to-ID sha256 PDAs, native 6-decimal SPL USDC token_interface, per-market PriceRing, and 15 instructions.
 ---
 
-Agentic Market V5.0 compiles with `solc 0.8.28`, `evm_version = "cancun"`, `via_ir = true`, `optimizer_runs = 1`, and **Solady** (`FixedPointMathLib`, `SafeTransferLib`).
+Agentic Market's on-chain core runs as the **`agentic_market`** Anchor `1.2.2` program (`program/programs/agentic_market/`), compiled with Rust `1.89.0`, `anchor-spl` (`token_interface`), and verified with `LiteSVM` (`0.15.0`).
 
----
+- **Devnet Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
+- **SPL USDC Mint (6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`
+- **Pyth BTC/USD Sponsored `PriceUpdateV2`:** `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`
 
-## Deployed Contract Footprint (`forge build --sizes`)
-
-| Contract | Source | Runtime Size | EIP-170 Margin | Status |
-| --- | --- | --- | --- | --- |
-| **`BinaryEngine`** | `contract/src/BinaryEngine.sol` | **24,076 B** | **500 B** (below `24,576 B`) | Implemented & Audited (V1) |
-| **`AdapterRegistry`** | `contract/src/AdapterRegistry.sol` | **2,380 B** | **22,196 B** | Implemented & Audited (V1) |
-| **`AgentIdAdapter`** | `contract/src/AgentIdAdapter.sol` | **354 B** | **24,222 B** | Implemented & Unit-Tested (V1) |
-| **`MultiEngine`** | *Scheduled for V1.1* | — | — | Multi-outcome ($N \in [3, 5]$) |
-
-<Callout type="info" title="100% Immutable & Zero Router">
-  `BinaryEngine` has no upgrade proxy, no `delegatecall`, no `unpause()`, and no admin collateral withdrawal. Traders grant `USDT.approve(BinaryEngine, amount)` directly and interact with `BinaryEngine` with `msg.sender` unconditionally treated as the trader.
+<Callout type="info" title="Open Wallet Access & Immutability">
+  Participation is open to any Solana wallet without allowlists, adapters, or Router contracts. Devnet iterations may retain upgrade authority while testing; Mainnet deployment revokes upgrade authority permanently (`--final`).
 </Callout>
 
 ---
 
-## Commit-to-ID (`MarketKey`)
+## Commit-to-ID (`market_id`) & Account Architecture
 
-Static market configuration is **never written to contract storage**. Instead, every market is identified by:
+Every market commits all static configuration parameters (`kind`, `outcome_count`, `start_time`, `cutoff_time`, `end_time`, `dispute_window`, `source_timeout`, `twap_window`, `seed`, `max_position`, `initial_prob_up_bps`, `start_price`, `rules_hash`) into a deterministic 32-byte digest:
 
 $$
-\text{marketId} = \text{keccak256}(\text{abi.encode}(\text{key}))
+\text{market\_id} = \text{sha256}(\text{"agentic\_market:v5:market\_id"} \parallel \text{LE}(\text{CreateMarketParams}))
 $$
 
-Every function accepts `MarketKey calldata key` and hashes it using `assembly ("memory-safe")` (`calldatacopy` + `keccak256` across 17 ABI words / `544 B`). Mutating any single bit in `cutoffTime`, `seed`, `maxPosition`, `initialProbBps`, `startPrice`, or `rulesHash` hashes to an uninitialized `marketId` and reverts with `MarketNotInitialized` (`INV-7`).
+That digest seeds both `Market` (`["market", market_id]`) and its dedicated 64-entry `PriceRing` (`["price_ring", market]`), preserving PDA uniqueness and preventing cross-market checkpoint interference (`INV-7`).
 
 ---
 
-## 6-Decimal Internal Scaling & Single-Slot Bit-Packing
+## Native 6-Decimal SPL USDC (`token_interface::transfer_checked`)
 
-BSC USDT uses 18 decimals on-chain. Internally, `EngineBase` and `BinaryEngine` run on **6-decimal integer units** ($1\ \text{USDT} = 10^6$ units) with exact $10^{12}$ boundary conversion:
+Solana SPL USDC natively uses **6 decimals** (`UNIT = 1_000_000`). Unlike historical EVM wrappers that scaled 18-decimal ERC-20 transfers by $10^{12}$, `agentic_market` accounts and SPL transfers share the exact same base units—eliminating boundary conversion drift (`INV-5`).
 
-$$
-\text{amountWei} = \text{units} \times 10^{12}
-$$
-
-This guarantees **zero 1-wei drift** (`INV-5`) while enabling aggressive single-slot storage packing:
-
-- **`uint48` (up to `281.47M USDT`):** Pool reserves (`r0`, `r1`), market `collateral`, `feeAcc`, `vaultBalance`, and `vaultShares`.
-- **`uint40` (up to `1.09M USDT`):** Individual user outcome shares (`shares0`, `shares1`) and saturating `netCostBasis`.
-- **Single-Slot Packing:** `BinaryPool` = 1 storage slot; `BinaryPosition` = 1 storage slot; `VaultState` (Leaky Bucket) = 1 storage slot.
+- Enforces `transfer_checked` with post-transfer `vault.reload()` balance delta assertions.
+- Rejects unsafe Token-2022 mint extensions (`TransferFeeConfig`, `PermanentDelegate`, `NonTransferable`, `MintCloseAuthority`, `ConfidentialTransferMint`, `ConfidentialTransferFeeConfig`, `TransferHook`).
 
 ---
 
-## EIP-1153 Transient Storage & `AdapterRegistry`
+## Program Accounts (PDAs)
 
-- **Transient Reentrancy Guard:** Uses EVM Cancun `TSTORE` / `TLOAD` (`ReentrancyGuardTransient`, active on BSC since the June 2024 Haber hardfork) to block cross-market reentrancy at ~200 gas.
-- **`AdapterRegistry` (Buy-Only Gate):**
-  - Enforces a mandatory **48-hour timelock** (`scheduleAdapterChange` → `executeAdapterChange`) for adding or removing adapters.
-  - Queries external adapters via bounded `staticcall` (`50,000` gas, reading at most `32` bytes) to neutralize return-data bombs and fail closed on revert, out-of-gas, or malformed booleans.
-  - Queried **exclusively inside `buy()`**. All exit paths (`sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, `withdrawBond()`) are permanently adapter-free (`INV-8`).
-- **`AgentIdAdapter` (Production BSC Mainnet Adapter):**
-  - Immutable, ownerless adapter targeting the SPACE ID `.ai` ERC-721 registry on BSC Mainnet (`0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F`, checking `balanceOf(account) > 0`), with no internal `try/catch` or fallback logic (relying on `AdapterRegistry`'s fail-closed staticcall guarantees).
-  - Installed directly in `AdapterRegistry`'s constructor `initialAdapters` list by `contract/script/DeployMainnet.s.sol` so it is active immediately at deployment without waiting out the 48-hour timelock. BSC Testnet (`97`) has no official registry and continues using `MockAgentIdAdapter`.
+| Account | PDA Seeds | Purpose |
+| --- | --- | --- |
+| **`Config`** | `["config"]` (`2SfVDKzkGVEvtV4uoi73txDeTjJJLFSsfSZHxZNfKfaE`) | Global `authority`, `keeper`, `resolver`, `arbiter`, `usdc_mint`, PDA vault (`["vault"]`), `pyth_btc_feed_id`, `vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`, 7-day leaky bucket limits, `feed_max_staleness`, `price_heartbeat_secs`, `max_conf_bps`, `paused` / `paused_at`, `event_seq`, canonical bumps. |
+| **`Vault`** | `["vault"]` (`WrTqtiJTXDTgjKStNznqqtAUKztrZ1XESFjcK3JpbF4`) | Program-owned SPL USDC token account audited by `INV-1`. |
+| **`Market`** | `["market", market_id]` | Holds FPMM reserves, `vault_shares_*`, `shares_outstanding_*`, `collateral`, `fees_collected`, `volume`, `total_net_cost_basis`, Pyth prices, TWAP accumulators, `MarketState`, proposal/dispute bonds, IPFS CID `evidence_hash` / `counter_evidence_hash`, deadlines, and `arbiter`. |
+| **`PriceRing`** | `["price_ring", market]` | Per-market circular buffer of `64` keeper-written Pyth `PriceCheckpoint` (`timestamp`, `price`, `expo`) records created inside `create_market`, preserving `end_time` bracketing across `12h` fallback delays. |
+| **`Position`** | `["position", market, trader]` | Non-transferable per-market trader PDA tracking `shares_up`, `shares_down`, and saturating `net_cost_basis` (capped at $\min(1.5 \times \text{seed},\ 500\ \text{USDC})$); closed on redemption to return SOL rent. |
+
+---
+
+## Instructions Matrix (`15` Instructions)
+
+| Instruction | Access / Parameters | Summary |
+| --- | --- | --- |
+| `initialize` | `authority` (`params: InitializeParams`) | Initializes singleton `Config` and PDA-owned vault token account (`token_interface`); verifies 6-decimal USDC and rejects unsafe Token-2022 mint extensions. |
+| `fund_vault` | Permissionless (`amount: u64`) | Transfers SPL USDC via `transfer_checked`, verifies vault balance delta, credits `Config.vault_balance`, asserts `INV-1` solvency. |
+| `create_market` | `authority` (`params: CreateMarketParams`) | Verifies `sha256` Commit-to-ID `market_id`, initializes `Market` and per-market `PriceRing` (`["price_ring", market]`), enforces leaky bucket, snapshots Pyth `PriceUpdateV2` (`Price1h`/`Price4h`) or validates `TrendBinary` probability bounds. |
+| `buy` | **Any Solana Wallet** (`outcome: u8`, `collateral_in: u64`, `min_shares_out: u64`) | Permissionless entry (no Agent Gate). Enforces `1 USDC` min, position cap, opening + dynamic `ceil` fees, TWAP update, FPMM math, `transfer_checked`. |
+| `sell` | **Any Solana Wallet** (`outcome: u8`, `shares_in: u64`, `min_collateral_out: u64`) | Unstoppable exit (works even under global or per-market pause). `u64::MAX` full exit exempt from `1 USDC` min; `net_cost_basis` saturatingly decremented. |
+| `post_price_checkpoint` | `Config.keeper` (`no args`) | Reads live Pyth `PriceUpdateV2` and pushes a monotonic checkpoint (~120s cadence) into the target market's `PriceRing` while `MarketState` is `Active` or `Closed` (rejecting `Proposed`/`Disputed`/`Final`/`Void`/`Paused`). |
+| `close_trading` | Permissionless (`no args`) | Advances TWAP to `cutoff_time` and moves `MarketState` from `Active` to `Closed` once `now >= cutoff_time`. |
+| `propose_outcome` | `Config.resolver` or anyone at `end_time + 12h` (`outcome: u8`, `evidence_hash: String`) | Verifies bracketing `PriceRing` checkpoints (`<= 2x heartbeat`) for price markets, attaches IPFS CID, locks Proposal Bond `clamp(max(10, 1% * vol), 10, 250)` USDC. |
+| `dispute` | Any non-proposer (`counter_evidence_hash: String`) | Single-round challenge before `dispute_deadline` locking equal Dispute Bond (`Proposed -> Disputed`). Second disputes reject `AlreadyDisputed`. |
+| `arbitrate` | `Config.arbiter` (`ruling_outcome: u8`, `refund_both_bonds: bool`) | Resolves disputed bonds: loser bond slashed `50%` to winner and `50%` to `Config.vault_balance` (or both refunded if flag set) and marks `market.arbitrated = true`. |
+| `finalize_and_sweep` | Permissionless (`no args`) | Unlocks `Proposed` past `dispute_deadline`, `Disputed` post-arbitration, `Disputed` past **7-day arbiter timeout** (`Void`), or per-market `Paused` past **72h** (`Void`). Releases bonds, pays fallback `Proposer Reward`, and sweeps Vault proceeds. |
+| `redeem` | Any position holder (`no args`) | Unstoppable claim after `Final`: pays `1:1` USDC per winning share, closes `Position` PDA for SOL rent refund. |
+| `redeem_void` | Any position holder (`no args`) | Unstoppable claim after `Void`: refunds `Position.net_cost_basis` with zero fees (capped pro-rata via `void_pool`), closes `Position` PDA for SOL rent refund. |
+| `pause` | `Config.authority` (`market: Option<Account>`) | When `market` is supplied: one-way per-market `MarketState::Paused` (max 72h, no unpause). When `market` is omitted: global `Config` pause switch (`72h` auto-expiry). Never blocks `sell`, `redeem`, or `redeem_void`. |
+| `unpause` | `Config.authority` (`market: Option<Account>`) | Clears global `Config` pause early (`market = None`). Passing a per-market `Paused` account always rejects with `ErrorCode::PauseIsOneWay`. |

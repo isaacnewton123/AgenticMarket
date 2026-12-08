@@ -1,19 +1,20 @@
-import type { Address, Hex, PublicClient, WalletClient } from "viem";
-import { BinaryEngineAbi } from "../../../app/src/abi/BinaryEngine.ts";
+import type { Keypair } from "@solana/web3.js";
 import {
-  createViemChainlinkReader,
-  findBracketingRound,
-  readFreshStartPrice,
-} from "../lib/chainlink.ts";
-import {
-  buildPriceMarketKey,
-  type CanonicalMarketRules,
+  accountDiscriminatorBase58,
+  buildCreateMarketInstruction,
+  buildPostPriceCheckpointInstruction,
   computeMarketId,
-  type MarketKeyTuple,
-} from "../lib/market-rules.ts";
-
-export const MAX_LAUNCH_BATCH = 10;
-export const MAX_RESOLVE_BATCH = 15;
+  decodeMarketAccount,
+  decodePriceRingAccount,
+  deriveMarketPda,
+  derivePriceRingPda,
+  formatPythPriceUsd,
+  normalizePythPrice8,
+} from "../../../app/src/solana/program.ts";
+import type { WorkerConfig } from "../config/env.ts";
+import { buildPriceMarketParams, type CanonicalMarketRules } from "../lib/market-rules.ts";
+import { readFreshPythBtcPrice } from "../lib/pyth.ts";
+import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
 
 export interface ScheduledPriceSlot {
   horizon: "1h" | "4h";
@@ -24,7 +25,7 @@ export interface ScheduledPriceSlot {
 
 /**
  * Computes deterministic UTC-aligned BTC 1h and 4h launch slots for a given unix timestamp.
- * - 1h markets align to HH:00:00 UTC (cutoff +55m, end +60m)
+ * - 1h markets align to HH:00:00 UTC (cutoff +55m [5m before end], end +60m)
  * - 4h markets align to 00/04/08/12/16/20:00 UTC (cutoff +3h45m, end +4h)
  */
 export function computeAlignedPriceSlots(nowSec: number): ScheduledPriceSlot[] {
@@ -50,244 +51,257 @@ export function computeAlignedPriceSlots(nowSec: number): ScheduledPriceSlot[] {
   return slots;
 }
 
-function formatPrice8(price: bigint): string {
-  const whole = price / 10n ** 8n;
-  const frac = ((price % 10n ** 8n) / 10n ** 6n).toString().padStart(2, "0");
+function formatPrice8(price8: bigint): string {
+  const whole = price8 / 10n ** 8n;
+  const frac = ((price8 % 10n ** 8n) / 10n ** 6n).toString().padStart(2, "0");
   return `$${whole.toLocaleString("en-US")}.${frac}`;
 }
 
 export function buildPriceMarketRules(
   horizon: "1h" | "4h",
-  startPrice: bigint,
+  startPrice8: bigint,
   estimatedEndTime: number,
 ): CanonicalMarketRules {
   const label = horizon === "1h" ? "1H" : "4H";
   const endIso = new Date(estimatedEndTime * 1000).toISOString().slice(11, 16);
   return {
     version: "1.0",
-    question: `BTC/USD ${label} >= ${formatPrice8(startPrice)} at ${endIso} UTC?`,
+    question: `BTC/USD ${label} >= ${formatPrice8(startPrice8)} at ${endIso} UTC?`,
     outcomes: ["UP", "DOWN"],
-    truthSources: ["https://data.chain.link/feeds/bsc/mainnet/btc-usd"],
-    resolutionLogic: `Resolves UP (outcome 0) if the bracketing Chainlink BTC/USD round at or before ${endIso} UTC has answer >= startPrice (${startPrice.toString()}); otherwise DOWN (outcome 1).`,
+    truthSources: ["https://pyth.network/price-feeds/crypto-btc-usd"],
+    resolutionLogic: `Resolves UP (outcome 0) if the bracketing Pyth PriceRing checkpoint at or before ${endIso} UTC has price >= startPrice (${formatPrice8(startPrice8)}); otherwise DOWN (outcome 1).`,
     tieRule: "Exact tie (endPrice == startPrice) resolves UP (outcome 0).",
     voidConditions: [
-      "Chainlink feed remains stale past sourceTimeout (24h)",
-      "Emergency Guardian pause followed by Rapid VOID or pause expiry",
+      "Pyth BTC/USD checkpoints missing or stale past 2x heartbeat at endTime",
+      "Emergency Guardian pause followed by Rapid VOID or 72h pause expiry",
     ],
   };
 }
 
-export interface BatchSubmitResult {
-  submittedIds: Hex[];
-  skippedIds: Array<{ marketId: Hex; reason: string }>;
-  txHashes: Hex[];
+export interface KeeperTickResult {
+  dryRun: boolean;
+  pythPriceUsd: number;
+  pythPublishTime: number;
+  launchedMarketIds: `0x${string}`[];
+  checkpointMarketIds: `0x${string}`[];
+  skipped: Array<{ marketId: `0x${string}`; reason: string }>;
+  signatures: string[];
 }
 
 /**
- * Pre-simulates a batch of MarketKeys for launchPriceMarketBatch (max 10/tx).
- * If a batch simulation reverts, isolates valid keys individually so one stale/duplicate
- * key never stalls the entire launch queue.
+ * Solana Keeper tick:
+ * 1. Launches hourly UTC-aligned BTC Price1h (and Price4h at 4h boundaries) with live Pyth startPrice.
+ * 2. Writes Pyth price checkpoints into every Active/Closed Price market's per-market `PriceRing` every 120s.
  */
-export async function launchPriceMarketsSafe(params: {
-  publicClient: PublicClient;
-  walletClient: WalletClient;
-  binaryEngineAddress: Address;
-  keys: MarketKeyTuple[];
-}): Promise<BatchSubmitResult> {
-  const submittedIds: Hex[] = [];
-  const skippedIds: Array<{ marketId: Hex; reason: string }> = [];
-  const txHashes: Hex[] = [];
-  const account = params.walletClient.account;
-  if (!account) throw new Error("Keeper walletClient requires a configured account.");
-
-  for (let i = 0; i < params.keys.length; i += MAX_LAUNCH_BATCH) {
-    const chunk = params.keys.slice(i, i + MAX_LAUNCH_BATCH);
-    try {
-      await params.publicClient.simulateContract({
-        address: params.binaryEngineAddress,
-        abi: BinaryEngineAbi,
-        functionName: "launchPriceMarketBatch",
-        args: [chunk],
-        account,
-      });
-      const hash = await params.walletClient.writeContract({
-        address: params.binaryEngineAddress,
-        abi: BinaryEngineAbi,
-        functionName: "launchPriceMarketBatch",
-        args: [chunk],
-        account,
-        chain: params.walletClient.chain,
-      });
-      txHashes.push(hash);
-      for (const k of chunk) submittedIds.push(computeMarketId(k));
-    } catch {
-      // Isolate individual keys so one bad/already-launched market does not block valid keys
-      const validKeys: MarketKeyTuple[] = [];
-      for (const key of chunk) {
-        const marketId = computeMarketId(key);
-        try {
-          await params.publicClient.simulateContract({
-            address: params.binaryEngineAddress,
-            abi: BinaryEngineAbi,
-            functionName: "launchPriceMarket",
-            args: [key],
-            account,
-          });
-          validKeys.push(key);
-        } catch (err) {
-          skippedIds.push({
-            marketId,
-            reason: err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
-      if (validKeys.length > 0) {
-        const hash = await params.walletClient.writeContract({
-          address: params.binaryEngineAddress,
-          abi: BinaryEngineAbi,
-          functionName: "launchPriceMarketBatch",
-          args: [validKeys],
-          account,
-          chain: params.walletClient.chain,
-        });
-        txHashes.push(hash);
-        for (const k of validKeys) submittedIds.push(computeMarketId(k));
-      }
-    }
-  }
-
-  return { submittedIds, skippedIds, txHashes };
-}
-
-/**
- * Deterministic zero-AI BTC 1h/4h price market launch tick.
- */
-export async function runPriceEngineLaunchTick(params: {
-  publicClient: PublicClient;
-  walletClient: WalletClient;
-  binaryEngineAddress: Address;
-  btcUsdFeedAddress: Address;
-  feedMaxStalenessSec: number;
+export async function runKeeperTick(params: {
+  rpcPool: SolanaRpcPool;
+  config: WorkerConfig;
+  authorityKeypair: Keypair | null;
+  keeperKeypair: Keypair | null;
+  dryRun?: boolean;
   nowSec?: number;
-}): Promise<BatchSubmitResult> {
+}): Promise<KeeperTickResult> {
+  const dryRun = Boolean(params.dryRun);
   const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
-  const reader = createViemChainlinkReader(params.publicClient, params.btcUsdFeedAddress);
-  const fresh = await readFreshStartPrice(
-    reader,
-    BigInt(nowSec),
-    BigInt(params.feedMaxStalenessSec),
-  );
+  const launchedMarketIds: `0x${string}`[] = [];
+  const checkpointMarketIds: `0x${string}`[] = [];
+  const skipped: Array<{ marketId: `0x${string}`; reason: string }> = [];
+  const signatures: string[] = [];
 
+  const pythReading = await readFreshPythBtcPrice({
+    rpcPool: params.rpcPool,
+    feedAccount: params.config.pythBtcUsdFeed,
+    nowSec,
+    maxStalenessSec: params.config.feedMaxStalenessSec,
+    maxConfBps: params.config.maxConfBps,
+  });
+
+  const authorityPubkey = params.authorityKeypair?.publicKey.toBase58() ?? params.config.programId;
+  const keeperPubkey = params.keeperKeypair?.publicKey.toBase58() ?? params.config.programId;
+
+  // 1. Hourly BTC Market Launch
   const slots = computeAlignedPriceSlots(nowSec);
-  const keys = slots.map((slot) =>
-    buildPriceMarketKey({
+  let primarySlotMarketPda: string | null = null;
+  let primarySlotMarketId: `0x${string}` | null = null;
+
+  for (const slot of slots) {
+    const price8 = normalizePythPrice8(pythReading.parsed.price, pythReading.parsed.exponent);
+    const rules = buildPriceMarketRules(slot.horizon, price8, slot.estimatedEndTime);
+    const input = buildPriceMarketParams({
       horizon: slot.horizon,
       startTime: slot.startTime,
-      startPrice: fresh.answer,
-      rules: buildPriceMarketRules(slot.horizon, fresh.answer, slot.estimatedEndTime),
-    }),
-  );
+      rules,
+    });
+    const { marketIdBytes, marketIdHex } = computeMarketId(input);
+    const marketPda = deriveMarketPda(params.config.programId, marketIdBytes).toBase58();
+    const priceRingPda = derivePriceRingPda(params.config.programId, marketPda).toBase58();
 
-  return launchPriceMarketsSafe({
-    publicClient: params.publicClient,
-    walletClient: params.walletClient,
-    binaryEngineAddress: params.binaryEngineAddress,
-    keys,
-  });
-}
+    if (!primarySlotMarketPda) {
+      primarySlotMarketPda = marketPda;
+      primarySlotMarketId = marketIdHex;
+    }
 
-/**
- * Resolves ready BTC price markets via Chainlink historical bracketing + batchResolvePriceMarketAndSweep
- * (max 15 keys/tx), bisecting/isolating any market whose round is not yet finalized or stale.
- */
-export async function resolveDuePriceMarketsSafe(params: {
-  publicClient: PublicClient;
-  walletClient: WalletClient;
-  binaryEngineAddress: Address;
-  btcUsdFeedAddress: Address;
-  feedMaxStalenessSec: number;
-  dueKeys: MarketKeyTuple[];
-}): Promise<BatchSubmitResult> {
-  const submittedIds: Hex[] = [];
-  const skippedIds: Array<{ marketId: Hex; reason: string }> = [];
-  const txHashes: Hex[] = [];
-  const account = params.walletClient.account;
-  if (!account) throw new Error("Keeper walletClient requires a configured account.");
+    const existing = await params.rpcPool.getAccountInfo(marketPda);
+    if (existing) {
+      skipped.push({ marketId: marketIdHex, reason: "Market already exists on-chain" });
+      continue;
+    }
+    if (nowSec >= input.cutoffTime) {
+      skipped.push({ marketId: marketIdHex, reason: "Slot cutoff already passed" });
+      continue;
+    }
 
-  const reader = createViemChainlinkReader(params.publicClient, params.btcUsdFeedAddress);
-  const ready: Array<{ key: MarketKeyTuple; roundId: bigint; isRollover: boolean }> = [];
+    const { spec } = buildCreateMarketInstruction({
+      programId: params.config.programId,
+      authority: authorityPubkey,
+      input,
+      pythPriceUpdate: params.config.pythBtcUsdFeed,
+    });
 
-  for (const key of params.dueKeys) {
-    const marketId = computeMarketId(key);
-    try {
-      const bracket = await findBracketingRound(
-        reader,
-        BigInt(key.estimatedEndTime),
-        BigInt(params.feedMaxStalenessSec),
+    if (dryRun) {
+      launchedMarketIds.push(marketIdHex);
+      console.log(
+        JSON.stringify({
+          type: "KEEPER_DRY_RUN_LAUNCH",
+          horizon: slot.horizon,
+          marketId: marketIdHex,
+          marketPda,
+          priceRingPda,
+          startTime: input.startTime,
+          cutoffTime: input.cutoffTime,
+          endTime: input.endTime,
+          seedUnits: input.seedUnits.toString(),
+          initialProbUpBps: input.initialProbUpBps,
+          startPriceUsd: formatPythPriceUsd(pythReading.parsed.price, pythReading.parsed.exponent),
+          pythPublishTime: pythReading.parsed.publishTime,
+          instructionDataBytes: Buffer.from(spec.dataBase64, "base64").length,
+        }),
       );
-      ready.push({ key, roundId: bracket.roundId, isRollover: bracket.isRollover });
+      continue;
+    }
+
+    if (!params.authorityKeypair) {
+      throw new Error("AUTHORITY_KEYPAIR (or KEEPER_KEYPAIR) is required for live market launch.");
+    }
+    try {
+      const txRes = await params.rpcPool.sendSpecs([spec], [params.authorityKeypair]);
+      signatures.push(txRes.signature);
+      launchedMarketIds.push(marketIdHex);
     } catch (err) {
-      skippedIds.push({
-        marketId,
+      skipped.push({
+        marketId: marketIdHex,
         reason: err instanceof Error ? err.message : String(err),
       });
     }
   }
 
-  for (let i = 0; i < ready.length; i += MAX_RESOLVE_BATCH) {
-    const chunk = ready.slice(i, i + MAX_RESOLVE_BATCH);
-    const keys = chunk.map((c) => c.key);
-    const roundIds = chunk.map((c) => c.roundId);
-    const isRollovers = chunk.map((c) => c.isRollover);
+  // 2. Per-Market PriceRing Checkpoints (120s cadence across Active | Closed Price markets)
+  let marketAccounts: ReadonlyArray<{ pubkey: { toBase58(): string }; account: { data: Buffer } }> =
+    [];
+  try {
+    marketAccounts = await params.rpcPool.getProgramAccounts(params.config.programId, [
+      { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
+    ]);
+  } catch (err) {
+    if (!dryRun) throw err;
+  }
 
+  for (const item of marketAccounts) {
+    const m = decodeMarketAccount(item.pubkey.toBase58(), item.account.data);
+    if (m.kind === "TrendBinary") continue;
+    if (m.state !== "Active" && m.state !== "Closed") continue;
+
+    const ringPda = derivePriceRingPda(params.config.programId, m.address).toBase58();
+    const ringInfo = await params.rpcPool.getAccountInfo(ringPda);
+    if (!ringInfo) continue;
+    const ring = decodePriceRingAccount(ringPda, ringInfo.data);
+
+    // Stop once an observation at/after end_time has already landed on a closed market
+    if (m.state === "Closed" && ring.lastTimestamp > m.endTime) {
+      continue;
+    }
+    const elapsed = nowSec - ring.lastTimestamp;
+    if (
+      ring.lastTimestamp > 0 &&
+      elapsed < params.config.checkpointIntervalSec &&
+      nowSec <= m.endTime
+    ) {
+      continue;
+    }
+    if (pythReading.parsed.publishTime <= ring.lastTimestamp) {
+      continue;
+    }
+
+    const { spec } = buildPostPriceCheckpointInstruction({
+      programId: params.config.programId,
+      keeper: keeperPubkey,
+      marketPda: m.address,
+      pythPriceUpdate: params.config.pythBtcUsdFeed,
+    });
+
+    if (dryRun) {
+      checkpointMarketIds.push(m.marketId);
+      console.log(
+        JSON.stringify({
+          type: "KEEPER_DRY_RUN_CHECKPOINT",
+          marketId: m.marketId,
+          marketPda: m.address,
+          priceRingPda: ringPda,
+          ringCountBefore: ring.count,
+          pythPriceUsd: pythReading.usdPrice,
+          pythPublishTime: pythReading.parsed.publishTime,
+        }),
+      );
+      continue;
+    }
+
+    if (!params.keeperKeypair) {
+      throw new Error("KEEPER_KEYPAIR is required to submit post_price_checkpoint.");
+    }
     try {
-      await params.publicClient.simulateContract({
-        address: params.binaryEngineAddress,
-        abi: BinaryEngineAbi,
-        functionName: "batchResolvePriceMarketAndSweep",
-        args: [keys, roundIds, isRollovers],
-        account,
+      const txRes = await params.rpcPool.sendSpecs([spec], [params.keeperKeypair]);
+      signatures.push(txRes.signature);
+      checkpointMarketIds.push(m.marketId);
+    } catch (err) {
+      skipped.push({
+        marketId: m.marketId,
+        reason: err instanceof Error ? err.message : String(err),
       });
-      const hash = await params.walletClient.writeContract({
-        address: params.binaryEngineAddress,
-        abi: BinaryEngineAbi,
-        functionName: "batchResolvePriceMarketAndSweep",
-        args: [keys, roundIds, isRollovers],
-        account,
-        chain: params.walletClient.chain,
-      });
-      txHashes.push(hash);
-      for (const item of chunk) submittedIds.push(computeMarketId(item.key));
-    } catch {
-      for (const item of chunk) {
-        const marketId = computeMarketId(item.key);
-        try {
-          await params.publicClient.simulateContract({
-            address: params.binaryEngineAddress,
-            abi: BinaryEngineAbi,
-            functionName: "resolvePriceMarketAndSweep",
-            args: [item.key, item.roundId, item.isRollover],
-            account,
-          });
-          const hash = await params.walletClient.writeContract({
-            address: params.binaryEngineAddress,
-            abi: BinaryEngineAbi,
-            functionName: "resolvePriceMarketAndSweep",
-            args: [item.key, item.roundId, item.isRollover],
-            account,
-            chain: params.walletClient.chain,
-          });
-          txHashes.push(hash);
-          submittedIds.push(marketId);
-        } catch (err) {
-          skippedIds.push({
-            marketId,
-            reason: err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
     }
   }
 
-  return { submittedIds, skippedIds, txHashes };
+  // If dry-running before any Market accounts exist on devnet, log a candidate checkpoint preview too
+  if (dryRun && marketAccounts.length === 0 && primarySlotMarketPda && primarySlotMarketId) {
+    const ringPda = derivePriceRingPda(params.config.programId, primarySlotMarketPda).toBase58();
+    buildPostPriceCheckpointInstruction({
+      programId: params.config.programId,
+      keeper: keeperPubkey,
+      marketPda: primarySlotMarketPda,
+      pythPriceUpdate: params.config.pythBtcUsdFeed,
+    });
+    checkpointMarketIds.push(primarySlotMarketId);
+    console.log(
+      JSON.stringify({
+        type: "KEEPER_DRY_RUN_CHECKPOINT",
+        previewOnly: true,
+        marketId: primarySlotMarketId,
+        marketPda: primarySlotMarketPda,
+        priceRingPda: ringPda,
+        cadenceSec: params.config.checkpointIntervalSec,
+        pythPriceUsd: pythReading.usdPrice,
+        pythExponent: pythReading.parsed.exponent,
+        pythPublishTime: pythReading.parsed.publishTime,
+      }),
+    );
+  }
+
+  return {
+    dryRun,
+    pythPriceUsd: pythReading.usdPrice,
+    pythPublishTime: pythReading.parsed.publishTime,
+    launchedMarketIds,
+    checkpointMarketIds,
+    skipped,
+    signatures,
+  };
 }

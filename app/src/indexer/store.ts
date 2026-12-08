@@ -1,5 +1,3 @@
-import type { Address, Hex } from "viem";
-import type { MarketKeyJson } from "../lib/calldata.ts";
 import {
   feeBps,
   MARKET_TYPE_PRICE_BTC_1H,
@@ -8,6 +6,7 @@ import {
   PRICE_SCALE,
   spotPricesBinary,
 } from "../lib/math.ts";
+import type { MarketKeyJson } from "../lib/tx-builder.ts";
 
 export type MarketStatusLabel =
   | "active"
@@ -38,8 +37,8 @@ export interface ProbabilityPoint {
 }
 
 export interface MarketHistoryTrade {
-  txHash: Hex;
-  trader: Address;
+  txHash: string;
+  trader: string;
   action: "buy" | "sell";
   side: 0 | 1;
   collateralUnits: string;
@@ -50,15 +49,15 @@ export interface MarketHistoryTrade {
 
 export interface IndexedResolution {
   status: string;
-  proposer: Address;
+  proposer: string;
   proposedOutcome: number;
   proposalTime: number;
   disputeDeadline: number;
-  disputer: Address | null;
+  disputer: string | null;
   ruling: number | null;
-  evidenceHash: Hex;
-  counterEvidenceHash: Hex | null;
-  rulingHash: Hex | null;
+  evidenceHash: string;
+  counterEvidenceHash: string | null;
+  rulingHash: string | null;
   isFallback: boolean;
 }
 
@@ -73,9 +72,10 @@ export interface MarketRulesJson {
 }
 
 export interface IndexedMarket {
-  marketId: Hex;
+  marketId: `0x${string}`;
+  marketPda?: string;
   engine: "binary";
-  engineAddress: Address;
+  engineAddress: string;
   marketType: number;
   title: string;
   category: MarketCategory;
@@ -106,8 +106,8 @@ export interface IndexedMarket {
 }
 
 export interface IndexedTrade {
-  marketId: Hex;
-  trader: Address;
+  marketId: `0x${string}`;
+  trader: string;
   outcome: number;
   isBuy: boolean;
   collateralUnits: bigint;
@@ -116,11 +116,11 @@ export interface IndexedTrade {
   price0After: bigint;
   blockNumber: bigint;
   timestamp: number;
-  txHash: Hex;
+  txHash: string;
 }
 
 export interface AgentMarketPosition {
-  marketId: Hex;
+  marketId: `0x${string}`;
   shares0: bigint;
   shares1: bigint;
   netCostBasis: bigint;
@@ -133,7 +133,7 @@ export interface AgentMarketPosition {
 
 export interface LeaderboardEntry {
   rank: number;
-  address: Address;
+  address: string;
   isHouseAgent: boolean;
   pnlUnits: string;
   roiBps: number;
@@ -214,12 +214,12 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
         version: "1.0",
         question: title,
         outcomes: ["UP", "DOWN"],
-        truthSources: ["Chainlink BTC/USD Data Feed (BSC)"],
-        resolutionLogic: `Resolves UP (outcome 0) if Chainlink historical endPrice at estimatedEndTime (${key.estimatedEndTime}) >= startPrice (${key.startPrice}); otherwise DOWN (outcome 1).`,
+        truthSources: ["https://pyth.network/price-feeds/crypto-btc-usd"],
+        resolutionLogic: `Resolves UP (outcome 0) if the bracketing Pyth BTC/USD checkpoint at estimatedEndTime (${key.estimatedEndTime}) >= startPrice (${startPriceStr}); otherwise DOWN (outcome 1).`,
         tieRule: "UP (outcome 0)",
         voidConditions: [
-          `Chainlink feed stale past sourceTimeout (${key.sourceTimeout}s)`,
-          "Guardian pause followed by TWAP Void",
+          `Pyth checkpoints missing or stale past 2x heartbeat / fallback timeout (${key.sourceTimeout}s)`,
+          "Authority pause followed by Rapid Void or 72h pause expiry",
         ],
       },
     };
@@ -240,7 +240,7 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
       tieRule: "VOID",
       voidConditions: [
         `Source unavailable past sourceTimeout (${key.sourceTimeout}s)`,
-        "Guardian pause followed by Rapid Void or Arbiter Void ruling",
+        "Authority pause followed by Rapid Void or Arbiter Void ruling",
       ],
     },
   };
@@ -248,7 +248,8 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
 
 export class MarketStore {
   private readonly markets = new Map<string, IndexedMarket>();
-  private readonly marketOrder: Hex[] = [];
+  private readonly marketsByPda = new Map<string, IndexedMarket>();
+  private readonly marketOrder: `0x${string}`[] = [];
   private readonly trades: IndexedTrade[] = [];
   private readonly agentPositions = new Map<string, Map<string, AgentMarketPosition>>();
   private readonly houseAgents: Set<string>;
@@ -269,7 +270,7 @@ export class MarketStore {
   }
 
   isHouseAgent(address: string): boolean {
-    return this.houseAgents.has(address.toLowerCase());
+    return this.houseAgents.has(address);
   }
 
   upsertMarket(market: IndexedMarket): void {
@@ -278,10 +279,50 @@ export class MarketStore {
       this.marketOrder.push(market.marketId);
     }
     this.markets.set(id, market);
+    if (market.marketPda) {
+      this.marketsByPda.set(market.marketPda, market);
+    }
   }
 
   getMarket(marketId: string): IndexedMarket | undefined {
     return this.markets.get(marketId.toLowerCase());
+  }
+
+  getMarketByPda(marketPda: string): IndexedMarket | undefined {
+    return this.marketsByPda.get(marketPda);
+  }
+
+  upsertOnChainPosition(params: {
+    marketId: `0x${string}`;
+    trader: string;
+    shares0: bigint;
+    shares1: bigint;
+    netCostBasis: bigint;
+  }): void {
+    let traderMap = this.agentPositions.get(params.trader);
+    if (!traderMap) {
+      traderMap = new Map();
+      this.agentPositions.set(params.trader, traderMap);
+    }
+    const mKey = params.marketId.toLowerCase();
+    const existing = traderMap.get(mKey);
+    if (!existing) {
+      traderMap.set(mKey, {
+        marketId: params.marketId,
+        shares0: params.shares0,
+        shares1: params.shares1,
+        netCostBasis: params.netCostBasis,
+        totalSpentUnits: params.netCostBasis,
+        totalReceivedUnits: 0n,
+        redeemedUnits: 0n,
+        entryPriceWeightedSum: 0n,
+        entrySharesSum: 0n,
+      });
+    } else {
+      existing.shares0 = params.shares0;
+      existing.shares1 = params.shares1;
+      existing.netCostBasis = params.netCostBasis;
+    }
   }
 
   listMarkets(filters: {
@@ -298,7 +339,6 @@ export class MarketStore {
     const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);
     const offset = filters.cursor ? Math.max(0, Number.parseInt(filters.cursor, 10) || 0) : 0;
 
-    // Newest first
     const all = [...this.marketOrder]
       .reverse()
       .map((id) => this.markets.get(id.toLowerCase()))
@@ -356,11 +396,11 @@ export class MarketStore {
       }
     }
 
-    const traderKey = trade.trader.toLowerCase();
-    let traderMap = this.agentPositions.get(traderKey);
+    // Solana Base58 pubkeys are case-sensitive! Never .toLowerCase() trade.trader.
+    let traderMap = this.agentPositions.get(trade.trader);
     if (!traderMap) {
       traderMap = new Map();
-      this.agentPositions.set(traderKey, traderMap);
+      this.agentPositions.set(trade.trader, traderMap);
     }
 
     const mKey = trade.marketId.toLowerCase();
@@ -402,8 +442,8 @@ export class MarketStore {
     }
   }
 
-  recordRedeem(marketId: Hex, trader: Address, payoutUnits: bigint): void {
-    const traderMap = this.agentPositions.get(trader.toLowerCase());
+  recordRedeem(marketId: `0x${string}`, trader: string, payoutUnits: bigint): void {
+    const traderMap = this.agentPositions.get(trader);
     if (!traderMap) return;
     const pos = traderMap.get(marketId.toLowerCase());
     if (!pos) return;
@@ -415,15 +455,14 @@ export class MarketStore {
   }
 
   getAgentTrades(address: string, limit = 50): IndexedTrade[] {
-    const key = address.toLowerCase();
     return this.trades
-      .filter((t) => t.trader.toLowerCase() === key)
+      .filter((t) => t.trader === address)
       .slice(-limit)
       .reverse();
   }
 
   getAgentPositions(address: string): AgentMarketPosition[] {
-    const traderMap = this.agentPositions.get(address.toLowerCase());
+    const traderMap = this.agentPositions.get(address);
     if (!traderMap) return [];
     return [...traderMap.values()];
   }
@@ -432,7 +471,7 @@ export class MarketStore {
     const positions = this.getAgentPositions(address);
     const out: IndexedMarket[] = [];
     for (const p of positions) {
-      if (p.shares0 === 0n && p.shares1 === 0n) continue;
+      if (p.shares0 === 0n && p.shares1 === 0n && p.netCostBasis === 0n) continue;
       const m = this.markets.get(p.marketId.toLowerCase());
       if (m && (m.statusCode === 5 || m.statusCode === 6)) {
         out.push(m);
@@ -447,7 +486,7 @@ export class MarketStore {
   ): LeaderboardEntry[] {
     const entries: Omit<LeaderboardEntry, "rank">[] = [];
 
-    for (const [addrKey, posMap] of this.agentPositions.entries()) {
+    for (const [address, posMap] of this.agentPositions.entries()) {
       let totalSpent = 0n;
       let totalReceived = 0n;
       let volume = 0n;
@@ -476,20 +515,15 @@ export class MarketStore {
         }
       }
 
-      const tradesCount = this.trades.filter((t) => t.trader.toLowerCase() === addrKey).length;
+      const tradesCount = this.trades.filter((t) => t.trader === address).length;
       const pnl = totalReceived - totalSpent;
       const roiBps = totalSpent > 0n ? Number((pnl * 10_000n) / totalSpent) : 0;
       const winRateBps = settled > 0 ? Math.round((wins * 10_000) / settled) : 0;
       const avgEdgeBps = edgeCount > 0 ? Math.round(edgeSumBps / edgeCount) : 0;
 
-      // Recover checksummed/original address from trades if available
-      const originalAddr =
-        (this.trades.find((t) => t.trader.toLowerCase() === addrKey)?.trader as Address) ??
-        (addrKey as Address);
-
       entries.push({
-        address: originalAddr,
-        isHouseAgent: this.isHouseAgent(addrKey),
+        address,
+        isHouseAgent: this.isHouseAgent(address),
         pnlUnits: pnl.toString(),
         roiBps,
         winRateBps,
@@ -538,7 +572,6 @@ export class MarketStore {
     const launchYesBps = Math.min(Math.max(market.marketKey.initialProbBps[0] ?? 5000, 100), 9900);
     const currentYesBps = Number((market.spotPrices[0] * 10_000n) / PRICE_SCALE);
 
-    // Ensure launch point is strictly earlier than trades/now so chart always has a clean span
     const firstTradeTs = marketTrades[0]?.timestamp;
     const rawLaunchTs = market.createdAt > 0 ? market.createdAt : nowSec - 600;
     const launchTs =

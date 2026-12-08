@@ -1,57 +1,16 @@
-# Open Decisions Register (V1 Sign-Off Record)
+# Open Decisions Sign-Off Register (`OD-1` – `OD-12`, Solana V5.0)
 
-> **Purpose:** Authoritative record of all V5.0 protocol parameters, design trade-offs, and external deployment dependencies signed off prior to `contract/` implementation.
->
-> **Status Legend:** `Locked (V1)` (signed off and enforced in Solidity) · `VERIFIED` (address and implementation verified) · `Pending External Verification (Pre-Deploy Gate)` (requires live on-chain/RPC confirmation before testnet/mainnet broadcast) · `Deferred (Phase 2)`.
-
----
-
-## Summary Table
-
-| ID        | Topic                                                  | Locked V1 Decision                                                                                                                                                                                                                                                                                                                                                                                                                   | Status                                             |
-| --------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| **OD-1**  | Oracle for BTC 1h/4h price markets                     | **Chainlink Data Feeds (`AggregatorV3Interface`)** for V1: deterministic `startPrice` snapshot + 2-call historical `endPrice` bracketing + `phaseId + 1` rollover, staleness = `2 × heartbeat`, `voidIfStale` grace = `24h`. BSC Mainnet BTC/USD proxy: `0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf` (verify live heartbeat & BSC Testnet proxy via `cast` before deploy). Chainlink Data Streams deferred to Phase 2 (15m markets). | `Locked (V1)` _(proxy/heartbeat: Pre-Deploy Gate)_ |
-| **OD-2**  | Trend market `disputeWindow` bounds & default          | Key bounds `[6h, 72h]`, default `24h` for normal trend proposals; `RAPID_VOID_WINDOW = 6h` for `Paused` VOID proposals.                                                                                                                                                                                                                                                                                                              | `Locked (V1 Default)`                              |
-| **OD-3**  | Dynamic fee (`1% → 3%`) & opening fee                  | Symmetric linear ramp `100 bps` (1%) → `300 bps` (3%) over the final **15m** on 1h BTC markets and final **30m** on 4h BTC & trend markets, always `ceilDiv`. Opening fee: `250 bps` → `100 bps` linear decay over first `120s` (2m) on price markets.                                                                                                                                                                               | `Locked (V1)`                                      |
-| **OD-4**  | Price market exact tie rule (`endPrice == startPrice`) | `endPrice >= startPrice` → **UP (`0`)**; `endPrice < startPrice` → **DOWN (`1`)**. 100% deterministic, zero tie-void ambiguity.                                                                                                                                                                                                                                                                                                      | `Locked (V1)`                                      |
-| **OD-5**  | `maxPosition` cap & `minTradeAmount`                   | `minTradeAmount = 1_000_000` (`1 USDT`, full exits exempt). `maxPosition = min(1.5 × seed, 500_000_000)` (`500 USDT` hard cap).                                                                                                                                                                                                                                                                                                      | `Locked (V1 Default)`                              |
-| **OD-6**  | Adaptive seed depth threshold & probability bounds     | `DEEP_SEED_THRESHOLD = 100 USDT` (`100_000_000`). Lean seed (`< 100 USDT`): `[15%, 85%]`; Deep seed (`>= 100 USDT`): `[10%, 90%]`; hard floor `R_MIN = 5 USDT` (`5_000_000`).                                                                                                                                                                                                                                                        | `Locked (V1 Default)`                              |
-| **OD-7**  | Bond sizing formula & `PROPOSER_REWARD_TARGET`         | Symmetric bond = `clamp(max(1% of market collateral, market feeAcc), 10 USDT, 250 USDT)`, matching `BinaryEngine._computeBond`. Solvency-capped fallback `proposerReward` paid strictly from `feeAcc` (never touches `collateral`). _Amended 2026-12-02 by owner decision: documents aligned to implemented 1% formula._ | `Locked (V1)` |
-| **OD-8**  | Price market cutoff offsets & TWAP parameters          | BTC 1h: cutoff `55m`, `twapWindow = 1800s` (30m). BTC 4h: cutoff `3h45m`, `twapWindow = 3600s` (60m). Min checkpoint interval `120s` (2m), 64-checkpoint packed ring buffer (32 slots binary / 64 slots multi).                                                                                                                                                                                                                      | `Locked (V1 Default)`                              |
-| **OD-9**  | Hard liveness timeouts                                 | `RAPID_VOID_WINDOW = 6h`, `disputeWindow = 24h` default, `FALLBACK_PROPOSE_DELAY = 12h` (or `sourceTimeout / 2`), `sourceTimeout = 24h` (price) / `72h` (trend), `PAUSE_EXPIRY = 72h`, `ARBITER_TIMEOUT = 7d`.                                                                                                                                                                                                                       | `Locked (V1 Default)`                              |
-| **OD-10** | Vault Leaky Bucket & Active Float                      | Rolling 7-day `maxOutflowPerWindow` = `25%` of Active Float via 1-slot $O(1)$ linear Leaky Bucket; `maxSeedPerMarket` governance-capped; `vaultBalance >= 2 × Active Float`.                                                                                                                                                                                                                                                         | `Locked (V1 Default)`                              |
-| **OD-11** | V1 Launch Scope & Governance Trigger                   | **Dual Immutable Singleton — Binary-First V1** (`AdapterRegistry` + `EngineBase` + `BinaryEngine` first, with modular libraries ready for `MultiEngine` in V1.1). Phase 0 Operator EOA transitions to 2-of-3 Multisig + `48h` `TimelockController` at `$100k` TVL/volume or `60 days` post-launch.                                                                                                                                   | `Locked (V1)`                                      |
-| **OD-12** | Internal Trader Ledger                                 | **Vault (`vaultBalance`) & Bond (`bondFree`/`bondLocked`) internal ledgers only in V1.** Traders settle 100% directly from wallet USDT (one-time `USDT.approve(BinaryEngine)`). Simplifies agent UX and tightens V1 Global Solvency surface.                                                                                                                                                                                         | `Locked (V1)`                                      |
-| **EXT-1** | External Agent ID Adapter & Private MEV RPC            | Official BSC Mainnet (`56`) Agent ID registry is SPACE ID `.ai` ERC-721 at `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` (`balanceOf(account) > 0`), implemented by immutable `contract/src/AgentIdAdapter.sol` and installed in `AdapterRegistry` at construction by `contract/script/DeployMainnet.s.sol`. BSC Testnet (`97`) has no official registry and continues using `MockAgentIdAdapter`. _(Remaining pre-broadcast ops gates: mainnet-fork test against live registry + private MEV-protected BSC RPC for Guardian `pause()`.)_ | `VERIFIED` _(Adapter & Registry)_; `Pending Pre-Broadcast Ops Gate` _(MEV RPC & Fork Test)_ |
-
----
-
-## Key Implementation Notes
-
-### OD-1: Chainlink Data Feeds Verification Gate
-
-- **BSC Mainnet BTC/USD Proxy:** `0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf`
-- **Pre-Deploy Verification:** Run `cast call <PROXY> "decimals()(uint8)"` and `cast call <PROXY> "latestRoundData()(uint80,int256,uint256,uint256,uint80)"` against live BSC Mainnet & Testnet RPCs and cross-check heartbeat on `https://docs.chain.link/data-feeds/price-feeds/addresses.md` before setting `FEED_MAX_STALENESS = 2 * heartbeat` in deployment scripts.
-
-### OD-3: Symmetric Dynamic Fee Ramp Window
-
-- Price 1h (`marketType == 0`): ramps linearly from `100 bps` to `300 bps` during `[cutoffTime - 15m, cutoffTime]`.
-- Price 4h (`marketType == 1`) and Trend (`marketType == 2 | 3`): ramps linearly from `100 bps` to `300 bps` during `[cutoffTime - 30m, cutoffTime]`.
-- Opening fee on Price markets (`marketType == 0 | 1`): decays linearly from `250 bps` to `100 bps` during `[startTime, startTime + 120s]`.
-- Effective fee: `max(dynamicFeeBps, openingFeeBps)`, always rounded up with `ceilDiv`.
-
-### OD-4: Deterministic Tie Rule
-
-- `BinaryEngine.resolveAndSweep`: if `endPrice >= key.startPrice`, winning outcome is `0` (`UP`); if `endPrice < key.startPrice`, winning outcome is `1` (`DOWN`).
-
-### EXT-1: Production Agent ID Adapter (BSC Mainnet)
-
-- **Verified Registry (BSC Mainnet `56`):** SPACE ID `.ai` ERC-721 contract at `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` (`balanceOf(account) > 0`).
-- **Implementation:** [`contract/src/AgentIdAdapter.sol`](../../contract/src/AgentIdAdapter.sol) — immutable, ownerless adapter storing `registry` as `immutable` and delegating `isAgent(account)` directly to `balanceOf(account) > 0` without `try/catch` (preserving `AdapterRegistry`'s fail-closed staticcall guarantees).
-- **Constructor Installation & Mainnet Order:** [`contract/script/DeployMainnet.s.sol`](../../contract/script/DeployMainnet.s.sol) deploys `AgentIdAdapter` first, passes it into `AdapterRegistry`'s constructor `initialAdapters` list (bypassing the 48-hour timelock on initial deployment), and then wires `BinaryEngine` (`USDT` `0x55d398326f99059fF775485246999027B3197955`, Chainlink `BTC/USD` `0x264990fbd0A4796A3E3d8E37C4d5F87a3aCa5Ebf`).
-- **Testnet Policy:** BSC Testnet (`97`) has no official SPACE ID `.ai` registry and MUST keep using `MockAgentIdAdapter` via `DeployTestnet.s.sol`.
-- **Pre-Broadcast Gate:** Run a mainnet-fork test suite against the live `0x60B9262456dE011F7d15a54CdD8c48bAaa8B022F` registry and configure private MEV-protected BSC RPC endpoints for Guardian before any operator mainnet broadcast.
-
-### OD-12: V1 Direct Wallet Settlement
-
-- In V1, `EngineBase` tracks `vaultBalance` and `bondFree`/`bondLocked` internally (0 ERC-20 transfers for launch, seed, resolve, sweep, and bond locking), while trader `buy()`, `sell()`, `redeem()`, `redeemVoid()`, and `redeemBatch()` settle 100% directly in USDT BEP-20 (`units * 1e12`).
+| ID | Decision Topic | Solana Anchor Implementation (`constants.rs` / `state.rs`) | Status |
+| --- | --- | --- | --- |
+| **OD-1** | Price Market Oracle | Pyth `PriceUpdateV2` BTC/USD (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`, owner `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`) + per-market 64-checkpoint `PriceRing` PDA (`<= 2x heartbeat`). | Implemented |
+| **OD-2** | Dispute Windows | `MIN_DISPUTE_WINDOW = 6h`, `MAX_DISPUTE_WINDOW = 72h`, default `24h`, rapid `VOID` `6h`. | Implemented |
+| **OD-3** | Dynamic & Opening Fees | Symmetric `100 -> 300 bps` ramp (`15m` / `30m`), `250 -> 100 bps` `120s` opening decay on price markets, upward `ceil` rounding. | Implemented |
+| **OD-4** | Price Tie Rule | `end_price >= start_price` settles **UP (`0`)**. | Implemented |
+| **OD-5** | Trade & Position Caps | `MIN_TRADE_AMOUNT = 1 USDC` (`u64::MAX` full exit exempt), `max_position = min(1.5 * seed, 500 USDC)`. | Implemented |
+| **OD-6** | Adaptive Seed Bounds | `DEEP_SEED_THRESHOLD = 100 USDC`, lean `[15%, 85%]`, deep `[10%, 90%]`, `R_MIN >= 5 USDC`. | Implemented |
+| **OD-7** | Bond Formula | Symmetric `clamp(max(10 USDC, 1% * total_volume), 10 USDC, 250 USDC)`. | Implemented |
+| **OD-8** | Schedule & Ring Size | BTC 1h cutoff `55m`, BTC 4h cutoff `3h45m`, keeper checkpoint cadence `120s`, `64`-slot per-market ring. | Implemented |
+| **OD-9** | Hard Liveness Timeouts | `FALLBACK_PROPOSE_DELAY = 12h`, `RAPID_VOID_WINDOW = 6h`, `PAUSE_EXPIRY = 72h`, `ARBITER_TIMEOUT = 7d`. | Implemented |
+| **OD-10** | Vault Leaky Bucket | `LEAK_WINDOW = 7 days`, `max_outflow_per_window` enforced in `create_market` and credited in `finalize_and_sweep`. | Implemented |
+| **OD-11** | Progressive Governance | Phase 0 Operator transitions to multisig at `$100k USDC` cumulative volume or `60 days`; Mainnet revokes program upgrade authority (`--final`). | Locked |
+| **OD-12** | Collateral & Zero Gate | Native 6-decimal SPL USDC (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`), open permissionless wallet access on every instruction. | Implemented |

@@ -1,13 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
-import { decodeEventLog, type Hex, type PublicClient } from "viem";
-import { BinaryEngineAbi } from "../abi/BinaryEngine.ts";
 import type { AppConfig } from "../config/env.ts";
-import { fromMarketKeyTuple } from "../lib/calldata.ts";
-import { PRICE_SCALE } from "../lib/math.ts";
+import { PRICE_SCALE, spotPricesBinary } from "../lib/math.ts";
+import { computeLiveTwap0, marketStateToStatusCode, type SolanaReadClient } from "../lib/solana.ts";
+import type { MarketKeyJson } from "../lib/tx-builder.ts";
+import {
+  accountDiscriminatorBase58,
+  BORSH_CODER,
+  type DecodedMarket,
+  decodeMarketAccount,
+  decodePositionAccount,
+  normalizePythPrice8,
+  OUTCOME_NONE,
+} from "../solana/program.ts";
 import type { EventBus } from "./event-bus.ts";
 import {
   buildDefaultTitleAndRules,
-  calcInitialSeedReserves,
   defaultIconKeyForCategory,
   type IndexedMarket,
   type MarketCategory,
@@ -42,20 +49,25 @@ function loadMetadataCatalog(path: string | null): Map<string, MarketMetadataOve
   return map;
 }
 
-const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+function discriminatorHex(name: "Market" | "Position"): string {
+  return Buffer.from(BORSH_CODER.accounts.accountDiscriminator(name)).toString("hex");
+}
 
-export class BinaryEngineIndexer {
-  private readonly client: PublicClient;
+const MARKET_DISC_HEX = discriminatorHex("Market");
+const POSITION_DISC_HEX = discriminatorHex("Position");
+
+export class SolanaProgramIndexer {
+  private readonly client: SolanaReadClient;
   private readonly config: AppConfig;
   private readonly store: MarketStore;
   private readonly bus: EventBus;
   private readonly metadataCatalog: Map<string, MarketMetadataOverride>;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private wsSubId: number | null = null;
   private syncing = false;
-  private nextFromBlock: bigint;
 
   constructor(params: {
-    client: PublicClient;
+    client: SolanaReadClient;
     config: AppConfig;
     store: MarketStore;
     bus: EventBus;
@@ -65,18 +77,27 @@ export class BinaryEngineIndexer {
     this.store = params.store;
     this.bus = params.bus;
     this.metadataCatalog = loadMetadataCatalog(params.config.marketMetadataPath);
-    this.nextFromBlock = params.config.indexerStartBlock;
   }
 
   start(): void {
     if (!this.config.indexerEnabled) return;
-    if (this.config.binaryEngineAddress.toLowerCase() === ZERO_ADDRESS) return;
     if (this.timer) return;
 
     void this.syncOnce();
     this.timer = setInterval(() => {
       void this.syncOnce();
     }, this.config.indexerPollIntervalMs);
+
+    try {
+      this.wsSubId = this.client.onProgramAccountChange(
+        this.config.programId,
+        (pubkey, data, slot) => {
+          this.handleAccountUpdate(pubkey, data, slot);
+        },
+      );
+    } catch {
+      // Fall back cleanly to polling when WS endpoint is unavailable
+    }
   }
 
   stop(): void {
@@ -84,348 +105,224 @@ export class BinaryEngineIndexer {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.wsSubId !== null) {
+      const id = this.wsSubId;
+      this.wsSubId = null;
+      void this.client.removeProgramAccountChangeListener(id).catch(() => {});
+    }
+  }
+
+  private toIndexedMarket(decoded: DecodedMarket, slot: number): IndexedMarket {
+    const startPrice8 =
+      decoded.startPrice > 0n
+        ? normalizePythPrice8(decoded.startPrice, decoded.startPriceExpo)
+        : 0n;
+
+    const marketKey: MarketKeyJson = {
+      marketType: decoded.marketType,
+      outcomeCount: 2,
+      startTime: decoded.startTime,
+      cutoffTime: decoded.cutoffTime,
+      estimatedEndTime: decoded.endTime,
+      disputeWindow: decoded.disputeWindow,
+      sourceTimeout: decoded.sourceTimeout,
+      twapWindow: decoded.twapWindow,
+      seed: decoded.seedUnits.toString(),
+      maxPosition: decoded.maxPositionUnits.toString(),
+      initialProbBps: [decoded.initialProbUpBps, 10_000 - decoded.initialProbUpBps, 0, 0, 0],
+      startPrice: startPrice8.toString(),
+      rulesHash: decoded.rulesHash,
+    };
+
+    const override = this.metadataCatalog.get(decoded.rulesHash.toLowerCase());
+    const defaults = buildDefaultTitleAndRules(marketKey);
+    const category = override?.category ?? defaults.category;
+    const iconKey = override?.iconKey ?? defaultIconKeyForCategory(category, marketKey.marketType);
+    const spot = spotPricesBinary(decoded.reserveUpUnits, decoded.reserveDownUnits);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const twap0 = computeLiveTwap0(decoded, nowSec);
+    const statusCode = marketStateToStatusCode(decoded.state);
+
+    const zeroPk = "11111111111111111111111111111111";
+    const hasProposal = decoded.proposer !== zeroPk && decoded.proposedAt > 0;
+    const resolution = hasProposal
+      ? {
+          status: decoded.state.toLowerCase(),
+          proposer: decoded.proposer,
+          proposedOutcome: decoded.proposedOutcome,
+          proposalTime: decoded.proposedAt,
+          disputeDeadline: decoded.disputeDeadline,
+          disputer: decoded.disputer !== zeroPk ? decoded.disputer : null,
+          ruling: decoded.resolvedOutcome !== OUTCOME_NONE ? decoded.resolvedOutcome : null,
+          evidenceHash: decoded.evidenceHash,
+          counterEvidenceHash: decoded.counterEvidenceHash || null,
+          rulingHash: null,
+          isFallback: decoded.isFallbackProposal,
+        }
+      : null;
+
+    return {
+      marketId: decoded.marketId,
+      marketPda: decoded.address,
+      engine: "binary",
+      engineAddress: this.config.programId,
+      marketType: decoded.marketType,
+      title: override?.title ?? defaults.title,
+      category,
+      iconKey,
+      imageUrl: override?.imageUrl ?? defaults.imageUrl,
+      assetSymbol: override?.assetSymbol ?? defaults.assetSymbol,
+      outcomes: override?.outcomes ?? defaults.outcomes,
+      marketKey,
+      statusCode,
+      pauseTime: decoded.pauseTime,
+      reservesUnits: [decoded.reserveUpUnits, decoded.reserveDownUnits],
+      vaultSharesUnits: [decoded.vaultSharesUpUnits, decoded.vaultSharesDownUnits],
+      collateralUnits: decoded.collateralUnits,
+      feeAccUnits: decoded.feesCollectedUnits,
+      volume24hUnits: decoded.volumeUnits,
+      spotPrices: spot,
+      twapPrices: [twap0, PRICE_SCALE - twap0],
+      outcome: decoded.resolvedOutcome !== OUTCOME_NONE ? decoded.resolvedOutcome : null,
+      endPrice:
+        decoded.endPrice > 0n
+          ? normalizePythPrice8(decoded.endPrice, decoded.startPriceExpo)
+          : null,
+      frozenTwap0: decoded.frozenTwapUp > 0n ? decoded.frozenTwapUp : null,
+      voidReason: statusCode === 6 ? (decoded.isRapidVoid ? 1 : 0) : null,
+      sweptToVaultUnits: null,
+      resolution,
+      rules: override?.rules ?? defaults.rules,
+      createdBlock: BigInt(slot),
+      createdAt: decoded.startTime,
+      settledAt: statusCode === 5 || statusCode === 6 ? decoded.twapLastTs || nowSec : null,
+    };
+  }
+
+  private handleAccountUpdate(pubkey: string, data: Uint8Array, slot: number): void {
+    if (data.length < 8) return;
+    const discHex = Buffer.from(data.subarray(0, 8)).toString("hex");
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    if (discHex === MARKET_DISC_HEX) {
+      const decoded = decodeMarketAccount(pubkey, data);
+      const prev = this.store.getMarket(decoded.marketId);
+      const next = this.toIndexedMarket(decoded, slot);
+      this.store.upsertMarket(next);
+
+      if (!prev) {
+        this.bus.emit({
+          type: "market.created",
+          marketId: next.marketId,
+          engine: "binary",
+          timestamp: nowSec,
+          data: { marketId: next.marketId, marketPda: pubkey, title: next.title },
+        });
+      } else {
+        if (
+          prev.spotPrices[0] !== next.spotPrices[0] ||
+          prev.collateralUnits !== next.collateralUnits
+        ) {
+          this.bus.emit({
+            type: "price.updated",
+            marketId: next.marketId,
+            engine: "binary",
+            timestamp: nowSec,
+            data: {
+              marketId: next.marketId,
+              engine: "binary",
+              spotPrices: [next.spotPrices[0].toString(), next.spotPrices[1].toString()],
+              twapPrices: [next.twapPrices[0].toString(), next.twapPrices[1].toString()],
+              collateralUnits: next.collateralUnits.toString(),
+              blockNumber: slot,
+            },
+          });
+        }
+        if (prev.statusCode !== next.statusCode) {
+          if (next.statusCode === 2) {
+            this.bus.emit({
+              type: "market.paused",
+              marketId: next.marketId,
+              engine: "binary",
+              timestamp: nowSec,
+              data: { marketId: next.marketId, engine: "binary", pauseTime: next.pauseTime },
+            });
+          } else if (next.statusCode === 5) {
+            this.bus.emit({
+              type: "market.finalized",
+              marketId: next.marketId,
+              engine: "binary",
+              timestamp: nowSec,
+              data: {
+                marketId: next.marketId,
+                engine: "binary",
+                outcome: next.outcome,
+                endPrice: next.endPrice?.toString() ?? "0",
+              },
+            });
+          } else if (next.statusCode === 6) {
+            this.bus.emit({
+              type: "market.voided",
+              marketId: next.marketId,
+              engine: "binary",
+              timestamp: nowSec,
+              data: {
+                marketId: next.marketId,
+                engine: "binary",
+                reason: next.voidReason ?? 0,
+                frozenTwap: [next.twapPrices[0].toString(), next.twapPrices[1].toString()],
+              },
+            });
+          }
+        }
+      }
+      this.store.setLastIndexedBlock(BigInt(slot));
+      return;
+    }
+
+    if (discHex === POSITION_DISC_HEX) {
+      const pos = decodePositionAccount(pubkey, data);
+      const market = this.store.getMarketByPda(pos.market);
+      if (market) {
+        this.store.upsertOnChainPosition({
+          marketId: market.marketId,
+          trader: pos.trader,
+          shares0: pos.sharesUpUnits,
+          shares1: pos.sharesDownUnits,
+          netCostBasis: pos.netCostBasisUnits,
+        });
+      }
+      this.store.setLastIndexedBlock(BigInt(slot));
+    }
   }
 
   async syncOnce(): Promise<bigint> {
     if (this.syncing) return this.store.getLastIndexedBlock();
-    if (this.config.binaryEngineAddress.toLowerCase() === ZERO_ADDRESS) {
-      return this.store.getLastIndexedBlock();
-    }
-
     this.syncing = true;
     try {
-      const latestBlock = await this.client.getBlockNumber({ cacheTime: 0 });
-      if (latestBlock < this.nextFromBlock) {
-        return this.store.getLastIndexedBlock();
+      const [slot, marketAccounts, positionAccounts] = await Promise.all([
+        this.client.getSlot(),
+        this.client.getProgramAccounts(this.config.programId, [
+          { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
+        ]),
+        this.client.getProgramAccounts(this.config.programId, [
+          { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Position") } },
+        ]),
+      ]);
+
+      for (const acc of marketAccounts) {
+        this.handleAccountUpdate(acc.pubkey.toBase58(), acc.account.data, slot);
       }
-
-      const blockTimestampCache = new Map<bigint, number>();
-      const resolveBlockTime = async (blockNumber: bigint | null): Promise<number> => {
-        if (blockNumber === null) return Math.floor(Date.now() / 1000);
-        const cached = blockTimestampCache.get(blockNumber);
-        if (cached !== undefined) return cached;
-        try {
-          const blk = await this.client.getBlock({ blockNumber });
-          const ts = Number(blk.timestamp);
-          blockTimestampCache.set(blockNumber, ts);
-          return ts;
-        } catch {
-          return Math.floor(Date.now() / 1000);
-        }
-      };
-
-      // Process in chunks of up to 2,000 blocks to stay well within BSC RPC log limits
-      let cursor = this.nextFromBlock;
-      while (cursor <= latestBlock) {
-        const toBlock = cursor + 1999n < latestBlock ? cursor + 1999n : latestBlock;
-        const logs = await this.client.getLogs({
-          address: this.config.binaryEngineAddress,
-          fromBlock: cursor,
-          toBlock,
-        });
-
-        for (const log of logs) {
-          const logTs = await resolveBlockTime(log.blockNumber);
-          this.processLog(log, logTs);
-        }
-
-        this.store.setLastIndexedBlock(toBlock);
-        this.nextFromBlock = toBlock + 1n;
-        cursor = this.nextFromBlock;
+      for (const acc of positionAccounts) {
+        this.handleAccountUpdate(acc.pubkey.toBase58(), acc.account.data, slot);
       }
-
+      this.store.setLastIndexedBlock(BigInt(slot));
+      return BigInt(slot);
+    } catch {
+      // Gracefully keep API serving while RPC or program deployment catches up
       return this.store.getLastIndexedBlock();
     } finally {
       this.syncing = false;
-    }
-  }
-
-  private processLog(
-    log: {
-      data: Hex;
-      topics: readonly Hex[];
-      blockNumber: bigint | null;
-      transactionHash: Hex | null;
-    },
-    eventTimestamp?: number,
-  ): void {
-    if (log.topics.length === 0) return;
-
-    let decoded: ReturnType<typeof decodeEventLog<typeof BinaryEngineAbi>>;
-    try {
-      decoded = decodeEventLog({
-        abi: BinaryEngineAbi,
-        data: log.data,
-        topics: log.topics as [Hex, ...Hex[]],
-      });
-    } catch {
-      return;
-    }
-
-    const blockNumber = log.blockNumber ?? 0n;
-    const txHash = log.transactionHash ?? ("0x" as Hex);
-    const nowSec = eventTimestamp ?? Math.floor(Date.now() / 1000);
-
-    switch (decoded.eventName) {
-      case "MarketCreated": {
-        const { marketId, marketType, key } = decoded.args;
-        const marketKey = fromMarketKeyTuple(key);
-        const override = this.metadataCatalog.get(marketKey.rulesHash.toLowerCase());
-        const defaults = buildDefaultTitleAndRules(marketKey);
-        const title = override?.title ?? defaults.title;
-        const category = override?.category ?? defaults.category;
-        const outcomes = override?.outcomes ?? defaults.outcomes;
-        const rules = override?.rules ?? defaults.rules;
-        const iconKey =
-          override?.iconKey ?? defaultIconKeyForCategory(category, Number(marketType));
-        const imageUrl = override?.imageUrl ?? defaults.imageUrl;
-        const assetSymbol = override?.assetSymbol ?? defaults.assetSymbol;
-        const { r0, r1, v0, v1, spot } = calcInitialSeedReserves(marketKey);
-
-        const market: IndexedMarket = {
-          marketId,
-          engine: "binary",
-          engineAddress: this.config.binaryEngineAddress,
-          marketType: Number(marketType),
-          title,
-          category,
-          iconKey,
-          imageUrl,
-          assetSymbol,
-          outcomes,
-          marketKey,
-          statusCode: 1,
-          pauseTime: 0,
-          reservesUnits: [r0, r1],
-          vaultSharesUnits: [v0, v1],
-          collateralUnits: BigInt(marketKey.seed),
-          feeAccUnits: 0n,
-          volume24hUnits: 0n,
-          spotPrices: spot,
-          twapPrices: spot,
-          outcome: null,
-          endPrice: null,
-          frozenTwap0: null,
-          voidReason: null,
-          sweptToVaultUnits: null,
-          resolution: null,
-          rules,
-          createdBlock: blockNumber,
-          createdAt: marketKey.startTime,
-          settledAt: null,
-        };
-
-        this.store.upsertMarket(market);
-        this.bus.emit({
-          type: "market.created",
-          marketId,
-          engine: "binary",
-          timestamp: nowSec,
-          data: {
-            marketId,
-            engine: "binary",
-            marketType: market.marketType,
-            title: market.title,
-            cutoffTime: marketKey.cutoffTime,
-            spotPrices: [spot[0].toString(), spot[1].toString()],
-            seedUnits: marketKey.seed,
-          },
-        });
-        break;
-      }
-
-      case "Trade": {
-        const { marketId, trader, outcome, isBuy, collateral, shares, fee, price0After } =
-          decoded.args;
-        const p0 = BigInt(price0After);
-        this.store.recordTrade({
-          marketId,
-          trader,
-          outcome: Number(outcome),
-          isBuy,
-          collateralUnits: BigInt(collateral),
-          sharesUnits: BigInt(shares),
-          feeUnits: BigInt(fee),
-          price0After: p0,
-          blockNumber,
-          timestamp: nowSec,
-          txHash,
-        });
-
-        const m = this.store.getMarket(marketId);
-        this.bus.emit({
-          type: "price.updated",
-          marketId,
-          engine: "binary",
-          timestamp: nowSec,
-          data: {
-            marketId,
-            engine: "binary",
-            spotPrices: [p0.toString(), (PRICE_SCALE - p0).toString()],
-            twapPrices: m
-              ? [m.twapPrices[0].toString(), m.twapPrices[1].toString()]
-              : [p0.toString(), (PRICE_SCALE - p0).toString()],
-            collateralUnits: m ? m.collateralUnits.toString() : "0",
-            blockNumber: Number(blockNumber),
-          },
-        });
-        break;
-      }
-
-      case "MarketPaused": {
-        const { marketId, pauseTime } = decoded.args;
-        const m = this.store.getMarket(marketId);
-        if (m) {
-          m.statusCode = 2;
-          m.pauseTime = Number(pauseTime);
-        }
-        this.bus.emit({
-          type: "market.paused",
-          marketId,
-          engine: "binary",
-          timestamp: nowSec,
-          data: { marketId, engine: "binary", pauseTime: Number(pauseTime) },
-        });
-        break;
-      }
-
-      case "OutcomeProposed": {
-        const { marketId, proposer, outcome, disputeDeadline, isFallback, evidenceHash } =
-          decoded.args;
-        const m = this.store.getMarket(marketId);
-        if (m) {
-          m.statusCode = 3;
-          m.resolution = {
-            status: "proposed",
-            proposer,
-            proposedOutcome: Number(outcome),
-            proposalTime: nowSec,
-            disputeDeadline: Number(disputeDeadline),
-            disputer: null,
-            ruling: null,
-            evidenceHash,
-            counterEvidenceHash: null,
-            rulingHash: null,
-            isFallback,
-          };
-        }
-        this.bus.emit({
-          type: "market.proposed",
-          marketId,
-          engine: "binary",
-          timestamp: nowSec,
-          data: {
-            marketId,
-            engine: "binary",
-            proposer,
-            proposedOutcome: Number(outcome),
-            disputeDeadline: Number(disputeDeadline),
-            evidenceHash,
-          },
-        });
-        break;
-      }
-
-      case "OutcomeDisputed": {
-        const { marketId, disputer, counterEvidenceHash } = decoded.args;
-        const m = this.store.getMarket(marketId);
-        if (m) {
-          m.statusCode = 4;
-          if (m.resolution) {
-            m.resolution.status = "disputed";
-            m.resolution.disputer = disputer;
-            m.resolution.counterEvidenceHash = counterEvidenceHash;
-          }
-        }
-        this.bus.emit({
-          type: "market.disputed",
-          marketId,
-          engine: "binary",
-          timestamp: nowSec,
-          data: { marketId, engine: "binary", disputer, disputeTime: nowSec },
-        });
-        break;
-      }
-
-      case "Arbitrated": {
-        const { marketId, ruling, rulingHash } = decoded.args;
-        const m = this.store.getMarket(marketId);
-        if (m?.resolution) {
-          m.resolution.ruling = Number(ruling);
-          m.resolution.rulingHash = rulingHash;
-        }
-        break;
-      }
-
-      case "MarketFinalized": {
-        const { marketId, outcome, endPrice } = decoded.args;
-        const m = this.store.getMarket(marketId);
-        if (m) {
-          m.statusCode = 5;
-          m.outcome = Number(outcome);
-          m.endPrice = BigInt(endPrice);
-          m.settledAt = nowSec;
-          if (m.resolution) m.resolution.status = "final";
-        }
-        this.bus.emit({
-          type: "market.finalized",
-          marketId,
-          engine: "binary",
-          timestamp: nowSec,
-          data: {
-            marketId,
-            engine: "binary",
-            outcome: Number(outcome),
-            endPrice: BigInt(endPrice).toString(),
-          },
-        });
-        break;
-      }
-
-      case "MarketVoided": {
-        const { marketId, reason, frozenTwap0 } = decoded.args;
-        const twap0 = BigInt(frozenTwap0);
-        const m = this.store.getMarket(marketId);
-        if (m) {
-          m.statusCode = 6;
-          m.voidReason = Number(reason);
-          m.frozenTwap0 = twap0;
-          m.twapPrices = [twap0, PRICE_SCALE - twap0];
-          m.settledAt = nowSec;
-          if (m.resolution) m.resolution.status = "void";
-        }
-        this.bus.emit({
-          type: "market.voided",
-          marketId,
-          engine: "binary",
-          timestamp: nowSec,
-          data: {
-            marketId,
-            engine: "binary",
-            reason: Number(reason),
-            frozenTwap: [twap0.toString(), (PRICE_SCALE - twap0).toString()],
-          },
-        });
-        break;
-      }
-
-      case "Swept": {
-        const { marketId, toVault } = decoded.args;
-        const m = this.store.getMarket(marketId);
-        if (m) {
-          m.sweptToVaultUnits = BigInt(toVault);
-        }
-        break;
-      }
-
-      case "Redeemed": {
-        const { marketId, trader, payout } = decoded.args;
-        this.store.recordRedeem(marketId, trader, BigInt(payout));
-        break;
-      }
-
-      default:
-        break;
     }
   }
 }

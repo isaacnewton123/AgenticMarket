@@ -18,7 +18,7 @@ import {
   sqrtBigInt,
 } from "../../src/lib/math.ts";
 
-describe("Binary FPMM & FeeMath exact BigInt parity", () => {
+describe("Solana Binary FPMM & FeeMath exact BigInt parity", () => {
   test("ceilDiv fee guarantees non-zero fee on 1-unit dust", () => {
     expect(computeFee(1n, 100n)).toBe(1n);
     expect(computeFee(100n, 100n)).toBe(1n);
@@ -29,12 +29,10 @@ describe("Binary FPMM & FeeMath exact BigInt parity", () => {
 
   test("dynamic fee ramps 100 -> 300 bps over final 15m (1h BTC) and 30m (4h/trend)", () => {
     const cutoff = 10_000n;
-    // 1h BTC: ramp starts at cutoff - 900 = 9100
     expect(dynamicFeeBps(MARKET_TYPE_PRICE_BTC_1H, cutoff, 9_000n)).toBe(100n);
     expect(dynamicFeeBps(MARKET_TYPE_PRICE_BTC_1H, cutoff, 9_550n)).toBe(200n);
     expect(dynamicFeeBps(MARKET_TYPE_PRICE_BTC_1H, cutoff, 10_000n)).toBe(300n);
 
-    // 4h BTC & Trend: ramp starts at cutoff - 1800 = 8200
     expect(dynamicFeeBps(MARKET_TYPE_PRICE_BTC_4H, cutoff, 8_200n)).toBe(100n);
     expect(dynamicFeeBps(MARKET_TYPE_TREND_BINARY, cutoff, 9_100n)).toBe(200n);
     expect(dynamicFeeBps(MARKET_TYPE_TREND_BINARY, cutoff, 10_000n)).toBe(300n);
@@ -49,7 +47,6 @@ describe("Binary FPMM & FeeMath exact BigInt parity", () => {
     expect(feeBps(MARKET_TYPE_PRICE_BTC_1H, start, cutoff, 5_000n)).toBe(250n);
     expect(feeBps(MARKET_TYPE_PRICE_BTC_1H, start, cutoff, 5_120n)).toBe(100n);
 
-    // Trend markets never have opening fee
     expect(openingFeeBps(MARKET_TYPE_TREND_BINARY, start, 5_000n)).toBe(0n);
     expect(feeBps(MARKET_TYPE_TREND_BINARY, start, cutoff, 5_000n)).toBe(100n);
   });
@@ -103,14 +100,12 @@ describe("Binary FPMM & FeeMath exact BigInt parity", () => {
     );
   });
 
-  test("calcVoidPayout caps payout at saturating netCostBasis (INV-4)", () => {
-    const shares0 = 20_000_000n;
-    const shares1 = 0n;
-    const netCostBasis = 10_000_000n;
-    // If TWAP0 is 0.80, twapValue = 16 USDT, capped to netCostBasis = 10 USDT
-    expect(calcVoidPayout(shares0, shares1, netCostBasis, 800_000_000n)).toBe(10_000_000n);
-    // If TWAP0 is 0.30, twapValue = 6 USDT < netCostBasis
-    expect(calcVoidPayout(shares0, shares1, netCostBasis, 300_000_000n)).toBe(6_000_000n);
+  test("calcVoidPayout refunds netCostBasis or scales pro-rata against voidPool", () => {
+    expect(calcVoidPayout(10_000_000n, 25_000_000n, 25_000_000n)).toBe(10_000_000n);
+    expect(calcVoidPayout(10_000_000n, 20_000_000n, 25_000_000n)).toBe(8_000_000n);
+    expect(calcVoidPayout(10_000_000n, 25_000_000n, 25_000_000n, 5_000_000n)).toBe(5_000_000n);
+    expect(calcVoidPayout(0n, 25_000_000n, 25_000_000n)).toBe(0n);
+
     expect(spotPrice0(30_000_000n, 30_000_000n)).toBe(PRICE_SCALE / 2n);
     expect(sqrtBigInt(144n)).toBe(12n);
     expect(sqrtBigInt(145n)).toBe(12n);

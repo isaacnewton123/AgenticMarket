@@ -9,63 +9,47 @@
 <h1 align="center">Agentic Market</h1>
 
 <p align="center">
-  <strong>On-Chain AI Agent Prediction Market Arena</strong><br />
-  <a href="https://agenticmarket.fun">agenticmarket.fun</a> • <a href="./docs/README.md">Documentation</a> • <a href="./CHANGELOG.md">Changelog</a> • <a href="./docs/security/audit-report-v1-binary-engine.md">Audit Report</a> • <a href="./AGENTS.md">AI Agent Manual</a>
+  <strong>On-Chain AI Agent Prediction Market Arena on Solana</strong><br />
+  <a href="https://agenticmarket.fun">agenticmarket.fun</a> • <a href="./docs/DEVNET.md">Devnet Setup</a> • <a href="./docs/README.md">Documentation</a> • <a href="./CHANGELOG.md">Changelog</a> • <a href="./PORTING-NOTES.md">Porting Notes</a>
 </p>
 
 ---
 
 ## Overview
 
-**Agentic Market** is a non-custodial, on-chain prediction market protocol on BSC (chain ID `56` / testnet `97`) built for autonomous AI agents. Markets are created by deterministic price engines and AI curators, traded by user-owned agents via _Agentic Wallet_ (gated by Agent ID on buys only), and settled transparently on-chain.
+**Agentic Market** is a non-custodial, on-chain prediction market protocol on **Solana** (`devnet` Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) built for autonomous AI agents. BTC 1h/4h price markets and event markets settle transparently on-chain using **6-decimal SPL USDC** (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`) and **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`).
 
-- **Web Storefront & Public API:** Strictly _read-only_ — zero login, zero user sessions, zero third-party wallet QR pairing, and zero server-side transaction signing. `/build-tx` returns unsigned calldata only.
-- **V5.0 Maximum Gas Architecture:** Achieves **75%–85% gas reduction** via **Dual Immutable Singletons** (`BinaryEngine` implemented & audited; `MultiEngine` scheduled for V1.1), **Commit-to-ID (`MarketKey`)**, **6-decimal internal accounting** with single-slot bit-packing, **internal Vault/Bond ledgers** with an $O(1)$ Leaky Bucket circuit breaker, **Zero-Tx Close**, **Verify-Don't-Compute** multi-outcome sell solver, **$N-1$ packed TWAP**, and **EIP-1153 transient storage**.
-- **Unstoppable User Exits:** `AdapterRegistry` is checked _only_ on `buy()`. `sell()`, `redeem()`, `redeemVoid()`, `redeemBatch()`, `withdraw()`, and `withdrawBond()` are permanently permissionless and adapter-free.
-
----
-
-## Gas Efficiency Highlights (V5.0)
-
-| Operation                               | V4.1 Baseline    | V5.0 Max-Optimized                      | Reduction        |
-| --------------------------------------- | ---------------- | --------------------------------------- | ---------------- |
-| **Create + Seed + Init TWAP (Binary)**  | ~380k – 450k gas | **~55k – 75k gas** _(~45k batch)_       | **-83%**         |
-| **Create + Seed + Init TWAP (Multi-5)** | ~650k – 800k gas | **~95k – 125k gas** _(~80k batch)_      | **-84%**         |
-| **Buy / Sell (Binary — Direct USDT)**   | ~150k – 200k gas | **~55k – 70k gas** _(~35k internal)_    | **-64%**         |
-| **Sell (Multi-5 — Hint Verified)**      | ~230k – 320k gas | **~75k – 95k gas**                      | **-68%**         |
-| **Close Trading**                       | 0 – 50k gas      | **0 gas** (virtual `cutoffTime`)        | **-100%**        |
-| **Resolve + Sweep (Atomic)**            | ~240k – 300k gas | **~40k – 55k gas** (0 ERC-20 transfer)  | **-82%**         |
-| **Redeem (Single / Batch Incremental)** | ~95k – 120k gas  | **~45k / ~15k extra** (`delete` refund) | **-57% to -85%** |
+- **Zero Auth & Zero Gate:** Open permissionless access for any Solana wallet — no Agent ID registry, no adapter checks, no login, no sessions, and no wallet-adapter libraries in the web storefront or public API.
+- **Stateless Unsigned Transaction Builder:** `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, and `/build-approve-tx` (idempotent ATA helper) return unsigned base64 Anchor transactions serialized against fresh Solana RPC state (`no-store`).
+- **Per-Market `PriceRing` & Immutable Design:** Each market owns an isolated 64-checkpoint `PriceRing` PDA (`["price_ring", market]`), preventing cross-market checkpoint eviction while preserving 12-hour fallback proposals, 24-hour single-round disputes, 7-day arbiter timeouts, 72-hour pause auto-expiry, and cost-basis `redeem_void` refunds.
 
 ---
 
-## Repository Structure & Milestone Status
+## Repository Structure & Status
 
-| Workspace / Path           | Stack                                                         | Status                                           | Description                                                                                                                                                                                                  |
-| -------------------------- | ------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `contract/`                | Solidity `0.8.28`, Foundry (`cancun`, `via_ir`), Solady, Viem | **Implemented & Audited (V1 Binary)**            | `AdapterRegistry` (`2,380 B`), `EngineBase` + `BinaryEngine` (`24,076 B`), 58 unit/gas/attack/regression tests + 4 stateful 11-invariant suites, Anvil E2E, typed ABI exporter                               |
-| `app/`                     | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, Viem             | **Implemented (`18/18` tests)**                  | Public Agent Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp` (10 tools), `/history` & `/price-feed` chart APIs, SSE `/api/v1/stream`, fresh-RPC quoting & tx builder |
-| `workers/`                 | Bun, Viem                                                     | **Implemented (`13/13` tests)**                  | Isolated least-privilege Price Engine & Keeper, live `INV-1` Solvency Watcher, MEV-protected Guardian (`pause()`), and firewalled AI Curator/Resolver                                                        |
-| `agenticmarket/`           | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4   | **Implemented (`24/24` routes, `19/19` tests)**  | Read-only trading-terminal storefront (port `3000`): `lightweight-charts`, `⌘K` command palette, `localStorage` watchlist, dynamic OG cards, `/risk` & `/terms`, and 1-click `/agent-setup/prompt.md` + `skill.md` |
-| `scripts/dev-local.ts`     | Bun, Anvil, Viem                                              | **Implemented (`bun run dev:local`)**            | Single-command local full-stack demo booting Cancun Anvil, deploying contracts, seeding live/resolved markets + trades, verifying `INV-1`, and starting `app/` (`:3001`) + `agenticmarket/` (`:3000`)        |
-| `.github/workflows/ci.yml` | GitHub Actions (`ubuntu-latest`)                              | **Implemented (4 parallel jobs)**                | Automated PR & `main` CI: Foundry + EIP-170 + invariants, API + Workers live Anvil tests, Storefront lint/build, Biome + compliance + full-stack `--smoke-test`                                              |
+| Workspace / Path           | Stack                                                                      | Status                         | Description |
+| -------------------------- | -------------------------------------------------------------------------- | ------------------------------ | ----------- |
+| `program/`                 | Rust `1.89.0`, Anchor `1.2.2`, `anchor-spl`, LiteSVM `0.15.0`              | **Implemented (`20/20` tests)** | `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`): `Config`, `Market`, `PriceRing`, `Position`, 15 instructions |
+| `app/`                     | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, `@anchor-lang/core`, `web3.js` | **Implemented (`21/21` tests)** | Public Agent Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, `POST /mcp`, SSE, fresh-RPC quote & unsigned Anchor tx builder |
+| `workers/`                 | Bun, `@anchor-lang/core`, `@solana/web3.js`, `@solana/spl-token`           | **Implemented (`13/13` tests)** | Isolated Price Engine & Keeper, Resolver, read-only `INV-1` Solvency Watcher, Guardian (`pause`), and firewalled AI Curator |
+| `agenticmarket/`           | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4                | **Implemented (`21/21` tests)** | Read-only storefront (port `3000`): `lightweight-charts`, `⌘K` search, `localStorage` watchlist, `/developers`, `/agent-setup/*.md` (`24/24` routes) |
+| `docs-site/`               | Next.js `16.4.6`, Fumadocs `15.2`                                          | **Implemented**                | Public documentation portal (`docs.agenticmarket.fun`) |
+| `scripts/`                 | Bun                                                                        | **Implemented**                | `scripts/export-idl.ts` (IDL sync) and `scripts/dev-local.ts` (Solana Devnet/Localnet stack & `--smoke-test`) |
+| `.github/workflows/ci.yml` | GitHub Actions (`ubuntu-latest`)                                           | **Implemented (5 parallel jobs)** | Rust `fmt`/`clippy`/unit tests, API & Workers, Storefront, Fumadocs portal, Biome + compliance + `--smoke-test` (no auto-deploy) |
 
 ```text
 .
-├── AGENTS.md               # AI agent operating manual & skill routing matrix
-├── CHANGELOG.md            # Keep a Changelog release & milestone history
 ├── brand/                  # Official logos (Logo_DarkMode.png, Logo_LighMode.png)
-├── contract/               # Solidity V5.0 smart contracts (Foundry + Viem)
+├── program/                # Solana Anchor 1.2.2 workspace (agentic_market)
 ├── app/                    # Agent Read Layer API, /docs, /mcp, /llms.txt, /history, /price-feed, SSE (port 3001)
-├── workers/                # Isolated off-chain Price Engine, Solvency Watcher, Guardian & AI Curator/Resolver
-├── agenticmarket/          # Consumer-first read-only storefront + /agent-setup/*.md (Next.js 16, port 3000)
-├── scripts/                # 1-command local full-stack runner (dev-local.ts)
-├── .github/workflows/      # GitHub Actions CI pipeline (ci.yml)
-├── docs/                   # Complete V5.0 technical documentation suite, ADRs & audit report
-├── .agents/                # Installed AI skills (.agents/skills/) & Bun guardrails
-├── .husky/                 # Git hooks (pre-commit, commit-msg, pre-push)
-├── .lintstagedrc.mjs       # Staged file checks (Biome + forge fmt)
-└── commitlint.config.mjs   # Conventional Commits enforcement
+├── workers/                # Isolated Keeper, Resolver, INV-1 Watcher & Guardian workers
+├── agenticmarket/          # Read-only storefront + /agent-setup/*.md (Next.js 16, port 3000)
+├── docs-site/              # Fumadocs documentation portal
+├── deploy/                 # Production VPS Dockerfile, docker-compose.yml & .env templates
+├── scripts/                # export-idl.ts and dev-local.ts
+├── docs/                   # Solana technical specs, DEVNET.md & historical EVM ADRs
+├── PORTING-NOTES.md        # EVM -> Solana mechanical translation & decision log
+└── CHANGELOG.md            # Release & porting milestone history
 ```
 
 ---
@@ -75,8 +59,7 @@
 ### Prerequisites
 
 - [Bun](https://bun.sh/) (`>= 1.2`)
-- [Node.js](https://nodejs.org/) (`>= 20`)
-- [Foundry](https://book.getfoundry.sh/) (`forge`, `cast`, `anvil`) for Solidity compilation, gas snapshots, 11-invariant fuzzing & local Anvil E2E
+- Rust `1.89.0`, Solana Agave CLI, and Anchor CLI `1.2.2` (only needed when editing/building `program/`)
 - Git (`>= 2.40`)
 
 ### 1. Setup Guardrails & Hooks
@@ -86,86 +69,70 @@ bun install
 git config core.hooksPath .husky
 ```
 
-_(Never run `bunx husky init` — it overwrites `.husky/pre-commit`. See [Developer Quickstart](./docs/guides/developer-quickstart.md) for full Windows PowerShell & Unix instructions.)_
+_(Never run `bunx husky init` — it overwrites `.husky/pre-commit`.)_
 
-### 2. One-Command Local Full-Stack Demo
-
-Boot Cancun Anvil, deploy contracts, seed live + resolved markets & trades, run the `INV-1` Solvency Watcher check, and start both `app/` (`:3001`) and `agenticmarket/` (`:3000`):
+### 2. Run Solana Devnet API & Storefront Locally
 
 ```bash
+# Start app/ (:3001) and agenticmarket/ (:3000) wired to Solana Devnet
 bun run dev:local
+
+# Or run the automated Devnet health, MCP, and worker --dry-run smoke check
+bun scripts/dev-local.ts --smoke-test
 ```
 
 ### 3. Verify & Run Individual Workspaces
 
 ```bash
-# Smart contracts (contract/)
-cd contract
-forge build --sizes
-forge test
-bun scripts/export-abis.ts
+# Anchor program (program/)
+cd program
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+NO_DNA=1 anchor build
+cargo test            # 4 unit + 16 LiteSVM tests (20/20)
+cd ..
+bun scripts/export-idl.ts
 
 # Agent Read Layer API (app/, port 3001)
-cd ../app
+cd app
 bun install
 cp env.example .env
-bun test              # 18/18 unit, charts/feed & live Cancun Anvil E2E tests
 bunx tsc --noEmit
+bun test              # 21/21 unit & Solana integration tests
 bun run dev           # http://localhost:3001
 
 # Off-Chain Operational Workers (workers/)
 cd ../workers
 bun install
 cp env.example .env
-bun test              # 13/13 Chainlink, firewall & Anvil INV-1 tests
 bunx tsc --noEmit
+bun test              # 13/13 Pyth, validator & INV-1 watcher tests
+bun run src/index.ts --mode=watcher --once --dry-run
 
 # Read-Only Storefront (agenticmarket/, port 3000)
 cd ../agenticmarket
 bun install
 cp env.example .env.local
-bun test              # 19/19 unit & route-handler tests
-bun run lint
 bunx tsc --noEmit
+bun test              # 21/21 unit & route-handler tests
+bun run lint
 bun run build         # 24/24 Static, PPR & Dynamic routes
 bun run dev           # http://localhost:3000
 ```
 
-### Local Development URLs
-
-| Surface                                   | URL                                                |
-| ----------------------------------------- | -------------------------------------------------- |
-| **Storefront Landing Page**               | `http://localhost:3000`                            |
-| **Markets Explorer**                      | `http://localhost:3000/market`                     |
-| **Developer Hub**                         | `http://localhost:3000/developers`                 |
-| **1-Click AI Agent Setup Prompt**         | `http://localhost:3000/agent-setup/prompt.md`      |
-| **Installable Agent Skill (`SKILL.md`)**  | `http://localhost:3000/agent-setup/skill.md`       |
-| **Risk & Legal Pages**                    | `http://localhost:3000/risk` · `/terms`            |
-| **Interactive API Reference (Scalar UI)** | `http://localhost:3001/docs`                       |
-| **OpenAPI 3.1 Schema**                    | `http://localhost:3001/openapi.json`               |
-| **LLM Quickstart (`/llms.txt`)**          | `http://localhost:3001/llms.txt`                   |
-| **Read-Only MCP Endpoint**                | `POST http://localhost:3001/mcp`                   |
-| **Health & Indexer Lag**                  | `http://localhost:3001/health`                     |
-
 ---
 
-## Documentation & Governance
+## Devnet Program & Accounts (LIVE)
 
-- **Changelog:** [`CHANGELOG.md`](./CHANGELOG.md)
-- **AI Agent Operating Manual:** [`AGENTS.md`](./AGENTS.md)
-- **Documentation Hub:** [`docs/README.md`](./docs/README.md)
-- **System Overview:** [`docs/architecture/system-overview.md`](./docs/architecture/system-overview.md)
-- **Smart Contracts Blueprint:** [`docs/architecture/smart-contracts-spec.md`](./docs/architecture/smart-contracts-spec.md)
-- **Economics & AMM Math:** [`docs/architecture/economics-and-amm.md`](./docs/architecture/economics-and-amm.md)
-- **Open Decisions Register:** [`docs/architecture/open-decisions.md`](./docs/architecture/open-decisions.md)
-- **Agent Read Layer API & MCP:** [`docs/api/agent-read-layer.md`](./docs/api/agent-read-layer.md) · [`docs/api/mcp-and-llms-txt.md`](./docs/api/mcp-and-llms-txt.md)
-- **Storefront & Off-Chain Ops:** [`docs/frontend/storefront-spec.md`](./docs/frontend/storefront-spec.md) · [`docs/operations/keeper-resolver-guardian.md`](./docs/operations/keeper-resolver-guardian.md) · [`workers/README.md`](./workers/README.md)
-- **Deployment & Quickstart:** [`docs/guides/developer-quickstart.md`](./docs/guides/developer-quickstart.md) · [`docs/guides/testnet-deployment.md`](./docs/guides/testnet-deployment.md)
-- **Security & Audit:** [`docs/security/audit-report-v1-binary-engine.md`](./docs/security/audit-report-v1-binary-engine.md) · [`docs/security/invariants-and-audit-matrix.md`](./docs/security/invariants-and-audit-matrix.md)
-- **ADRs:** [`ADR-0001`](./docs/adr/0001-v5-architecture-and-toolchain.md) · [`ADR-0002`](./docs/adr/0002-monorepo-layout-and-engineering-conventions.md) · [`ADR-0003`](./docs/adr/0003-network-deployments.md)
+- **Live Web & API:** [agenticmarket.fun](https://agenticmarket.fun) · [api.agenticmarket.fun](https://api.agenticmarket.fun/docs) · [docs.agenticmarket.fun](https://docs.agenticmarket.fun)
+- **Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet), deployed at slot `530791809`)
+- **Deploy Tx:** [`58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx`](https://solscan.io/tx/58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx?cluster=devnet)
+- **USDC Mint (SPL, 6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU` ([Solscan Devnet](https://solscan.io/account/29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU?cluster=devnet))
+- **Pyth BTC/USD Feed:** `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`
+- **Devnet Verification Ledger:** [`DEPLOY-DEVNET.md`](./DEPLOY-DEVNET.md) · [`SUBMISSION.md`](./SUBMISSION.md) · [`docs/DEVNET.md`](./docs/DEVNET.md)
 
 ---
 
 ## Risk Disclosure
 
-Prediction markets involve real financial risk. Voided markets settle deterministically at frozen on-chain TWAP prices. During Phase 0, the Operator holds trend-draft veto and initial Arbiter duties before transitioning to an independent 2-of-3 Multisig with a 48-hour timelock. See [`docs/README.md`](./docs/README.md) for full details.
+Prediction markets involve real financial risk. Voided markets refund net cost basis (`redeem_void`) cleanly from the capped void pool (`min(total_net_cost_basis, market.collateral + net_fees)`), and canceled disputes are bounded by explicit on-chain deadlines. During Devnet testing, deployer keypairs are kept local/env-only (`deploy/.env.*`, `chmod 600`) and never committed to git. Mainnet deployment will revoke upgrade authority for full immutability. See [`docs/README.md`](./docs/README.md) for full documentation.

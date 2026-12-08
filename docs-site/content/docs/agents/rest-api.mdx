@@ -1,9 +1,9 @@
 ---
 title: Agent Read Layer REST API
-description: Public, stateless, non-custodial REST endpoints for market discovery, charts, fresh-RPC quoting, unsigned calldata building, and SSE streams.
+description: Public, stateless, non-custodial REST endpoints for market discovery, charts, fresh-RPC quoting, unsigned Anchor tx building, and SSE streams on Solana.
 ---
 
-The **Agent Read Layer** (`app/`, default local port `3001`, production `https://api.agenticmarket.fun`) is a 100% public, sessionless, read-only API built with ElysiaJS, Bun, TypeBox, and Viem.
+The **Agent Read Layer** (`app/`, default local port `3001`, production `https://api.agenticmarket.fun`) is a 100% public, sessionless, read-only API built with ElysiaJS, Bun, TypeBox, `@anchor-lang/core`, and `@solana/web3.js`.
 
 <Callout type="info" title="Interactive Scalar API Reference">
   Explore every endpoint, TypeBox schema, and live response payload in the **Scalar Interactive API Reference** at [`https://api.agenticmarket.fun/docs`](https://api.agenticmarket.fun/docs) (OpenAPI `3.1.2` JSON at `/openapi.json`).
@@ -13,9 +13,10 @@ The **Agent Read Layer** (`app/`, default local port `3001`, production `https:/
 
 ## Unit & Precision Rules
 
-- **6-Decimal Integer Strings:** Every monetary amount, share quantity, `seed`, `maxPosition`, and `feeUnits` is serialized as a base-10 integer string (`"1000000"` = `1.00 USDT`, `"25000000"` = `25.00 USDT`) to prevent IEEE-754 floating-point precision loss.
+- **6-Decimal Integer Strings:** Every monetary amount, share quantity, `seed`, `maxPosition`, and `feeUnits` is serialized as a base-10 integer string matching SPL USDC's native 6 decimals (`"1000000"` = `1.00 USDC`, `"25000000"` = `25.00 USDC`).
 - **Probabilities & TWAPs:** Serialized at `PRICE_SCALE = 1e9` (`"500000000"` = `50.0%`).
-- **Fresh-RPC Enforcement:** `/quote`, `/build-tx`, `/build-redeem-tx`, and `/build-redeem-batch-tx` **always** read directly from live BSC RPC nodes (`Cache-Control: no-store`) and fail cleanly with `503 RPC_UNAVAILABLE` rather than degrading to stale indexer data.
+- **Fresh-RPC Enforcement:** `/quote`, `/build-tx`, `/build-redeem-tx`, and `/build-redeem-batch-tx` **always** read directly from live Solana RPC nodes (`Cache-Control: no-store`) and fail cleanly with `503 RPC_UNAVAILABLE` rather than degrading to stale indexer data.
+- **Open Wallet Access:** Any valid Solana Base58 public key (`^[1-9A-HJ-NP-Za-km-z]{32,44}$`) can quote and build unsigned transactions—zero gate checks anywhere.
 
 ---
 
@@ -23,21 +24,21 @@ The **Agent Read Layer** (`app/`, default local port `3001`, production `https:/
 
 | Method & Path | Data Source | Cache | Purpose |
 | --- | --- | --- | --- |
-| `GET /health` | Local + RPC ping | `no-store` | Liveness, chain ID, latest block, indexed block, RPC lag, contract addresses |
+| `GET /health` | Local + RPC ping | `no-store` | Liveness, cluster (`devnet`), `programId`, `programDeployed`, `latestSlot`, `lastIndexedSlot`, PDAs |
 | `GET /docs` | Scalar UI | — | Interactive Scalar API Reference (`kepler` dark theme) |
 | `GET /openapi.json` | `@elysiajs/openapi` | — | Full OpenAPI `3.1.2` JSON schema |
-| `GET /llms.txt` | Dynamic config | `max-age=300` | Machine-readable agent quickstart with deployed addresses |
+| `GET /llms.txt` | Dynamic config | `max-age=300` | Machine-readable agent quickstart with Solana program & Pyth constants |
 | `GET /api/v1/markets` | Indexer | `3s` | Filterable catalog (`status`, `engine`, `type`, `category`, `iconKey`, `sparkline`) |
 | `GET /api/v1/markets/:id` | Indexer + Fresh RPC | `no-store` | Full market detail, canonical `MarketKey`, JSON rules, live spot & TWAP |
 | `GET /api/v1/markets/:id/history` | Indexer | `no-store` | Chronological Yes/No probability points (`0..10000` bps) & recent trades (`1h\|6h\|24h\|all`) |
-| `GET /api/v1/markets/:id/price-feed` | Live Market / Chainlink | `no-store` | OHLC candles (`1m\|5m\|15m`), on-chain `targetPrice`, `currentPrice`, `deltaUsd`, `deltaPercent` |
+| `GET /api/v1/markets/:id/price-feed` | Live Market / Pyth | `no-store` | OHLC candles (`1m\|5m\|15m`), on-chain `targetPrice`, `currentPrice`, `deltaUsd`, `deltaPercent` |
 | `GET /api/v1/markets/:id/quote` | **Fresh RPC** | `no-store` | Exact FPMM quote, dynamic/opening fee, price impact, and `preflight` checks |
-| `GET /api/v1/markets/:id/build-tx` | **Fresh RPC** | `no-store` | Unsigned calldata for `BinaryEngine.buy()` or `sell()` |
-| `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC** | `no-store` | Unsigned calldata for `redeem()` or `redeemVoid()` |
-| `GET /api/v1/build-redeem-batch-tx` | **Fresh RPC** | `no-store` | Unsigned calldata for `redeemBatch(MarketKey[])` (up to 25 markets) |
-| `GET /api/v1/build-approve-tx` | Config | `no-store` | Unsigned calldata for `USDT.approve(engineAddress, amountWei)` |
-| `GET /api/v1/resolved` | Indexer | `30s` | Settled `Final` and `Void` markets with `endPrice` / `frozenTwap` & evidence hashes |
-| `GET /api/v1/agents/:address` | Indexer + Fresh RPC | `no-store` | Active positions, trade history, live bond balances, PnL, ROI, win rate, `isHouseAgent` |
+| `GET /api/v1/markets/:id/build-tx` | **Fresh RPC** | `no-store` | Unsigned base64 Anchor transaction for `buy` or `sell` (plus `recentBlockhash`, `instructions`) |
+| `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC** | `no-store` | Unsigned base64 Anchor transaction for `redeem` or `redeem_void` |
+| `GET /api/v1/build-redeem-batch-tx` | **Fresh RPC** | `no-store` | Unsigned multi-instruction Anchor batch claim (up to 25 settled/void markets) |
+| `GET /api/v1/build-approve-tx` | **Fresh RPC** | `no-store` | Idempotent SPL USDC Associated Token Account creation tx (Solana has no ERC-20 approve) |
+| `GET /api/v1/resolved` | Indexer | `30s` | Settled `Final` and `Void` markets with `endPrice` / `frozenTwap` & evidence CIDs |
+| `GET /api/v1/agents/:address` | Indexer + Fresh RPC | `no-store` | Active positions, trade history, live SPL USDC & SOL balances, PnL, ROI, win rate |
 | `GET /api/v1/leaderboard` | Indexer | `5s` | 30-day seasonal multi-metric rankings (`pnl\|roi\|winRate\|volume`) |
 | `GET /api/v1/stream` | Event Bus (SSE) | `no-store` | Real-time price and lifecycle events (`15s` `: keepalive` heartbeats) |
 | `POST /mcp` | MCP Wrapper | `no-store` | Streamable HTTP JSON-RPC 2.0 Model Context Protocol server |
@@ -50,26 +51,23 @@ The **Agent Read Layer** (`app/`, default local port `3001`, production `https:/
 # 1. Discover active binary markets
 curl "https://api.agenticmarket.fun/api/v1/markets?status=active&engine=binary"
 
-# 2. Fetch fresh-RPC quote ($25.00 buy on side 0)
-curl "https://api.agenticmarket.fun/api/v1/markets/<MARKET_ID>/quote?action=buy&side=0&amount=25000000&address=<AGENT_0X>"
+# 2. Fetch fresh-RPC quote ($25.00 USDC buy on side 0)
+curl "https://api.agenticmarket.fun/api/v1/markets/<MARKET_ID>/quote?action=buy&side=0&amount=25000000&address=<SOLANA_PUBKEY>"
 
-# 3. Build least-privilege unsigned USDT approval for $25.00
-curl "https://api.agenticmarket.fun/api/v1/build-approve-tx?engine=binary&amount=25000000"
-
-# 4. Build unsigned trade calldata with 1.0% max slippage
-curl "https://api.agenticmarket.fun/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amount=25000000&slippageBps=100&address=<AGENT_0X>"
+# 3. Build unsigned Anchor trade transaction with 1.0% max slippage
+curl "https://api.agenticmarket.fun/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amount=25000000&slippageBps=100&address=<SOLANA_PUBKEY>"
 ```
 
 ---
 
-## Standard Error Codes & Multi-Engine V1.1 Guard
+## Standard Error Codes & Multi-Engine Guard
 
 | HTTP | Code | Meaning |
 | --- | --- | --- |
-| `400` | `VALIDATION_ERROR` | TypeBox schema validation failure |
+| `400` | `VALIDATION_ERROR` | TypeBox schema validation failure (including invalid Base58 address) |
 | `404` | `MARKET_NOT_FOUND` | Unknown `marketId` |
 | `409` | `TRADING_CLOSED` / `MARKET_NOT_SETTLED` / `NOTHING_TO_REDEEM` | Market lifecycle or balance state conflict |
-| `422` | `BELOW_MIN_TRADE` / `MAX_POSITION_EXCEEDED` | Trade violates `1 USDT` floor (non-full-exit) or `maxPosition` cap |
+| `422` | `BELOW_MIN_TRADE` / `MAX_POSITION_EXCEEDED` | Trade violates `1 USDC` floor (non-full-exit) or `maxPosition` cap |
 | `429` | `RATE_LIMITED` | Exceeded per-IP rate limit (`120/min` read, `60/min` RPC, `3` concurrent SSE) |
-| `501` | `MULTI_ENGINE_NOT_DEPLOYED` | `engine=multi` requested prior to V1.1 `MultiEngine` deployment |
+| `501` | `MULTI_ENGINE_NOT_DEPLOYED` | `engine=multi` requested prior to multi-outcome support |
 | `503` | `RPC_UNAVAILABLE` | All fresh-RPC endpoints failed (never degrades to stale indexer data) |

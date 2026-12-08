@@ -1,96 +1,166 @@
+import { existsSync, readFileSync } from "node:fs";
 import {
-  type Chain,
-  createPublicClient,
-  createWalletClient,
-  fallback,
-  type Hex,
-  http,
-  type PublicClient,
-  type WalletClient,
-} from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { bsc, bscTestnet, foundry } from "viem/chains";
+  type AccountInfo,
+  Connection,
+  type GetProgramAccountsFilter,
+  Keypair,
+  PublicKey,
+  sendAndConfirmTransaction,
+  Transaction,
+  TransactionInstruction,
+} from "@solana/web3.js";
+import type { SerializedInstructionSpec } from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
 
-export function resolveChain(chainId: number): Chain {
-  if (chainId === 56) return bsc;
-  if (chainId === 97) return bscTestnet;
-  return foundry;
+export interface SolanaRpcPool {
+  endpoints: string[];
+  connections: Connection[];
+  call<T>(fn: (connection: Connection) => Promise<T>): Promise<T>;
+  getAccountInfo(address: string): Promise<AccountInfo<Buffer> | null>;
+  getMultipleAccountsInfo(addresses: string[]): Promise<(AccountInfo<Buffer> | null)[]>;
+  getProgramAccounts(
+    programId: string,
+    filters?: GetProgramAccountsFilter[],
+  ): Promise<ReadonlyArray<{ pubkey: PublicKey; account: AccountInfo<Buffer> }>>;
+  getSlot(): Promise<number>;
+  getBalance(address: string): Promise<bigint>;
+  sendSpecs(
+    specs: readonly SerializedInstructionSpec[],
+    signers: readonly Keypair[],
+    opts?: { simulateOnly?: boolean },
+  ): Promise<{ signature: string; logs: string[] }>;
 }
 
-export function createWorkerPublicClient(config: WorkerConfig): PublicClient {
-  const urls = [config.rpcUrl, ...config.fallbackRpcUrls].filter(Boolean);
-  const transports = urls.map((url) =>
-    http(url, {
-      timeout: 8_000,
-      retryCount: 1,
-    }),
-  );
-  const primary = transports[0];
-  if (!primary) {
-    throw new Error("No RPC URLs available for worker public client.");
-  }
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-  return createPublicClient({
-    chain: resolveChain(config.chainId),
-    transport: transports.length > 1 ? fallback(transports, { rank: false }) : primary,
-  });
-}
-
-export function createWorkerWalletClient(
-  config: WorkerConfig,
-  privateKey: Hex,
-  rpcUrlsOverride?: string[],
-): WalletClient {
-  const urls = (rpcUrlsOverride ?? [config.rpcUrl, ...config.fallbackRpcUrls]).filter(Boolean);
-  const transports = urls.map((url) =>
-    http(url, {
-      timeout: 10_000,
-      retryCount: 1,
-    }),
-  );
-  const primary = transports[0];
-  if (!primary) {
-    throw new Error("No RPC URLs available for worker wallet client.");
+function decodeBase58(encoded: string): Uint8Array {
+  let num = 0n;
+  for (const char of encoded) {
+    const idx = BASE58_ALPHABET.indexOf(char);
+    if (idx < 0) throw new Error("Invalid Base58 character in keypair string.");
+    num = num * 58n + BigInt(idx);
   }
-  const account = privateKeyToAccount(privateKey);
-  return createWalletClient({
-    account,
-    chain: resolveChain(config.chainId),
-    transport: transports.length > 1 ? fallback(transports, { rank: false }) : primary,
-  });
+  const bytes: number[] = [];
+  while (num > 0n) {
+    bytes.unshift(Number(num % 256n));
+    num = num / 256n;
+  }
+  for (const char of encoded) {
+    if (char === "1") bytes.unshift(0);
+    else break;
+  }
+  return Uint8Array.from(bytes);
 }
 
 /**
- * Guardian MUST route pause() exclusively through MEV-protected private RPC endpoints
- * (with automatic failover to PRIVATE_RPC_FALLBACK_URL) to prevent public-mempool front-running.
+ * Parses a Solana Keypair from a filesystem path, inline JSON `[u8; 64]`, or Base58 secret key.
  */
-export function createGuardianPrivateClients(
-  config: WorkerConfig,
-  privateKey: Hex,
-): { publicClient: PublicClient; walletClient: WalletClient; endpoints: string[] } {
+export function parseSolanaKeypair(raw: string): Keypair {
+  const trimmed = raw.trim();
+  const content = trimmed.startsWith("[")
+    ? trimmed
+    : existsSync(trimmed)
+      ? readFileSync(trimmed, "utf8").trim()
+      : trimmed;
+
+  if (content.startsWith("[")) {
+    const arr = JSON.parse(content) as number[];
+    return Keypair.fromSecretKey(Uint8Array.from(arr));
+  }
+  return Keypair.fromSecretKey(decodeBase58(content));
+}
+
+export function specToInstruction(spec: SerializedInstructionSpec): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: new PublicKey(spec.programId),
+    keys: spec.accounts.map((acc) => ({
+      pubkey: new PublicKey(acc.pubkey),
+      isSigner: acc.isSigner,
+      isWritable: acc.isWritable,
+    })),
+    data: Buffer.from(spec.dataBase64, "base64"),
+  });
+}
+
+export function createSolanaRpcPool(endpointsInput: string[]): SolanaRpcPool {
+  const endpoints = endpointsInput.filter(Boolean);
+  if (endpoints.length === 0) {
+    throw new Error("No Solana RPC URLs configured for worker.");
+  }
+  const connections = endpoints.map((url) => new Connection(url, { commitment: "confirmed" }));
+
+  const call = async <T>(fn: (connection: Connection) => Promise<T>): Promise<T> => {
+    let lastError: unknown;
+    for (const connection of connections) {
+      try {
+        return await fn(connection);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  };
+
+  return {
+    endpoints,
+    connections,
+    call,
+    getAccountInfo: (address) => call((c) => c.getAccountInfo(new PublicKey(address), "confirmed")),
+    getMultipleAccountsInfo: (addresses) =>
+      call((c) =>
+        c.getMultipleAccountsInfo(
+          addresses.map((a) => new PublicKey(a)),
+          "confirmed",
+        ),
+      ),
+    getProgramAccounts: (programId, filters) =>
+      call((c) =>
+        c.getProgramAccounts(new PublicKey(programId), { commitment: "confirmed", filters }),
+      ),
+    getSlot: () => call((c) => c.getSlot("confirmed")),
+    getBalance: async (address) => BigInt(await call((c) => c.getBalance(new PublicKey(address)))),
+    sendSpecs: async (specs, signers, opts) => {
+      return call(async (connection) => {
+        const feePayer = signers[0]?.publicKey;
+        if (!feePayer) throw new Error("At least one signer is required.");
+        const { blockhash, lastValidBlockHeight } =
+          await connection.getLatestBlockhash("confirmed");
+        const tx = new Transaction({ feePayer, blockhash, lastValidBlockHeight });
+        for (const s of specs) {
+          tx.add(specToInstruction(s));
+        }
+        if (opts?.simulateOnly) {
+          const sim = await connection.simulateTransaction(tx, [...signers]);
+          if (sim.value.err) {
+            throw new Error(`Transaction simulation failed: ${JSON.stringify(sim.value.err)}`);
+          }
+          return { signature: "SIMULATED", logs: sim.value.logs ?? [] };
+        }
+        const signature = await sendAndConfirmTransaction(connection, tx, [...signers], {
+          commitment: "confirmed",
+        });
+        return { signature, logs: [] };
+      });
+    },
+  };
+}
+
+export function createWorkerRpcPool(config: WorkerConfig): SolanaRpcPool {
+  return createSolanaRpcPool([config.rpcUrl, ...config.fallbackRpcUrls]);
+}
+
+/**
+ * Guardian MUST route pause() exclusively through MEV/SWQoS-protected private RPC endpoints
+ * to prevent public-mempool front-running or griefing.
+ */
+export function createGuardianPrivatePool(config: WorkerConfig): SolanaRpcPool {
   const endpoints = [config.privateRpcUrl, config.privateRpcFallbackUrl].filter((u): u is string =>
     Boolean(u),
   );
-  const transports = endpoints.map((url) =>
-    http(url, {
-      timeout: 6_000,
-      retryCount: 0,
-    }),
-  );
-  const primary = transports[0];
-  if (!primary) {
+  if (endpoints.length === 0) {
     throw new Error(
-      "Guardian requires PRIVATE_RPC_URL (MEV-protected RPC) and refuses to broadcast pause() over public mempool RPCs.",
+      "Guardian requires PRIVATE_RPC_URL and refuses to broadcast pause() over public RPCs.",
     );
   }
-  const transport = transports.length > 1 ? fallback(transports, { rank: false }) : primary;
-  const chain = resolveChain(config.chainId);
-  const account = privateKeyToAccount(privateKey);
-
-  return {
-    publicClient: createPublicClient({ chain, transport }),
-    walletClient: createWalletClient({ account, chain, transport }),
-    endpoints,
-  };
+  return createSolanaRpcPool(endpoints);
 }
