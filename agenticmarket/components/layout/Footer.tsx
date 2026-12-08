@@ -12,7 +12,10 @@ import { LuExternalLink } from "react-icons/lu";
 import { SiFarcaster } from "react-icons/si";
 import { API_BASE_URL } from "../../lib/api";
 import { DOCS_BASE_URL, SOCIAL_LINKS } from "../../lib/social";
+import { resolveSolanaCluster } from "../../lib/solana-config";
 import { NetworkBadge } from "../ui/NetworkBadge";
+
+const IS_DEVNET = resolveSolanaCluster() === "devnet";
 
 const SOCIAL_ICON_ITEMS = [
   { label: "X (Twitter)", href: SOCIAL_LINKS.x, icon: FaXTwitter },
@@ -122,6 +125,16 @@ export function Footer() {
                   Portfolio
                 </Link>
               </li>
+              {IS_DEVNET ? (
+                <li>
+                  <Link
+                    href="/faucet"
+                    className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                  >
+                    Devnet Faucet
+                  </Link>
+                </li>
+              ) : null}
               <li>
                 <Link
                   href="/#roadmap"

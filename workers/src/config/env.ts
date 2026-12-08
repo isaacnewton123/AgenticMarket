@@ -7,7 +7,7 @@ import {
   type SolanaCluster,
 } from "../../../app/src/solana/program.ts";
 
-export type WorkerMode = "keeper" | "resolver" | "watcher" | "guardian" | "curator";
+export type WorkerMode = "keeper" | "resolver" | "watcher" | "guardian" | "curator" | "faucet";
 
 export interface LlmTierConfig {
   name: "nemotron-primary" | "nvidia-nim" | "gemini-flash";
@@ -30,6 +30,7 @@ export interface WorkerConfig {
   keeperKeypairRaw: string | null;
   guardianKeypairRaw: string | null;
   resolverKeypairRaw: string | null;
+  faucetKeypairRaw: string | null;
   pollIntervalMs: number;
   checkpointIntervalSec: number;
   feedMaxStalenessSec: number;
@@ -39,6 +40,16 @@ export interface WorkerConfig {
   alertWebhookUrl: string | null;
   llmTiers: LlmTierConfig[];
   llmTimeoutMs: number;
+  faucetHost: string;
+  faucetPort: number;
+  faucetDbPath: string;
+  faucetDripUsdcUnits: bigint;
+  faucetDripSolLamports: bigint;
+  faucetMinSolReserveLamports: bigint;
+  faucetAddressCooldownSec: number;
+  faucetVisitorCooldownSec: number;
+  faucetMaxClaimsPerVisitor: number;
+  faucetDailyCapClaims: number;
 }
 
 function parseSolanaPubkey(value: string | undefined, fallback: string, label: string): string {
@@ -91,7 +102,19 @@ export function loadWorkerConfig(
   const chainId = normalizeCluster(env.CHAIN_ID);
   const allowMainnetBroadcast = (env.ALLOW_MAINNET_BROADCAST ?? "false").toLowerCase() === "true";
 
-  if (chainId === "mainnet-beta" && !allowMainnetBroadcast && mode !== "watcher") {
+  if (mode === "faucet") {
+    if (chainId !== "devnet") {
+      throw new Error(
+        `Safety guard: --mode=faucet is strictly restricted to Solana devnet (got CHAIN_ID=${chainId}).`,
+      );
+    }
+    const candidateUrls = [env.RPC_URL?.trim(), ...parseCsvList(env.FALLBACK_RPC_URLS)].filter(
+      Boolean,
+    );
+    if (candidateUrls.some((url) => /mainnet/i.test(url ?? ""))) {
+      throw new Error("Safety guard: --mode=faucet refuses mainnet RPC endpoints.");
+    }
+  } else if (chainId === "mainnet-beta" && !allowMainnetBroadcast && mode !== "watcher") {
     throw new Error(
       "Safety guard: CHAIN_ID=mainnet-beta is blocked for signing workers unless ALLOW_MAINNET_BROADCAST=true is explicitly set by the Operator.",
     );
@@ -99,10 +122,26 @@ export function loadWorkerConfig(
 
   // Least-privilege isolation: only read the keypair secret belonging to this worker mode.
   // Accept both `*_KEYPAIR` and `*_KEYPAIR_JSON` (matching deploy/env.*.example and DEVNET.md).
-  const rawKeeper = env.KEEPER_KEYPAIR?.trim() || env.KEEPER_KEYPAIR_JSON?.trim() || null;
-  const rawAuthority = env.AUTHORITY_KEYPAIR?.trim() || env.AUTHORITY_KEYPAIR_JSON?.trim() || null;
-  const rawGuardian = env.GUARDIAN_KEYPAIR?.trim() || env.GUARDIAN_KEYPAIR_JSON?.trim() || null;
-  const rawResolver = env.RESOLVER_KEYPAIR?.trim() || env.RESOLVER_KEYPAIR_JSON?.trim() || null;
+  const rawKeeper =
+    mode === "keeper"
+      ? env.KEEPER_KEYPAIR?.trim() || env.KEEPER_KEYPAIR_JSON?.trim() || null
+      : null;
+  const rawAuthority =
+    mode === "keeper" || mode === "guardian"
+      ? env.AUTHORITY_KEYPAIR?.trim() || env.AUTHORITY_KEYPAIR_JSON?.trim() || null
+      : null;
+  const rawGuardian =
+    mode === "guardian"
+      ? env.GUARDIAN_KEYPAIR?.trim() || env.GUARDIAN_KEYPAIR_JSON?.trim() || null
+      : null;
+  const rawResolver =
+    mode === "resolver" || mode === "curator"
+      ? env.RESOLVER_KEYPAIR?.trim() || env.RESOLVER_KEYPAIR_JSON?.trim() || null
+      : null;
+  const faucetKeypairRaw =
+    mode === "faucet"
+      ? env.FAUCET_KEYPAIR?.trim() || env.FAUCET_KEYPAIR_JSON?.trim() || null
+      : null;
 
   const keeperKeypairRaw = mode === "keeper" ? rawKeeper : null;
   const authorityKeypairRaw =
@@ -158,6 +197,7 @@ export function loadWorkerConfig(
     keeperKeypairRaw,
     guardianKeypairRaw,
     resolverKeypairRaw,
+    faucetKeypairRaw,
     pollIntervalMs: parseIntEnv(env.POLL_INTERVAL_MS, 15_000, 500),
     checkpointIntervalSec: parseIntEnv(env.CHECKPOINT_INTERVAL_SEC, 120, 15),
     feedMaxStalenessSec: parseIntEnv(env.FEED_MAX_STALENESS_SEC, 60, 5),
@@ -167,5 +207,16 @@ export function loadWorkerConfig(
     alertWebhookUrl: env.ALERT_WEBHOOK_URL?.trim() || null,
     llmTiers,
     llmTimeoutMs: parseIntEnv(env.LLM_TIMEOUT_MS, 30_000, 1000),
+    faucetHost: env.FAUCET_HOST?.trim() || "127.0.0.1",
+    faucetPort: parseIntEnv(env.FAUCET_PORT, 3002, 1),
+    faucetDbPath:
+      env.FAUCET_DB_PATH?.trim() || (env.NODE_ENV === "test" ? ":memory:" : "data/faucet.sqlite"),
+    faucetDripUsdcUnits: parseBigIntEnv(env.FAUCET_DRIP_USDC_UNITS, 25_000_000n),
+    faucetDripSolLamports: parseBigIntEnv(env.FAUCET_DRIP_SOL_LAMPORTS, 20_000_000n),
+    faucetMinSolReserveLamports: parseBigIntEnv(env.FAUCET_MIN_SOL_RESERVE_LAMPORTS, 5_000_000n),
+    faucetAddressCooldownSec: parseIntEnv(env.FAUCET_ADDRESS_COOLDOWN_SEC, 86_400, 1),
+    faucetVisitorCooldownSec: parseIntEnv(env.FAUCET_VISITOR_COOLDOWN_SEC, 86_400, 1),
+    faucetMaxClaimsPerVisitor: parseIntEnv(env.FAUCET_MAX_CLAIMS_PER_VISITOR, 1, 1),
+    faucetDailyCapClaims: parseIntEnv(env.FAUCET_DAILY_CAP_CLAIMS, 40, 1),
   };
 }

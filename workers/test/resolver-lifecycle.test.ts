@@ -62,15 +62,7 @@ function buildSplTokenAccountBuffer(mint: PublicKey, owner: PublicKey, amount: b
 
 function makeWorkerConfig(): WorkerConfig {
   return {
-    chainId: "devnet",
-    allowMainnetBroadcast: false,
-    rpcUrl: "https://api.devnet.solana.com",
-    fallbackRpcUrls: [],
-    privateRpcUrl: null,
-    privateRpcFallbackUrl: null,
-    programId: DEFAULT_PROGRAM_ID,
-    usdcMint: DEFAULT_DEVNET_USDC_MINT,
-    pythBtcUsdFeed: DEFAULT_PYTH_BTC_USD_FEED,
+    ...loadWorkerConfig("keeper", { CHAIN_ID: "devnet" }),
     authorityKeypairRaw: null,
     keeperKeypairRaw: null,
     guardianKeypairRaw: null,

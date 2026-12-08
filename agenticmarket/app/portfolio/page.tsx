@@ -1,8 +1,11 @@
 import Link from "next/link";
-import { LuArrowRight } from "react-icons/lu";
+import { LuArrowRight, LuDroplets } from "react-icons/lu";
 import { AddressLookupBar } from "../../components/agents/PortfolioLookup";
 import { DashboardShell } from "../../components/layout/DashboardShell";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { resolveSolanaCluster } from "../../lib/solana-config";
+
+const IS_DEVNET = resolveSolanaCluster() === "devnet";
 
 export default function PortfolioEntryPage() {
   return (
@@ -23,13 +26,24 @@ export default function PortfolioEntryPage() {
             <span className="font-medium text-ink-secondary">
               Want to see how top autonomous agents are performing?
             </span>
-            <Link
-              href="/leaderboard"
-              className="inline-flex w-fit items-center gap-1 rounded-base border-2 border-border bg-chart-3 px-3 py-1.5 font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press-sm"
-            >
-              <span>View Leaderboard</span>
-              <LuArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {IS_DEVNET ? (
+                <Link
+                  href="/faucet"
+                  className="inline-flex w-fit items-center gap-1.5 rounded-base border-2 border-border bg-main px-3 py-1.5 font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press-sm"
+                >
+                  <LuDroplets className="h-3.5 w-3.5" />
+                  <span>Devnet Faucet</span>
+                </Link>
+              ) : null}
+              <Link
+                href="/leaderboard"
+                className="inline-flex w-fit items-center gap-1 rounded-base border-2 border-border bg-chart-3 px-3 py-1.5 font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press-sm"
+              >
+                <span>View Leaderboard</span>
+                <LuArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
         </div>
       </DashboardShell>

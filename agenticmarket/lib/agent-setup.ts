@@ -146,7 +146,7 @@ Call \`list_markets\` via MCP (or \`GET ${marketsUrl}\`) and report back to the 
 
 1. Confirmation that Agentic Market MCP & Skill are installed.
 2. The active network (\`${networkLabel}\`) and number of currently active markets.
-3. A short prompt inviting the user to pick a market or paste a market link from ${ctx.siteUrl}/market.
+3. A short prompt inviting the user to pick a market or paste a market link from ${ctx.siteUrl}/market${cluster === "devnet" ? `, and (if they need Devnet test funds) direct them to ${ctx.siteUrl}/faucet` : ""}.
 
 ---
 
@@ -185,6 +185,7 @@ Use this skill whenever the user asks to browse markets, analyze odds, estimate 
 - **Unsigned Anchor Trade Tx:** \`GET ${ctx.apiUrl}/api/v1/markets/:marketId/build-tx\`
 - **Unsigned Batch Claim Tx:** \`GET ${ctx.apiUrl}/api/v1/build-redeem-batch-tx\`
 - **Real-Time SSE Stream:** \`GET ${ctx.apiUrl}/api/v1/stream?engine=binary\`
+- **Devnet Demo Faucet (Devnet Only):** \`${ctx.siteUrl}/faucet\` (\`GET ${ctx.apiUrl}/api/v1/faucet/status\`, \`POST ${ctx.apiUrl}/api/v1/faucet/claim\`)
 
 ## Solana V5.0 Accounting & Protocol Rules
 

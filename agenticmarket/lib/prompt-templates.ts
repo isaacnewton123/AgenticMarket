@@ -5,7 +5,7 @@ import type { AddressString, HexString, MarketDetail } from "./types";
 export function buildMarketAgentPrompt(params: {
   apiBaseUrl: string;
   siteBaseUrl?: string;
-  market: Pick<MarketDetail, "marketId" | "title" | "engine" | "outcomes" | "marketKey">;
+  market: Pick<MarketDetail, "marketId" | "title" | "engine" | "outcomes">;
   mode: "buy" | "sell" | "research";
   side?: 0 | 1;
   amountUnits?: string;

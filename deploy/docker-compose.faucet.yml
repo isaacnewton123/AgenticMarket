@@ -1,0 +1,37 @@
+# Optional Devnet-only isolated demo faucet container.
+# Keeps its own compose project (-p agenticmarket-faucet) so core VPS deployments
+# without deploy/.env.faucet remain unaffected, while joining agenticmarket-net
+# for agenticmarket-api (FAUCET_SERVICE_URL=http://agenticmarket-faucet:3002).
+services:
+  agenticmarket-faucet:
+    container_name: agenticmarket-faucet
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/workers
+    command: ["bun", "run", "src/index.ts", "--mode=faucet"]
+    env_file:
+      - ./.env.faucet
+    volumes:
+      - agenticmarket_faucet_data:/workspace/workers/data
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3002/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - agenticmarket-net
+
+volumes:
+  agenticmarket_faucet_data:
+
+networks:
+  agenticmarket-net:
+    external: true

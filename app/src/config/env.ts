@@ -22,6 +22,8 @@ export interface AppConfig {
   pythBtcUsdFeed: string;
   indexerPollIntervalMs: number;
   indexerEnabled: boolean;
+  indexerDbPath: string;
+  faucetServiceUrl: string | null;
   rateLimitReadPerMin: number;
   rateLimitRpcPerMin: number;
   sseMaxPerIp: number;
@@ -102,6 +104,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ),
     indexerPollIntervalMs: parseIntEnv(env.INDEXER_POLL_INTERVAL_MS, 4000, 250),
     indexerEnabled: (env.INDEXER_ENABLED ?? "true").toLowerCase() !== "false",
+    indexerDbPath:
+      env.INDEXER_DB_PATH?.trim() || (env.NODE_ENV === "test" ? ":memory:" : "data/indexer.sqlite"),
+    faucetServiceUrl: env.FAUCET_SERVICE_URL?.trim()?.replace(/\/+$/, "") || null,
     rateLimitReadPerMin: parseIntEnv(env.RATE_LIMIT_READ_PER_MIN, 120, 1),
     rateLimitRpcPerMin: parseIntEnv(env.RATE_LIMIT_RPC_PER_MIN, 60, 1),
     sseMaxPerIp: parseIntEnv(env.SSE_MAX_PER_IP, 3, 1),

@@ -14,12 +14,20 @@ Secrets & Environment Variables (NEVER commit)
 *.p12
 *.keystore
 
-Bun & Logs
+# Bun & Logs
 
 .log
 npm-debug.log
 yarn-debug.log*
 pnpm-debug.log*
+
+# Runtime SQLite Databases (local indexer / faucet ledgers)
+
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+app/data/
+workers/data/
 
 Next.js / Frontend
 

@@ -8,6 +8,7 @@
 
 - **Repository:** [github.com/isaacnewton123/AgenticMarket](https://github.com/isaacnewton123/AgenticMarket)
 - **Live Storefront:** [https://agenticmarket.fun](https://agenticmarket.fun)
+- **Live Devnet Faucet (For Judges & Agents):** [https://agenticmarket.fun/faucet](https://agenticmarket.fun/faucet) _(one-click `25.00 USDC + 0.02 SOL` Devnet demo drip — zero login, Devnet-only)_
 - **Live Agent Read Layer API:** [https://api.agenticmarket.fun](https://api.agenticmarket.fun) ([Scalar OpenAPI Docs](https://api.agenticmarket.fun/docs) · [`/llms.txt`](https://api.agenticmarket.fun/llms.txt) · [`POST /mcp`](https://api.agenticmarket.fun/mcp))
 - **Live Documentation Portal:** [https://docs.agenticmarket.fun](https://docs.agenticmarket.fun)
 - **Solana Devnet Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
@@ -34,9 +35,9 @@
 3. **Pyth `PriceUpdateV2` Oracle & Per-Market `PriceRing` PDAs:**
    - Reads sponsored Pyth BTC/USD `PriceUpdateV2` accounts directly (`owner == rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`, confidence-to-price ratio bounds, freshness checks) without external oracle SDK bloat.
    - Each market allocates an isolated 64-checkpoint `PriceRing` PDA (`["price_ring", market]`) so high-frequency markets never evict bracketing checkpoints needed by the 12-hour permissionless fallback resolver.
-4. **Agent Read Layer (`app/`) & Isolated Operational Workers (`workers/`):**
-   - Stateless ElysiaJS API serving fresh-RPC quotes, `GET /api/v1/markets`, historical probability & Pyth price feeds, SSE live streams, `GET /openapi.json`, Scalar `/docs`, `GET /llms.txt`, `POST /mcp`, and unsigned base64 Anchor transaction builders (`/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`).
-   - Role-separated operational workers running `keeper` (Pyth market launches + `PriceRing` checkpoints), `resolver` (`propose_outcome` + `finalize_and_sweep`), firewalled AI `curator`, `guardian` (`pause`), and a strictly key-less `watcher` continuously auditing Vault solvency (`vault.amount >= vault_balance + bond_balance + total_market_collateral`).
+4. **Agent Read Layer (`app/`), Persistent Activity & Devnet Faucet (`workers/` + `/faucet`):**
+   - Stateless ElysiaJS API serving fresh-RPC quotes, SQLite-persisted on-chain activity history (`TradeExecuted` & `PositionRedeemed`), realized vs. unrealized mark-to-spot PnL, `GET /api/v1/markets`, historical probability & Pyth price feeds, SSE live streams, `GET /openapi.json`, Scalar `/docs`, `GET /llms.txt`, `POST /mcp`, and unsigned base64 Anchor transaction builders (`/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`).
+   - Role-separated operational workers running `keeper` (Pyth market launches + `PriceRing` checkpoints), `resolver` (`propose_outcome` + `finalize_and_sweep`), firewalled AI `curator`, `guardian` (`pause`), a strictly key-less `watcher` continuously auditing Vault solvency (`vault.amount >= vault_balance + bond_balance + total_market_collateral`), and an isolated Devnet-only demo `faucet` (`https://agenticmarket.fun/faucet`, `25.00 USDC + 0.02 SOL` per claim with strict per-wallet/visitor/daily rate limits so judges can fund any test wallet without holding real SOL or private operator credentials).
 
 ---
 

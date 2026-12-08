@@ -13,6 +13,7 @@ import {
 } from "./lib/rate-limit.ts";
 import { createReadClient, type SolanaReadClient } from "./lib/solana.ts";
 import { createAgentRoutes } from "./routes/agents.ts";
+import { createFaucetRoutes, type FaucetProxyClient } from "./routes/faucet.ts";
 import { createHealthRoutes } from "./routes/health.ts";
 import { createLlmsRoute } from "./routes/llms.ts";
 import { createMarketsRoutes } from "./routes/markets.ts";
@@ -39,6 +40,7 @@ function isRpcPath(pathname: string): boolean {
     pathname.endsWith("/build-redeem-tx") ||
     pathname.endsWith("/build-redeem-batch-tx") ||
     pathname.endsWith("/build-approve-tx") ||
+    pathname === "/api/v1/faucet/claim" ||
     pathname === "/mcp"
   );
 }
@@ -52,6 +54,7 @@ function buildElysiaApp(deps: {
   readLimiter: SlidingWindowRateLimiter;
   rpcLimiter: SlidingWindowRateLimiter;
   sseLimiter: ConcurrentConnectionLimiter;
+  faucetClient?: FaucetProxyClient;
 }) {
   return new Elysia({ name: "agentic-market-api" })
     .use(
@@ -164,6 +167,7 @@ function buildElysiaApp(deps: {
       );
     })
     .use(createHealthRoutes({ client: deps.client, config: deps.config, store: deps.store }))
+    .use(createFaucetRoutes({ config: deps.config, faucetClient: deps.faucetClient }))
     .use(createLlmsRoute(deps.config))
     .use(createMarketsRoutes(deps.service))
     .use(createQuoteAndTxRoutes(deps.service))
@@ -177,6 +181,7 @@ export function createApp(overrides?: {
   client?: SolanaReadClient;
   store?: MarketStore;
   bus?: EventBus;
+  faucetClient?: FaucetProxyClient;
 }): AppRuntime {
   const baseConfig = loadConfig();
   const config: AppConfig = {
@@ -202,6 +207,7 @@ export function createApp(overrides?: {
     readLimiter,
     rpcLimiter,
     sseLimiter,
+    faucetClient: overrides?.faucetClient,
   });
 
   return { app, config, client, store, bus, indexer, service };

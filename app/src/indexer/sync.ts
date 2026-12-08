@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import type { PublicKey } from "@solana/web3.js";
 import type { AppConfig } from "../config/env.ts";
 import { PRICE_SCALE, spotPricesBinary } from "../lib/math.ts";
 import { computeLiveTwap0, marketStateToStatusCode, type SolanaReadClient } from "../lib/solana.ts";
@@ -6,47 +7,47 @@ import type { MarketKeyJson } from "../lib/tx-builder.ts";
 import {
   accountDiscriminatorBase58,
   BORSH_CODER,
+  bytesToHex,
   type DecodedMarket,
   decodeMarketAccount,
   decodePositionAccount,
+  deriveVaultPda,
   normalizePythPrice8,
   OUTCOME_NONE,
 } from "../solana/program.ts";
 import type { EventBus } from "./event-bus.ts";
+import { IndexerPersistence } from "./persistence.ts";
 import {
   buildDefaultTitleAndRules,
+  DEFAULT_TREND_METADATA_CATALOG,
   defaultIconKeyForCategory,
   type IndexedMarket,
-  type MarketCategory,
-  type MarketIconKey,
-  type MarketRulesJson,
+  type IndexedRedemption,
+  type IndexedTrade,
+  type MarketMetadataOverride,
   type MarketStore,
 } from "./store.ts";
 
-interface MarketMetadataOverride {
-  title: string;
-  category: MarketCategory;
-  iconKey?: MarketIconKey;
-  imageUrl?: string;
-  assetSymbol?: string;
-  outcomes: [string, string];
-  rules: MarketRulesJson;
+function toBigIntField(v: unknown): bigint {
+  if (typeof v === "bigint") return v;
+  if (typeof v === "number") return BigInt(Math.trunc(v));
+  if (v && typeof (v as { toString(): string }).toString === "function") {
+    return BigInt((v as { toString(): string }).toString());
+  }
+  return 0n;
 }
 
-function loadMetadataCatalog(path: string | null): Map<string, MarketMetadataOverride> {
-  const map = new Map<string, MarketMetadataOverride>();
-  if (!path || !existsSync(path)) return map;
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Record<string, MarketMetadataOverride>;
-    for (const [k, v] of Object.entries(parsed)) {
-      if (v?.title && v?.category && Array.isArray(v.outcomes) && v.outcomes.length === 2) {
-        map.set(k.toLowerCase(), v);
-      }
-    }
-  } catch {
-    // Ignore unreadable metadata catalog and fall back to default deterministic titles
+function toNumberField(v: unknown): number {
+  if (typeof v === "number") return v;
+  if (typeof v === "bigint") return Number(v);
+  if (v && typeof (v as { toString(): string }).toString === "function") {
+    return Number((v as { toString(): string }).toString());
   }
-  return map;
+  return 0;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 }
 
 function discriminatorHex(name: "Market" | "Position"): string {
@@ -61,22 +62,90 @@ export class SolanaProgramIndexer {
   private readonly config: AppConfig;
   private readonly store: MarketStore;
   private readonly bus: EventBus;
+  private readonly persistence: IndexerPersistence;
   private readonly metadataCatalog: Map<string, MarketMetadataOverride>;
+  private readonly processedSignatures: Set<string>;
+  private readonly seenInitialSyncSigs = new Set<string>();
+  private backfillComplete: boolean;
+  private metadataFileMtimeMs = -1;
   private timer: ReturnType<typeof setInterval> | null = null;
   private wsSubId: number | null = null;
   private syncing = false;
+  private syncingVaultTxs = false;
 
   constructor(params: {
     client: SolanaReadClient;
     config: AppConfig;
     store: MarketStore;
     bus: EventBus;
+    persistence?: IndexerPersistence;
   }) {
     this.client = params.client;
     this.config = params.config;
     this.store = params.store;
     this.bus = params.bus;
-    this.metadataCatalog = loadMetadataCatalog(params.config.marketMetadataPath);
+    this.persistence = params.persistence ?? new IndexerPersistence(params.config.indexerDbPath);
+    this.metadataCatalog = new Map();
+    this.processedSignatures = new Set();
+    this.backfillComplete = false;
+
+    this.loadAllMetadataSources();
+    this.hydrateFromPersistence();
+  }
+
+  getPersistence(): IndexerPersistence {
+    return this.persistence;
+  }
+
+  private loadAllMetadataSources(): void {
+    for (const [k, v] of Object.entries(DEFAULT_TREND_METADATA_CATALOG)) {
+      this.metadataCatalog.set(k.toLowerCase(), v);
+    }
+    for (const persisted of this.persistence.loadAllMetadata()) {
+      this.metadataCatalog.set(persisted.rulesHash.toLowerCase(), persisted);
+    }
+    this.refreshExternalMetadataFile();
+  }
+
+  private refreshExternalMetadataFile(): boolean {
+    const path = this.config.marketMetadataPath;
+    if (!path || !existsSync(path)) return false;
+    try {
+      const mtimeMs = statSync(path).mtimeMs;
+      if (mtimeMs === this.metadataFileMtimeMs) return false;
+      this.metadataFileMtimeMs = mtimeMs;
+      const parsed = JSON.parse(readFileSync(path, "utf8")) as Record<
+        string,
+        MarketMetadataOverride
+      >;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (v?.title && v?.category && Array.isArray(v.outcomes) && v.outcomes.length === 2) {
+          this.metadataCatalog.set(k.toLowerCase(), v);
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private hydrateFromPersistence(): void {
+    const savedSlot = this.persistence.getMeta("last_indexed_slot");
+    if (savedSlot && /^[0-9]+$/.test(savedSlot)) {
+      this.store.setLastIndexedBlock(BigInt(savedSlot));
+    }
+    this.backfillComplete = this.persistence.getMeta("backfill_complete") === "1";
+
+    for (const sig of this.persistence.getProcessedSignatures()) {
+      this.processedSignatures.add(sig);
+    }
+
+    for (const trade of this.persistence.loadAllTrades()) {
+      this.store.recordTrade(trade, { updateMarketAggregates: false });
+    }
+    for (const redemption of this.persistence.loadAllRedemptions()) {
+      this.store.recordRedemption(redemption);
+    }
   }
 
   start(): void {
@@ -109,6 +178,11 @@ export class SolanaProgramIndexer {
       const id = this.wsSubId;
       this.wsSubId = null;
       void this.client.removeProgramAccountChangeListener(id).catch(() => {});
+    }
+    try {
+      this.persistence.close();
+    } catch {
+      // Already closed
     }
   }
 
@@ -181,6 +255,8 @@ export class SolanaProgramIndexer {
       collateralUnits: decoded.collateralUnits,
       feeAccUnits: decoded.feesCollectedUnits,
       volume24hUnits: decoded.volumeUnits,
+      voidPoolUnits: decoded.voidPoolUnits,
+      voidTotalBasisUnits: decoded.voidTotalBasisUnits,
       spotPrices: spot,
       twapPrices: [twap0, PRICE_SCALE - twap0],
       outcome: decoded.resolvedOutcome !== OUTCOME_NONE ? decoded.resolvedOutcome : null,
@@ -197,6 +273,265 @@ export class SolanaProgramIndexer {
       createdAt: decoded.startTime,
       settledAt: statusCode === 5 || statusCode === 6 ? decoded.twapLastTs || nowSec : null,
     };
+  }
+
+  private async fetchTransactionWithRetry(signature: string) {
+    if (!this.client.getTransaction) return null;
+    const delays = [0, 350, 900];
+    for (let attempt = 0; attempt < delays.length; attempt++) {
+      const waitMs = delays[attempt] ?? 0;
+      if (waitMs > 0) await sleep(waitMs);
+      try {
+        return await this.client.getTransaction(signature);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.includes("429") && attempt === delays.length - 1) {
+          throw err;
+        }
+        if (attempt === delays.length - 1) return null;
+      }
+    }
+    return null;
+  }
+
+  private decodeEventsFromLogs(params: {
+    signature: string;
+    slot: number;
+    blockTime: number | null;
+    logMessages: readonly string[];
+  }): { trades: IndexedTrade[]; redemptions: IndexedRedemption[] } {
+    const trades: IndexedTrade[] = [];
+    const redemptions: IndexedRedemption[] = [];
+
+    for (const line of params.logMessages) {
+      if (!line.startsWith("Program data: ")) continue;
+      const b64 = line.slice("Program data: ".length).trim();
+      if (!b64) continue;
+      let decoded: { name: string; data: Record<string, unknown> } | null = null;
+      try {
+        decoded = BORSH_CODER.events.decode(b64) as {
+          name: string;
+          data: Record<string, unknown>;
+        } | null;
+      } catch {
+        decoded = null;
+      }
+      if (!decoded) continue;
+
+      if (decoded.name === "TradeExecuted") {
+        const d = decoded.data;
+        const marketId = bytesToHex(d.market_id as number[]);
+        const trader = (d.trader as PublicKey).toBase58();
+        trades.push({
+          marketId,
+          trader,
+          outcome: toNumberField(d.outcome),
+          isBuy: Boolean(d.is_buy),
+          collateralUnits: toBigIntField(d.collateral_amount),
+          sharesUnits: toBigIntField(d.shares_amount),
+          feeUnits: toBigIntField(d.fee_amount),
+          price0After: toBigIntField(d.price_up_after),
+          blockNumber: BigInt(params.slot),
+          timestamp:
+            toNumberField(d.timestamp) || params.blockTime || Math.floor(Date.now() / 1000),
+          txHash: params.signature,
+          seq: toBigIntField(d.seq),
+        });
+      } else if (decoded.name === "PositionRedeemed") {
+        const d = decoded.data;
+        const marketId = bytesToHex(d.market_id as number[]);
+        const trader = (d.trader as PublicKey).toBase58();
+        redemptions.push({
+          marketId,
+          trader,
+          payoutUnits: toBigIntField(d.payout),
+          isVoid: Boolean(d.is_void),
+          blockNumber: BigInt(params.slot),
+          timestamp:
+            toNumberField(d.timestamp) || params.blockTime || Math.floor(Date.now() / 1000),
+          txHash: params.signature,
+          seq: toBigIntField(d.seq),
+        });
+      }
+    }
+
+    return { trades, redemptions };
+  }
+
+  /**
+   * Synchronizes Anchor `TradeExecuted` & `PositionRedeemed` events from Vault PDA transactions.
+   * Because every `buy`, `sell`, `redeem`, and `redeem_void` passes `vault_token_account` while
+   * high-frequency `post_price_checkpoint` ticks do not, scanning Vault signatures avoids 98% noise.
+   */
+  async syncVaultEvents(emitLiveEvents = false): Promise<number> {
+    if (
+      this.syncingVaultTxs ||
+      typeof this.client.getSignaturesForAddress !== "function" ||
+      typeof this.client.getTransaction !== "function"
+    ) {
+      return 0;
+    }
+    this.syncingVaultTxs = true;
+
+    try {
+      const vaultPda = deriveVaultPda(this.config.programId).toBase58();
+      const unseenSignatures: Array<{
+        signature: string;
+        slot: number;
+        blockTime: number | null;
+        err: unknown | null;
+      }> = [];
+
+      let before: string | undefined;
+      let reachedHistoryEnd = false;
+      for (let page = 0; page < 20; page++) {
+        const batch = await this.client.getSignaturesForAddress(vaultPda, {
+          before,
+          limit: 100,
+        });
+        if (batch.length === 0) {
+          reachedHistoryEnd = true;
+          break;
+        }
+
+        let hitKnown = false;
+        for (const item of batch) {
+          if (this.processedSignatures.has(item.signature)) {
+            hitKnown = true;
+            if (this.backfillComplete) {
+              break;
+            }
+            continue;
+          }
+          if (!this.seenInitialSyncSigs.has(item.signature)) {
+            this.seenInitialSyncSigs.add(item.signature);
+            unseenSignatures.push({
+              signature: item.signature,
+              slot: item.slot,
+              blockTime: item.blockTime ?? null,
+              err: item.err ?? null,
+            });
+          }
+        }
+
+        if (hitKnown && this.backfillComplete) {
+          break;
+        }
+        if (batch.length < 100) {
+          reachedHistoryEnd = true;
+          break;
+        }
+        before = batch[batch.length - 1]?.signature;
+        if (!before) break;
+      }
+
+      // Bound per-tick tx fetches so initial backfill stays fast and polite to RPC rate limits.
+      // Newest unseen txs are synced first so live Recent Activity appears on tick 1; remaining
+      // older history completes across the next tick(s) before setting backfillComplete = true.
+      const MAX_TXS_PER_TICK = 15;
+      const hasMoreUnseen = unseenSignatures.length > MAX_TXS_PER_TICK;
+      const batchToProcess = (
+        hasMoreUnseen ? unseenSignatures.slice(0, MAX_TXS_PER_TICK) : unseenSignatures
+      ).reverse();
+
+      let newlyRecordedTrades = 0;
+      const paceMs = batchToProcess.length > 3 ? 120 : 0;
+      let abortedOnRpc = false;
+
+      for (const sigInfo of batchToProcess) {
+        if (sigInfo.err !== null) {
+          this.persistence.recordTransactionEvents({
+            signature: sigInfo.signature,
+            slot: sigInfo.slot,
+            blockTime: sigInfo.blockTime,
+            trades: [],
+            redemptions: [],
+          });
+          this.processedSignatures.add(sigInfo.signature);
+          continue;
+        }
+
+        if (paceMs > 0) await sleep(paceMs);
+        const tx = await this.fetchTransactionWithRetry(sigInfo.signature);
+        if (!tx) {
+          this.seenInitialSyncSigs.delete(sigInfo.signature);
+          abortedOnRpc = true;
+          break;
+        }
+
+        if (tx.meta?.err !== null && tx.meta?.err !== undefined) {
+          this.persistence.recordTransactionEvents({
+            signature: sigInfo.signature,
+            slot: tx.slot,
+            blockTime: tx.blockTime ?? sigInfo.blockTime,
+            trades: [],
+            redemptions: [],
+          });
+          this.processedSignatures.add(sigInfo.signature);
+          continue;
+        }
+
+        const decoded = this.decodeEventsFromLogs({
+          signature: sigInfo.signature,
+          slot: tx.slot,
+          blockTime: tx.blockTime ?? sigInfo.blockTime,
+          logMessages: tx.meta?.logMessages ?? [],
+        });
+
+        const { insertedTrades, insertedRedemptions } = this.persistence.recordTransactionEvents({
+          signature: sigInfo.signature,
+          slot: tx.slot,
+          blockTime: tx.blockTime ?? sigInfo.blockTime,
+          trades: decoded.trades,
+          redemptions: decoded.redemptions,
+        });
+        this.processedSignatures.add(sigInfo.signature);
+
+        for (const tr of insertedTrades) {
+          const added = this.store.recordTrade(tr, { updateMarketAggregates: false });
+          if (added) {
+            newlyRecordedTrades += 1;
+            if (emitLiveEvents) {
+              const market = this.store.getMarket(tr.marketId);
+              if (market) {
+                this.bus.emit({
+                  type: "price.updated",
+                  marketId: tr.marketId,
+                  engine: "binary",
+                  timestamp: tr.timestamp,
+                  data: {
+                    marketId: tr.marketId,
+                    engine: "binary",
+                    spotPrices: [market.spotPrices[0].toString(), market.spotPrices[1].toString()],
+                    twapPrices: [market.twapPrices[0].toString(), market.twapPrices[1].toString()],
+                    collateralUnits: market.collateralUnits.toString(),
+                    blockNumber: Number(tr.blockNumber),
+                  },
+                });
+              }
+            }
+          }
+        }
+
+        for (const rd of insertedRedemptions) {
+          this.store.recordRedemption(rd);
+        }
+      }
+
+      if (reachedHistoryEnd && !this.backfillComplete && !hasMoreUnseen && !abortedOnRpc) {
+        const allSaved = batchToProcess.every((s) => this.processedSignatures.has(s.signature));
+        if (allSaved) {
+          this.backfillComplete = true;
+          this.persistence.setMeta("backfill_complete", "1");
+        }
+      }
+
+      return newlyRecordedTrades;
+    } catch {
+      return 0;
+    } finally {
+      this.syncingVaultTxs = false;
+    }
   }
 
   private handleAccountUpdate(pubkey: string, data: Uint8Array, slot: number): void {
@@ -300,6 +635,8 @@ export class SolanaProgramIndexer {
     if (this.syncing) return this.store.getLastIndexedBlock();
     this.syncing = true;
     try {
+      this.refreshExternalMetadataFile();
+
       const [slot, marketAccounts, positionAccounts] = await Promise.all([
         this.client.getSlot(),
         this.client.getProgramAccounts(this.config.programId, [
@@ -313,10 +650,29 @@ export class SolanaProgramIndexer {
       for (const acc of marketAccounts) {
         this.handleAccountUpdate(acc.pubkey.toBase58(), acc.account.data, slot);
       }
+
+      // Synchronize historical & new TradeExecuted / PositionRedeemed events via Vault PDA
+      await this.syncVaultEvents(this.backfillComplete);
+
+      const seenPositionKeys = new Set<string>();
       for (const acc of positionAccounts) {
-        this.handleAccountUpdate(acc.pubkey.toBase58(), acc.account.data, slot);
+        const pubkey = acc.pubkey.toBase58();
+        if (acc.account.data.length >= 8) {
+          const discHex = Buffer.from(acc.account.data.subarray(0, 8)).toString("hex");
+          if (discHex === POSITION_DISC_HEX) {
+            const pos = decodePositionAccount(pubkey, acc.account.data);
+            const market = this.store.getMarketByPda(pos.market);
+            if (market) {
+              seenPositionKeys.add(`${market.marketId.toLowerCase()}:${pos.trader}`);
+            }
+          }
+        }
+        this.handleAccountUpdate(pubkey, acc.account.data, slot);
       }
+      this.store.reconcileActivePositionKeys(seenPositionKeys);
+
       this.store.setLastIndexedBlock(BigInt(slot));
+      this.persistence.setMeta("last_indexed_slot", String(slot));
       return BigInt(slot);
     } catch {
       // Gracefully keep API serving while RPC or program deployment catches up
