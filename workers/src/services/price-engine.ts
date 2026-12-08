@@ -1,20 +1,25 @@
 import type { Keypair } from "@solana/web3.js";
 import {
   accountDiscriminatorBase58,
+  buildCloseTradingInstruction,
   buildCreateMarketInstruction,
   buildPostPriceCheckpointInstruction,
   computeMarketId,
+  decodeConfigAccount,
   decodeMarketAccount,
   decodePriceRingAccount,
+  deriveConfigPda,
   deriveMarketPda,
   derivePriceRingPda,
+  FALLBACK_PROPOSE_DELAY_SEC,
   formatPythPriceUsd,
   normalizePythPrice8,
 } from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
 import { buildPriceMarketParams, type CanonicalMarketRules } from "../lib/market-rules.ts";
-import { readFreshPythBtcPrice } from "../lib/pyth.ts";
+import { type PythSpotReading, readFreshPythBtcPrice } from "../lib/pyth.ts";
 import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
+import { tryFinalizeMarket, tryProposeEndedPriceMarket } from "./curator-resolver.ts";
 
 export interface ScheduledPriceSlot {
   horizon: "1h" | "4h";
@@ -82,7 +87,10 @@ export interface KeeperTickResult {
   pythPriceUsd: number;
   pythPublishTime: number;
   launchedMarketIds: `0x${string}`[];
+  closedMarketIds: `0x${string}`[];
   checkpointMarketIds: `0x${string}`[];
+  proposedMarketIds: `0x${string}`[];
+  finalizedMarketIds: `0x${string}`[];
   skipped: Array<{ marketId: `0x${string}`; reason: string }>;
   signatures: string[];
 }
@@ -90,7 +98,12 @@ export interface KeeperTickResult {
 /**
  * Solana Keeper tick:
  * 1. Launches hourly UTC-aligned BTC Price1h (and Price4h at 4h boundaries) with live Pyth startPrice.
- * 2. Writes Pyth price checkpoints into every Active/Closed Price market's per-market `PriceRing` every 120s.
+ * 2. Transitions Active markets past `cutoff_time` to `Closed` via `close_trading`.
+ * 3. Writes Pyth price checkpoints into every Active/Closed Price market's per-market `PriceRing` every 120s,
+ *    stopping permanently for a market as soon as one observation with `timestamp > end_time` lands so the
+ *    `end_time` bracketing pair can never be overwritten.
+ * 4. Runs deterministic price-market proposal (when `keeper` is also `Config.resolver` or past the 12h
+ *    permissionless fallback window) and permissionless `finalize_and_sweep`.
  */
 export async function runKeeperTick(params: {
   rpcPool: SolanaRpcPool;
@@ -103,17 +116,47 @@ export async function runKeeperTick(params: {
   const dryRun = Boolean(params.dryRun);
   const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
   const launchedMarketIds: `0x${string}`[] = [];
+  const closedMarketIds: `0x${string}`[] = [];
   const checkpointMarketIds: `0x${string}`[] = [];
+  const proposedMarketIds: `0x${string}`[] = [];
+  const finalizedMarketIds: `0x${string}`[] = [];
   const skipped: Array<{ marketId: `0x${string}`; reason: string }> = [];
   const signatures: string[] = [];
 
-  const pythReading = await readFreshPythBtcPrice({
-    rpcPool: params.rpcPool,
-    feedAccount: params.config.pythBtcUsdFeed,
-    nowSec,
-    maxStalenessSec: params.config.feedMaxStalenessSec,
-    maxConfBps: params.config.maxConfBps,
-  });
+  const configPda = deriveConfigPda(params.config.programId).toBase58();
+  const configInfo = await params.rpcPool.getAccountInfo(configPda);
+  let decodedConfig = null;
+  if (configInfo) {
+    try {
+      decodedConfig = decodeConfigAccount(configPda, configInfo.data);
+    } catch {
+      decodedConfig = null;
+    }
+  }
+  const effectiveFeedMaxStalenessSec = Math.max(
+    params.config.feedMaxStalenessSec,
+    decodedConfig?.feedMaxStalenessSec ?? 0,
+  );
+  const maxAgeSec = (decodedConfig?.priceHeartbeatSecs ?? 120) * 2;
+
+  let pythReading: PythSpotReading | null = null;
+  try {
+    pythReading = await readFreshPythBtcPrice({
+      rpcPool: params.rpcPool,
+      feedAccount: params.config.pythBtcUsdFeed,
+      nowSec,
+      maxStalenessSec: effectiveFeedMaxStalenessSec,
+      maxConfBps: params.config.maxConfBps,
+    });
+  } catch (err) {
+    // Do not abort close_trading, fallback VOID proposals, or finalize_and_sweep if live Pyth is stale
+    console.warn(
+      JSON.stringify({
+        type: "KEEPER_PYTH_UNAVAILABLE",
+        reason: err instanceof Error ? err.message : String(err),
+      }),
+    );
+  }
 
   const authorityPubkey = params.authorityKeypair?.publicKey.toBase58() ?? params.config.programId;
   const keeperPubkey = params.keeperKeypair?.publicKey.toBase58() ?? params.config.programId;
@@ -142,153 +185,249 @@ export async function runKeeperTick(params: {
   let primarySlotMarketPda: string | null = null;
   let primarySlotMarketId: `0x${string}` | null = null;
 
-  for (const slot of slots) {
-    const price8 = normalizePythPrice8(pythReading.parsed.price, pythReading.parsed.exponent);
-    const rules = buildPriceMarketRules(slot.horizon, price8, slot.estimatedEndTime);
-    const input = buildPriceMarketParams({
-      horizon: slot.horizon,
-      startTime: slot.startTime,
-      rules,
-    });
-    const { marketIdBytes, marketIdHex } = computeMarketId(input);
-    const marketPda = deriveMarketPda(params.config.programId, marketIdBytes).toBase58();
-    const priceRingPda = derivePriceRingPda(params.config.programId, marketPda).toBase58();
-
-    if (!primarySlotMarketPda) {
-      primarySlotMarketPda = marketPda;
-      primarySlotMarketId = marketIdHex;
-    }
-
-    const slotKey = `${input.kind}:${input.endTime}`;
-    if (existingSlotKeys.has(slotKey)) {
-      skipped.push({
-        marketId: marketIdHex,
-        reason: `Slot already has a market (${input.kind} endTime=${input.endTime})`,
+  if (pythReading) {
+    for (const slot of slots) {
+      const price8 = normalizePythPrice8(pythReading.parsed.price, pythReading.parsed.exponent);
+      const rules = buildPriceMarketRules(slot.horizon, price8, slot.estimatedEndTime);
+      const input = buildPriceMarketParams({
+        horizon: slot.horizon,
+        startTime: slot.startTime,
+        rules,
       });
-      continue;
-    }
+      const { marketIdBytes, marketIdHex } = computeMarketId(input);
+      const marketPda = deriveMarketPda(params.config.programId, marketIdBytes).toBase58();
+      const priceRingPda = derivePriceRingPda(params.config.programId, marketPda).toBase58();
 
-    const existing = await params.rpcPool.getAccountInfo(marketPda);
-    if (existing) {
-      skipped.push({ marketId: marketIdHex, reason: "Market already exists on-chain" });
-      continue;
-    }
-    if (nowSec >= input.cutoffTime) {
-      skipped.push({ marketId: marketIdHex, reason: "Slot cutoff already passed" });
-      continue;
-    }
+      if (!primarySlotMarketPda) {
+        primarySlotMarketPda = marketPda;
+        primarySlotMarketId = marketIdHex;
+      }
 
-    const { spec } = buildCreateMarketInstruction({
-      programId: params.config.programId,
-      authority: authorityPubkey,
-      input,
-      pythPriceUpdate: params.config.pythBtcUsdFeed,
-    });
-
-    if (dryRun) {
-      launchedMarketIds.push(marketIdHex);
-      console.log(
-        JSON.stringify({
-          type: "KEEPER_DRY_RUN_LAUNCH",
-          horizon: slot.horizon,
+      const slotKey = `${input.kind}:${input.endTime}`;
+      if (existingSlotKeys.has(slotKey)) {
+        skipped.push({
           marketId: marketIdHex,
-          marketPda,
-          priceRingPda,
-          startTime: input.startTime,
-          cutoffTime: input.cutoffTime,
-          endTime: input.endTime,
-          seedUnits: input.seedUnits.toString(),
-          initialProbUpBps: input.initialProbUpBps,
-          startPriceUsd: formatPythPriceUsd(pythReading.parsed.price, pythReading.parsed.exponent),
-          pythPublishTime: pythReading.parsed.publishTime,
-          instructionDataBytes: Buffer.from(spec.dataBase64, "base64").length,
-        }),
-      );
-      continue;
-    }
+          reason: `Slot already has a market (${input.kind} endTime=${input.endTime})`,
+        });
+        continue;
+      }
 
-    if (!params.authorityKeypair) {
-      throw new Error("AUTHORITY_KEYPAIR (or KEEPER_KEYPAIR) is required for live market launch.");
-    }
-    try {
-      const txRes = await params.rpcPool.sendSpecs([spec], [params.authorityKeypair]);
-      signatures.push(txRes.signature);
-      launchedMarketIds.push(marketIdHex);
-      existingSlotKeys.add(slotKey);
-    } catch (err) {
-      skipped.push({
-        marketId: marketIdHex,
-        reason: err instanceof Error ? err.message : String(err),
+      const existing = await params.rpcPool.getAccountInfo(marketPda);
+      if (existing) {
+        skipped.push({ marketId: marketIdHex, reason: "Market already exists on-chain" });
+        continue;
+      }
+      if (nowSec >= input.cutoffTime) {
+        skipped.push({ marketId: marketIdHex, reason: "Slot cutoff already passed" });
+        continue;
+      }
+
+      const { spec } = buildCreateMarketInstruction({
+        programId: params.config.programId,
+        authority: authorityPubkey,
+        input,
+        pythPriceUpdate: params.config.pythBtcUsdFeed,
       });
+
+      if (dryRun) {
+        launchedMarketIds.push(marketIdHex);
+        console.log(
+          JSON.stringify({
+            type: "KEEPER_DRY_RUN_LAUNCH",
+            horizon: slot.horizon,
+            marketId: marketIdHex,
+            marketPda,
+            priceRingPda,
+            startTime: input.startTime,
+            cutoffTime: input.cutoffTime,
+            endTime: input.endTime,
+            seedUnits: input.seedUnits.toString(),
+            initialProbUpBps: input.initialProbUpBps,
+            startPriceUsd: formatPythPriceUsd(
+              pythReading.parsed.price,
+              pythReading.parsed.exponent,
+            ),
+            pythPublishTime: pythReading.parsed.publishTime,
+            instructionDataBytes: Buffer.from(spec.dataBase64, "base64").length,
+          }),
+        );
+        continue;
+      }
+
+      if (!params.authorityKeypair) {
+        throw new Error(
+          "AUTHORITY_KEYPAIR (or KEEPER_KEYPAIR) is required for live market launch.",
+        );
+      }
+      try {
+        const txRes = await params.rpcPool.sendSpecs([spec], [params.authorityKeypair]);
+        signatures.push(txRes.signature);
+        launchedMarketIds.push(marketIdHex);
+        existingSlotKeys.add(slotKey);
+      } catch (err) {
+        skipped.push({
+          marketId: marketIdHex,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
 
-  // 2. Per-Market PriceRing Checkpoints (120s cadence across Active | Closed Price markets)
+  // 2. Explicit close_trading transition for Active markets past cutoff_time
   for (const m of decodedMarkets) {
-    if (m.kind === "TrendBinary") continue;
-    if (m.state !== "Active" && m.state !== "Closed") continue;
-
-    const ringPda = derivePriceRingPda(params.config.programId, m.address).toBase58();
-    const ringInfo = await params.rpcPool.getAccountInfo(ringPda);
-    if (!ringInfo) continue;
-    const ring = decodePriceRingAccount(ringPda, ringInfo.data);
-
-    // Stop once an observation at/after end_time has already landed on a closed market
-    if (m.state === "Closed" && ring.lastTimestamp > m.endTime) {
-      continue;
-    }
-    const elapsed = nowSec - ring.lastTimestamp;
-    if (
-      ring.lastTimestamp > 0 &&
-      elapsed < params.config.checkpointIntervalSec &&
-      nowSec <= m.endTime
-    ) {
-      continue;
-    }
-    if (pythReading.parsed.publishTime <= ring.lastTimestamp) {
-      continue;
-    }
-
-    const { spec } = buildPostPriceCheckpointInstruction({
-      programId: params.config.programId,
-      keeper: keeperPubkey,
-      marketPda: m.address,
-      pythPriceUpdate: params.config.pythBtcUsdFeed,
-    });
-
-    if (dryRun) {
-      checkpointMarketIds.push(m.marketId);
-      console.log(
-        JSON.stringify({
-          type: "KEEPER_DRY_RUN_CHECKPOINT",
-          marketId: m.marketId,
-          marketPda: m.address,
-          priceRingPda: ringPda,
-          ringCountBefore: ring.count,
-          pythPriceUsd: pythReading.usdPrice,
-          pythPublishTime: pythReading.parsed.publishTime,
-        }),
-      );
-      continue;
-    }
-
-    if (!params.keeperKeypair) {
-      throw new Error("KEEPER_KEYPAIR is required to submit post_price_checkpoint.");
-    }
-    try {
-      const txRes = await params.rpcPool.sendSpecs([spec], [params.keeperKeypair]);
-      signatures.push(txRes.signature);
-      checkpointMarketIds.push(m.marketId);
-    } catch (err) {
-      skipped.push({
-        marketId: m.marketId,
-        reason: err instanceof Error ? err.message : String(err),
+    if (m.swept) continue;
+    if (m.state === "Active" && nowSec >= m.cutoffTime) {
+      const { spec } = buildCloseTradingInstruction({
+        programId: params.config.programId,
+        caller: keeperPubkey,
+        marketPda: m.address,
       });
+      if (dryRun) {
+        closedMarketIds.push(m.marketId);
+        m.state = "Closed";
+        continue;
+      }
+      if (!params.keeperKeypair) continue;
+      try {
+        const txRes = await params.rpcPool.sendSpecs([spec], [params.keeperKeypair]);
+        signatures.push(txRes.signature);
+        closedMarketIds.push(m.marketId);
+        m.state = "Closed";
+      } catch (err) {
+        skipped.push({
+          marketId: m.marketId,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
+  // 3. Per-Market PriceRing Checkpoints (120s cadence across Active | Closed Price markets)
+  if (pythReading) {
+    for (const m of decodedMarkets) {
+      if (m.kind === "TrendBinary") continue;
+      if (m.state !== "Active" && m.state !== "Closed") continue;
+
+      const ringPda = derivePriceRingPda(params.config.programId, m.address).toBase58();
+      const ringInfo = await params.rpcPool.getAccountInfo(ringPda);
+      if (!ringInfo) continue;
+      const ring = decodePriceRingAccount(ringPda, ringInfo.data);
+
+      // Unconditionally stop once any observation with timestamp > end_time has landed (whether
+      // state is Active or Closed) so the end_time bracketing pair can NEVER be evicted!
+      if (ring.lastTimestamp > m.endTime) {
+        continue;
+      }
+      const elapsed = nowSec - ring.lastTimestamp;
+      if (
+        ring.lastTimestamp > 0 &&
+        elapsed < params.config.checkpointIntervalSec &&
+        nowSec <= m.endTime
+      ) {
+        continue;
+      }
+      if (pythReading.parsed.publishTime <= ring.lastTimestamp) {
+        continue;
+      }
+
+      const { spec } = buildPostPriceCheckpointInstruction({
+        programId: params.config.programId,
+        keeper: keeperPubkey,
+        marketPda: m.address,
+        pythPriceUpdate: params.config.pythBtcUsdFeed,
+      });
+
+      if (dryRun) {
+        checkpointMarketIds.push(m.marketId);
+        console.log(
+          JSON.stringify({
+            type: "KEEPER_DRY_RUN_CHECKPOINT",
+            marketId: m.marketId,
+            marketPda: m.address,
+            priceRingPda: ringPda,
+            ringCountBefore: ring.count,
+            pythPriceUsd: pythReading.usdPrice,
+            pythPublishTime: pythReading.parsed.publishTime,
+          }),
+        );
+        continue;
+      }
+
+      if (!params.keeperKeypair) {
+        throw new Error("KEEPER_KEYPAIR is required to submit post_price_checkpoint.");
+      }
+      try {
+        const txRes = await params.rpcPool.sendSpecs([spec], [params.keeperKeypair]);
+        signatures.push(txRes.signature);
+        checkpointMarketIds.push(m.marketId);
+      } catch (err) {
+        skipped.push({
+          marketId: m.marketId,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
+  // 4. Co-located deterministic settlement for ended price markets & permissionless finalization
+  for (const m of decodedMarkets) {
+    if (m.swept) continue;
+
+    if (
+      (m.state === "Active" || m.state === "Closed") &&
+      (m.kind === "Price1h" || m.kind === "Price4h") &&
+      nowSec >= m.endTime
+    ) {
+      const keeperIsResolver = decodedConfig !== null && decodedConfig.resolver === keeperPubkey;
+      const inFallbackWindow = nowSec >= m.endTime + FALLBACK_PROPOSE_DELAY_SEC;
+      if (keeperIsResolver || inFallbackWindow) {
+        const res = await tryProposeEndedPriceMarket({
+          market: m,
+          rpcPool: params.rpcPool,
+          config: params.config,
+          proposerPubkey: keeperPubkey,
+          proposerKeypair: params.keeperKeypair,
+          maxAgeSec,
+          feedMaxStalenessSec: effectiveFeedMaxStalenessSec,
+          nowSec,
+          dryRun,
+          requireFundedUsdcAta: true,
+        });
+        if (res.status === "proposed") {
+          proposedMarketIds.push(m.marketId);
+          if (res.signature) signatures.push(res.signature);
+        } else {
+          skipped.push({ marketId: m.marketId, reason: res.reason });
+        }
+      }
+      continue;
+    }
+
+    const finRes = await tryFinalizeMarket({
+      market: m,
+      rpcPool: params.rpcPool,
+      config: params.config,
+      callerPubkey: keeperPubkey,
+      callerKeypair: params.keeperKeypair,
+      nowSec,
+      dryRun,
+    });
+    if (finRes.status === "finalized") {
+      finalizedMarketIds.push(m.marketId);
+      if (finRes.signature) signatures.push(finRes.signature);
+    } else if (finRes.status === "skipped") {
+      skipped.push({ marketId: m.marketId, reason: finRes.reason });
     }
   }
 
   // If dry-running before any Market accounts exist on devnet, log a candidate checkpoint preview too
-  if (dryRun && marketAccounts.length === 0 && primarySlotMarketPda && primarySlotMarketId) {
+  if (
+    dryRun &&
+    pythReading &&
+    marketAccounts.length === 0 &&
+    primarySlotMarketPda &&
+    primarySlotMarketId
+  ) {
     const ringPda = derivePriceRingPda(params.config.programId, primarySlotMarketPda).toBase58();
     buildPostPriceCheckpointInstruction({
       programId: params.config.programId,
@@ -314,10 +453,13 @@ export async function runKeeperTick(params: {
 
   return {
     dryRun,
-    pythPriceUsd: pythReading.usdPrice,
-    pythPublishTime: pythReading.parsed.publishTime,
+    pythPriceUsd: pythReading?.usdPrice ?? 0,
+    pythPublishTime: pythReading?.parsed.publishTime ?? 0,
     launchedMarketIds,
+    closedMarketIds,
     checkpointMarketIds,
+    proposedMarketIds,
+    finalizedMarketIds,
     skipped,
     signatures,
   };

@@ -1,3 +1,4 @@
+import { AccountLayout } from "@solana/spl-token";
 import type { Keypair } from "@solana/web3.js";
 import {
   ARBITER_TIMEOUT_SEC,
@@ -7,6 +8,7 @@ import {
   type CreateMarketParamsInput,
   computeBondUnits,
   computeMarketId,
+  type DecodedMarket,
   decodeConfigAccount,
   decodeMarketAccount,
   decodePriceRingAccount,
@@ -26,7 +28,7 @@ import {
   computeCompactEvidenceHash,
   computeSolanaMarketId,
 } from "../lib/market-rules.ts";
-import { findBracketingCheckpoint, readFreshPythBtcPrice } from "../lib/pyth.ts";
+import { evaluatePriceMarketResolution, readFreshPythBtcPrice } from "../lib/pyth.ts";
 import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
 import {
   type SourceAttestation,
@@ -217,10 +219,179 @@ export interface ResolverTickResult {
   signatures: string[];
 }
 
+export async function tryProposeEndedPriceMarket(params: {
+  market: DecodedMarket;
+  rpcPool: SolanaRpcPool;
+  config: WorkerConfig;
+  proposerPubkey: string;
+  proposerKeypair: Keypair | null;
+  maxAgeSec: number;
+  feedMaxStalenessSec: number;
+  nowSec: number;
+  dryRun: boolean;
+  requireFundedUsdcAta?: boolean;
+}): Promise<
+  | { status: "proposed"; signature: string | null; outcome: 0 | 1 | 2; isVoidFallback: boolean }
+  | { status: "skipped"; reason: string }
+> {
+  const { market: m } = params;
+  const ringPda = derivePriceRingPda(params.config.programId, m.address).toBase58();
+  const ringInfo = await params.rpcPool.getAccountInfo(ringPda);
+  const ring = ringInfo ? decodePriceRingAccount(ringPda, ringInfo.data) : null;
+
+  const decision = evaluatePriceMarketResolution({
+    market: m,
+    ring,
+    nowSec: params.nowSec,
+    maxAgeSec: params.maxAgeSec,
+    feedMaxStalenessSec: params.feedMaxStalenessSec,
+  });
+
+  if (decision.action === "wait") {
+    return { status: "skipped", reason: decision.reason };
+  }
+
+  const bondUnits = computeBondUnits(m.volumeUnits);
+  if (!params.dryRun && params.requireFundedUsdcAta) {
+    const proposerAta = deriveUsdcAta(params.proposerPubkey, params.config.usdcMint).toBase58();
+    const ataInfo = await params.rpcPool.getAccountInfo(proposerAta);
+    if (!ataInfo || ataInfo.data.length < AccountLayout.span) {
+      return { status: "skipped", reason: "Proposer USDC ATA missing for bond" };
+    }
+    const decodedAta = AccountLayout.decode(ataInfo.data.subarray(0, AccountLayout.span));
+    if (decodedAta.amount < bondUnits) {
+      return {
+        status: "skipped",
+        reason: `Proposer USDC balance (${decodedAta.amount}) below bond (${bondUnits})`,
+      };
+    }
+  }
+
+  const { spec } = buildProposeOutcomeInstruction({
+    programId: params.config.programId,
+    proposer: params.proposerPubkey,
+    marketIdHex: m.marketId,
+    usdcMint: params.config.usdcMint,
+    includePriceRing: decision.includePriceRing,
+    outcome: decision.outcome,
+    evidenceHash: decision.evidenceHash,
+  });
+
+  if (params.dryRun) {
+    console.log(
+      JSON.stringify({
+        type: "RESOLVER_DRY_RUN_PROPOSE",
+        marketId: m.marketId,
+        marketPda: m.address,
+        outcome: decision.outcome,
+        isVoidFallback: decision.isVoidFallback,
+        endPrice: decision.endPrice.toString(),
+        bondUnits: bondUnits.toString(),
+        evidenceHash: decision.evidenceHash,
+      }),
+    );
+    return {
+      status: "proposed",
+      signature: null,
+      outcome: decision.outcome,
+      isVoidFallback: decision.isVoidFallback,
+    };
+  }
+
+  if (!params.proposerKeypair) {
+    throw new Error("Signer keypair is required to submit propose_outcome.");
+  }
+
+  try {
+    const txRes = await params.rpcPool.sendSpecs([spec], [params.proposerKeypair]);
+    return {
+      status: "proposed",
+      signature: txRes.signature,
+      outcome: decision.outcome,
+      isVoidFallback: decision.isVoidFallback,
+    };
+  } catch (err) {
+    return {
+      status: "skipped",
+      reason: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+export async function tryFinalizeMarket(params: {
+  market: DecodedMarket;
+  rpcPool: SolanaRpcPool;
+  config: WorkerConfig;
+  callerPubkey: string;
+  callerKeypair: Keypair | null;
+  nowSec: number;
+  dryRun: boolean;
+}): Promise<
+  | { status: "not_ready" }
+  | { status: "finalized"; signature: string | null }
+  | { status: "skipped"; reason: string }
+> {
+  const { market: m, nowSec } = params;
+  const readyProposed = m.state === "Proposed" && nowSec > m.disputeDeadline;
+  const readyDisputed =
+    m.state === "Disputed" && (m.arbitrated || nowSec >= m.disputeTime + ARBITER_TIMEOUT_SEC);
+  const readyPaused = m.state === "Paused" && nowSec >= m.pauseTime + PAUSE_EXPIRY_SEC;
+
+  if (!readyProposed && !readyDisputed && !readyPaused) {
+    return { status: "not_ready" };
+  }
+
+  const zeroPubkey = "11111111111111111111111111111111";
+  const proposerUsdc =
+    m.proposer && m.proposer !== zeroPubkey && m.state !== "Paused"
+      ? deriveUsdcAta(m.proposer, params.config.usdcMint).toBase58()
+      : null;
+  const disputerUsdc =
+    readyDisputed && !m.arbitrated && m.disputer && m.disputer !== zeroPubkey
+      ? deriveUsdcAta(m.disputer, params.config.usdcMint).toBase58()
+      : null;
+
+  const { spec } = buildFinalizeAndSweepInstruction({
+    programId: params.config.programId,
+    caller: params.callerPubkey,
+    marketIdHex: m.marketId,
+    usdcMint: params.config.usdcMint,
+    proposerUsdc,
+    disputerUsdc,
+  });
+
+  if (params.dryRun) {
+    console.log(
+      JSON.stringify({
+        type: "RESOLVER_DRY_RUN_FINALIZE",
+        marketId: m.marketId,
+        marketPda: m.address,
+        state: m.state,
+      }),
+    );
+    return { status: "finalized", signature: null };
+  }
+
+  if (!params.callerKeypair) {
+    throw new Error("Signer keypair is required to submit finalize_and_sweep.");
+  }
+
+  try {
+    const txRes = await params.rpcPool.sendSpecs([spec], [params.callerKeypair]);
+    return { status: "finalized", signature: txRes.signature };
+  } catch (err) {
+    return {
+      status: "skipped",
+      reason: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 /**
  * Solana Resolver tick:
  * 1. For ended Price1h/Price4h markets, reads per-market `PriceRing` bracketing pair around `end_time`,
- *    computes bond = clamp(max(10, 1% * vol), 10, 250) USDC, and calls `propose_outcome`.
+ *    computes bond = clamp(max(10, 1% * vol), 10, 250) USDC, and calls `propose_outcome` (falling back
+ *    automatically to `OUTCOME_VOID` if checkpoints around `end_time` are permanently unbracketable).
  * 2. Calls permissionless `finalize_and_sweep` once `dispute_deadline` / arbitrated / 7d dead-man /
  *    72h pause expiry closes.
  */
@@ -242,6 +413,10 @@ export async function runResolverTick(params: {
   const configInfo = await params.rpcPool.getAccountInfo(configPda);
   const decodedConfig = configInfo ? decodeConfigAccount(configPda, configInfo.data) : null;
   const maxAgeSec = (decodedConfig?.priceHeartbeatSecs ?? 120) * 2;
+  const feedMaxStalenessSec = Math.max(
+    params.config.feedMaxStalenessSec,
+    decodedConfig?.feedMaxStalenessSec ?? 0,
+  );
   const resolverPubkey = params.resolverKeypair?.publicKey.toBase58() ?? params.config.programId;
 
   let marketAccounts: ReadonlyArray<{ pubkey: { toBase58(): string }; account: { data: Buffer } }> =
@@ -258,118 +433,47 @@ export async function runResolverTick(params: {
     const m = decodeMarketAccount(item.pubkey.toBase58(), item.account.data);
     if (m.swept) continue;
 
-    // Step 1: Propose ended Price markets
+    // Step 1: Propose ended Price markets (normal Pyth bracketing OR automatic VOID fallback)
     if (
       (m.state === "Active" || m.state === "Closed") &&
       (m.kind === "Price1h" || m.kind === "Price4h") &&
       nowSec >= m.endTime
     ) {
-      const ringPda = derivePriceRingPda(params.config.programId, m.address).toBase58();
-      const ringInfo = await params.rpcPool.getAccountInfo(ringPda);
-      if (!ringInfo) {
-        skipped.push({ marketId: m.marketId, reason: "Missing per-market PriceRing" });
-        continue;
-      }
-      const ring = decodePriceRingAccount(ringPda, ringInfo.data);
-      try {
-        const { prev } = findBracketingCheckpoint(ring, m.endTime, maxAgeSec, m.startPriceExpo);
-        const outcome: 0 | 1 = prev.price >= m.startPrice ? OUTCOME_UP : OUTCOME_DOWN;
-        const bondUnits = computeBondUnits(m.volumeUnits);
-        const evidenceHash = `pyth:${prev.timestamp}:${prev.price.toString()}`;
-
-        const { spec } = buildProposeOutcomeInstruction({
-          programId: params.config.programId,
-          proposer: resolverPubkey,
-          marketIdHex: m.marketId,
-          usdcMint: params.config.usdcMint,
-          includePriceRing: true,
-          outcome,
-          evidenceHash,
-        });
-
-        if (dryRun) {
-          proposedMarketIds.push(m.marketId);
-          console.log(
-            JSON.stringify({
-              type: "RESOLVER_DRY_RUN_PROPOSE",
-              marketId: m.marketId,
-              marketPda: m.address,
-              outcome,
-              endPrice: prev.price.toString(),
-              bondUnits: bondUnits.toString(),
-              evidenceHash,
-            }),
-          );
-          continue;
-        }
-
-        if (!params.resolverKeypair) {
-          throw new Error("RESOLVER_KEYPAIR is required to submit propose_outcome.");
-        }
-        const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
-        signatures.push(txRes.signature);
+      const res = await tryProposeEndedPriceMarket({
+        market: m,
+        rpcPool: params.rpcPool,
+        config: params.config,
+        proposerPubkey: resolverPubkey,
+        proposerKeypair: params.resolverKeypair,
+        maxAgeSec,
+        feedMaxStalenessSec,
+        nowSec,
+        dryRun,
+      });
+      if (res.status === "proposed") {
         proposedMarketIds.push(m.marketId);
-      } catch (err) {
-        skipped.push({
-          marketId: m.marketId,
-          reason: err instanceof Error ? err.message : String(err),
-        });
+        if (res.signature) signatures.push(res.signature);
+      } else {
+        skipped.push({ marketId: m.marketId, reason: res.reason });
       }
       continue;
     }
 
     // Step 2: Permissionless finalize_and_sweep when terminal condition reached
-    const readyProposed = m.state === "Proposed" && nowSec > m.disputeDeadline;
-    const readyDisputed =
-      m.state === "Disputed" && (m.arbitrated || nowSec >= m.disputeTime + ARBITER_TIMEOUT_SEC);
-    const readyPaused = m.state === "Paused" && nowSec >= m.pauseTime + PAUSE_EXPIRY_SEC;
-
-    if (readyProposed || readyDisputed || readyPaused) {
-      const zeroPubkey = "11111111111111111111111111111111";
-      const proposerUsdc =
-        m.proposer && m.proposer !== zeroPubkey && m.state !== "Paused"
-          ? deriveUsdcAta(m.proposer, params.config.usdcMint).toBase58()
-          : null;
-      const disputerUsdc =
-        readyDisputed && !m.arbitrated && m.disputer && m.disputer !== zeroPubkey
-          ? deriveUsdcAta(m.disputer, params.config.usdcMint).toBase58()
-          : null;
-
-      const { spec } = buildFinalizeAndSweepInstruction({
-        programId: params.config.programId,
-        caller: resolverPubkey,
-        marketIdHex: m.marketId,
-        usdcMint: params.config.usdcMint,
-        proposerUsdc,
-        disputerUsdc,
-      });
-
-      if (dryRun) {
-        finalizedMarketIds.push(m.marketId);
-        console.log(
-          JSON.stringify({
-            type: "RESOLVER_DRY_RUN_FINALIZE",
-            marketId: m.marketId,
-            marketPda: m.address,
-            state: m.state,
-          }),
-        );
-        continue;
-      }
-
-      if (!params.resolverKeypair) {
-        throw new Error("RESOLVER_KEYPAIR is required to submit finalize_and_sweep.");
-      }
-      try {
-        const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
-        signatures.push(txRes.signature);
-        finalizedMarketIds.push(m.marketId);
-      } catch (err) {
-        skipped.push({
-          marketId: m.marketId,
-          reason: err instanceof Error ? err.message : String(err),
-        });
-      }
+    const finRes = await tryFinalizeMarket({
+      market: m,
+      rpcPool: params.rpcPool,
+      config: params.config,
+      callerPubkey: resolverPubkey,
+      callerKeypair: params.resolverKeypair,
+      nowSec,
+      dryRun,
+    });
+    if (finRes.status === "finalized") {
+      finalizedMarketIds.push(m.marketId);
+      if (finRes.signature) signatures.push(finRes.signature);
+    } else if (finRes.status === "skipped") {
+      skipped.push({ marketId: m.marketId, reason: finRes.reason });
     }
   }
 

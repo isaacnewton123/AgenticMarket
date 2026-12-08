@@ -38,6 +38,42 @@ function parseCliArgs(argv: string[]): {
   return { mode, once, dryRun };
 }
 
+async function startPollingLoop(params: {
+  mode: WorkerMode;
+  once: boolean;
+  pollIntervalMs: number;
+  tick: () => Promise<void>;
+}): Promise<void> {
+  if (params.once) {
+    await params.tick();
+    return;
+  }
+
+  let inFlight = false;
+  const safeTick = async () => {
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      await params.tick();
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          type: "WORKER_TICK_ERROR",
+          mode: params.mode,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  await safeTick();
+  setInterval(() => {
+    void safeTick();
+  }, params.pollIntervalMs);
+}
+
 async function run() {
   const { mode, once, dryRun } = parseCliArgs(process.argv.slice(2));
   const config = loadWorkerConfig(mode);
@@ -83,10 +119,7 @@ async function run() {
       if (!report.solvencyOk && once && !dryRun) process.exit(1);
     };
 
-    await tick();
-    if (!once) {
-      setInterval(() => void tick(), config.pollIntervalMs);
-    }
+    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
     return;
   }
 
@@ -112,10 +145,7 @@ async function run() {
       console.log(JSON.stringify({ type: "KEEPER_TICK", ...res }));
     };
 
-    await tick();
-    if (!once) {
-      setInterval(() => void tick(), config.pollIntervalMs);
-    }
+    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
     return;
   }
 
@@ -146,10 +176,7 @@ async function run() {
       console.log(JSON.stringify({ type: "RESOLVER_TICK", ...res }));
     };
 
-    await tick();
-    if (!once) {
-      setInterval(() => void tick(), config.pollIntervalMs);
-    }
+    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
     return;
   }
 

@@ -14,7 +14,7 @@ import {
   parsePythPriceUpdateV2,
   validatePythPrice,
 } from "../../app/src/solana/program.ts";
-import { findBracketingCheckpoint } from "../src/lib/pyth.ts";
+import { evaluatePriceMarketResolution, findBracketingCheckpoint } from "../src/lib/pyth.ts";
 
 function buildMockPythBuffer(opts: {
   verificationTag?: number;
@@ -142,5 +142,124 @@ describe("Solana Pyth Oracle & Per-Market PriceRing Bracketing", () => {
     expect(computeBondUnits(500_000_000n)).toBe(10_000_000n);
     expect(computeBondUnits(5_000_000_000n)).toBe(50_000_000n);
     expect(computeBondUnits(50_000_000_000n)).toBe(250_000_000n);
+  });
+
+  test("evaluatePriceMarketResolution handles normal UP/DOWN, post-end wait, and unbracketable VOID fallbacks", () => {
+    const emptyCp: DecodedPriceCheckpoint = { timestamp: 0, price: 0n, expo: 0 };
+    const makeRing = (cps: DecodedPriceCheckpoint[]): DecodedPriceRing => {
+      const slots = Array.from({ length: PRICE_RING_SIZE }, (_, idx) => cps[idx] ?? emptyCp);
+      const last = cps[cps.length - 1];
+      return {
+        address: deriveConfigPda().toBase58(),
+        market: deriveConfigPda().toBase58(),
+        config: deriveConfigPda().toBase58(),
+        feedIdHex: PYTH_BTC_USD_FEED_ID_HEX,
+        head: cps.length % PRICE_RING_SIZE,
+        count: cps.length,
+        lastTimestamp: last?.timestamp ?? 0,
+        bump: 255,
+        checkpoints: slots,
+      };
+    };
+
+    const endTime = 1_796_752_800;
+    const market = {
+      endTime,
+      startPrice: 46_800_0000_0000n,
+      startPriceExpo: -8,
+      sourceTimeout: 86_400,
+    };
+
+    // 1. Fresh pre-endTime checkpoint only (15s after endTime) -> wait for post-endTime checkpoint
+    const waitDecision = evaluatePriceMarketResolution({
+      market,
+      ring: makeRing([{ timestamp: endTime - 45, price: 46_900_0000_0000n, expo: -8 }]),
+      nowSec: endTime + 15,
+      maxAgeSec: 360,
+      feedMaxStalenessSec: 300,
+    });
+    expect(waitDecision.action).toBe("wait");
+
+    // 2. Valid bracketing pair -> normal UP (0) or DOWN (1)
+    const upDecision = evaluatePriceMarketResolution({
+      market,
+      ring: makeRing([
+        { timestamp: endTime - 45, price: 46_900_0000_0000n, expo: -8 },
+        { timestamp: endTime + 12, price: 46_950_0000_0000n, expo: -8 },
+      ]),
+      nowSec: endTime + 20,
+      maxAgeSec: 360,
+      feedMaxStalenessSec: 300,
+    });
+    expect(upDecision).toMatchObject({
+      action: "propose",
+      outcome: 0,
+      includePriceRing: true,
+      isVoidFallback: false,
+    });
+
+    const downDecision = evaluatePriceMarketResolution({
+      market,
+      ring: makeRing([
+        { timestamp: endTime - 45, price: 46_700_0000_0000n, expo: -8 },
+        { timestamp: endTime + 12, price: 46_750_0000_0000n, expo: -8 },
+      ]),
+      nowSec: endTime + 20,
+      maxAgeSec: 360,
+      feedMaxStalenessSec: 300,
+    });
+    expect(downDecision).toMatchObject({
+      action: "propose",
+      outcome: 1,
+      includePriceRing: true,
+      isVoidFallback: false,
+    });
+
+    // 3. Only post-endTime checkpoints in PriceRing -> permanently unbracketable -> immediate VOID (2)
+    const postOnlyDecision = evaluatePriceMarketResolution({
+      market,
+      ring: makeRing([{ timestamp: endTime + 1800, price: 47_000_0000_0000n, expo: -8 }]),
+      nowSec: endTime + 1900,
+      maxAgeSec: 360,
+      feedMaxStalenessSec: 300,
+    });
+    expect(postOnlyDecision).toMatchObject({
+      action: "propose",
+      outcome: 2,
+      includePriceRing: false,
+      isVoidFallback: true,
+      evidenceHash: `void:pyth_unbracketable:${endTime}`,
+    });
+
+    // 4. Empty ring past pre-end staleness window -> permanently unbracketable -> VOID (2)
+    const emptyExpiredDecision = evaluatePriceMarketResolution({
+      market,
+      ring: makeRing([]),
+      nowSec: endTime + 400,
+      maxAgeSec: 360,
+      feedMaxStalenessSec: 300,
+    });
+    expect(emptyExpiredDecision).toMatchObject({
+      action: "propose",
+      outcome: 2,
+      includePriceRing: false,
+      isVoidFallback: true,
+    });
+
+    // 5. Dangling fresh pre-end checkpoint that timed out waiting 12h for dead feed -> VOID (2)
+    const timeoutDecision = evaluatePriceMarketResolution({
+      market,
+      ring: makeRing([{ timestamp: endTime - 45, price: 46_900_0000_0000n, expo: -8 }]),
+      nowSec: endTime + 43_200,
+      maxAgeSec: 360,
+      feedMaxStalenessSec: 300,
+    });
+    expect(timeoutDecision).toMatchObject({
+      action: "propose",
+      outcome: 2,
+      includePriceRing: false,
+      isVoidFallback: true,
+      evidenceHash: `void:pyth_timeout:${endTime}`,
+    });
   });
 });

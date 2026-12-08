@@ -22,10 +22,12 @@
 - Parses `PriceUpdateV2` owner (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`), 8-byte discriminator `[34, 241, 35, 99, 157, 126, 244, 205]`, `verificationLevelTag === 1`, BTC/USD feed ID, staleness (`feedMaxStalenessSec`), and confidence (`maxConfBps = 100`).
 - Scans per-market circular 64-entry `PriceRing` (`findBracketingCheckpoint`) for `prev.timestamp <= endTime < next.timestamp` within `2 * heartbeatSec`.
 
-### Keeper Slot Idempotency & Title Format (`workers/src/services/price-engine.ts`)
+### Keeper Slot Idempotency, Ring Retention & Automated Settlement (`workers/src/services/price-engine.ts`, `workers/src/services/curator-resolver.ts`)
 
 - **Slot-Level Deduplication:** Because `marketId` is a SHA-256 hash of market parameters (which include the live Pyth strike price in `rulesHash`), price movement between keeper ticks produces a distinct `marketId` and PDA for the same UTC slot. Before launching any `Price1h` or `Price4h` slot, `runKeeperTick` scans all on-chain `Market` accounts via `rpcPool.getProgramAccounts` (filtered by the `Market` discriminator) and indexes active/existing `(kind, endTime)` slot keys. If a market already exists on-chain for `(kind, endTime)`, the slot is skipped (`Slot already has a market`). Because the check queries on-chain program accounts directly (and fails closed if `getProgramAccounts` errors in live mode), the single-market-per-slot guarantee survives worker restarts and multi-host failovers.
-- **Title Format:** Newly launched price markets format `question` with `≥` and `by HH:MM UTC?` (for example, `BTC/USD 1H ≥ $46,543.97 by 16:00 UTC?`). Existing on-chain markets retain their original titles.
+- **Title Format:** Newly launched price markets format `question` as `Will BTC be above $... at HH:MM UTC?` (for example, `Will BTC be above $46,543.97 at 16:00 UTC?`).
+- **Explicit `close_trading` & `PriceRing` Eviction Guard:** `runKeeperTick` explicitly invokes `close_trading` on `Active` markets once `nowSec >= cutoffTime`, and unconditionally halts `post_price_checkpoint` writes to any market's `PriceRing` as soon as `ring.lastTimestamp > endTime` (regardless of whether `state` is `Active` or `Closed`), preserving the `endTime` bracketing pair in the 64-entry circular ring permanently.
+- **Automated Outcome & `OUTCOME_VOID` Fallback Proposals:** `evaluatePriceMarketResolution` (`workers/src/lib/pyth.ts`) proposes `OUTCOME_UP` (`0`) or `OUTCOME_DOWN` (`1`) once a valid `(prev, next)` pair brackets `endTime` within `2 * priceHeartbeatSecs`, waits briefly right after `endTime` when a fresh `prev` is awaiting `next`, and automatically proposes `OUTCOME_VOID` (`2`) (`includePriceRing = false`) whenever `endTime` checkpoints are permanently unbracketable or timed out—followed by permissionless `finalize_and_sweep` past `disputeDeadline`. `loadWorkerConfig` accepts both `*_KEYPAIR` and `*_KEYPAIR_JSON` env vars while preserving per-mode role isolation.
 
 ---
 
