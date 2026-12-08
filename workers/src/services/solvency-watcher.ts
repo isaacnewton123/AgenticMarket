@@ -69,10 +69,8 @@ export function evaluateSolvencyState(params: EvaluateSolvencyParams): SolvencyR
 
   const openMarkets = params.markets.filter((m) => !m.swept);
   let openMarketCollateralSum = 0n;
-  let openMarketFeesSum = 0n;
   for (const m of openMarkets) {
     openMarketCollateralSum += m.collateralUnits;
-    openMarketFeesSum += m.feesCollectedUnits;
   }
 
   const totalAccountedUnits =

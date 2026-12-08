@@ -88,7 +88,9 @@ describe("Solana PDA Derivations, Commit-to-ID Hashing & Unsigned Transaction Bu
     expect(parsedTx.signatures.every((s) => s.signature === null)).toBe(true);
     expect(parsedTx.instructions).toHaveLength(1);
 
-    const decodedIx = BORSH_CODER.instruction.decode(parsedTx.instructions[0]!.data);
+    const buyIx = parsedTx.instructions[0];
+    if (!buyIx) throw new Error("expected buy instruction");
+    const decodedIx = BORSH_CODER.instruction.decode(buyIx.data);
     expect(decodedIx?.name).toBe("buy");
 
     const unsignedRedeem = buildUnsignedRedeemTransaction({
@@ -107,9 +109,9 @@ describe("Solana PDA Derivations, Commit-to-ID Hashing & Unsigned Transaction Bu
     );
     expect(parsedBatch.signatures.every((s) => s.signature === null)).toBe(true);
     expect(parsedBatch.instructions).toHaveLength(2);
-    expect(BORSH_CODER.instruction.decode(parsedBatch.instructions[0]!.data)?.name).toBe("redeem");
-    expect(BORSH_CODER.instruction.decode(parsedBatch.instructions[1]!.data)?.name).toBe(
-      "redeem_void",
-    );
+    const [redeemIx, redeemVoidIx] = parsedBatch.instructions;
+    if (!redeemIx || !redeemVoidIx) throw new Error("expected two batch instructions");
+    expect(BORSH_CODER.instruction.decode(redeemIx.data)?.name).toBe("redeem");
+    expect(BORSH_CODER.instruction.decode(redeemVoidIx.data)?.name).toBe("redeem_void");
   });
 });

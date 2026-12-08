@@ -109,10 +109,14 @@ describe("Solana Pyth Oracle & Per-Market PriceRing Bracketing", () => {
       checkpoints,
     };
 
-    const endTime = checkpoints[0]!.timestamp + 30;
+    const [firstCheckpoint, secondCheckpoint] = checkpoints;
+    if (!firstCheckpoint || !secondCheckpoint) {
+      throw new Error("expected at least two checkpoints");
+    }
+    const endTime = firstCheckpoint.timestamp + 30;
     const { prev, next } = findBracketingCheckpoint(ring, endTime, 240, -8);
-    expect(prev.timestamp).toBe(checkpoints[0]!.timestamp);
-    expect(next.timestamp).toBe(checkpoints[1]!.timestamp);
+    expect(prev.timestamp).toBe(firstCheckpoint.timestamp);
+    expect(next.timestamp).toBe(secondCheckpoint.timestamp);
     expect(prev.timestamp <= endTime && endTime < next.timestamp).toBe(true);
   });
 

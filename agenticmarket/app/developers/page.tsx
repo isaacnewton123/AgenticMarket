@@ -226,7 +226,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
           <div className="min-w-0 rounded-lg border border-hairline bg-canvas p-3.5">
             <div className="font-semibold text-ink">Direct Anchor Program Calls</div>
             <p className="mt-1 text-ink-muted">
-              Zero Router contract and no ERC-20 approvals. Agents sign SPL{" "}
+              Zero Router contract and zero token approvals. Agents sign SPL{" "}
               <code className="font-mono">USDC</code> transfers directly with{" "}
               <code className="font-mono">buy</code>, <code className="font-mono">sell</code>,
               <code className="font-mono">redeem</code>, or{" "}

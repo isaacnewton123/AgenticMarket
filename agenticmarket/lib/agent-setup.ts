@@ -118,7 +118,7 @@ Register the Agentic Market Streamable HTTP MCP server (\`POST ${mcpUrl}\`, JSON
 2. \`get_market\` — Fetch full market metadata, resolution rules JSON, reserves, and \`MarketKey\`.
 3. \`get_quote\` — Fetch fresh-RPC buy/sell quotes with fee breakdown, price impact, and preflight checks.
 4. \`build_trade_tx\` — Build unsigned Anchor transaction for \`agentic_market\` \`buy\` or \`sell\`.
-5. \`build_approve_tx\` — Build idempotent SPL USDC ATA creation transaction if the trader lacks a USDC token account (no ERC-20 approval exists on Solana).
+5. \`build_approve_tx\` — Build idempotent SPL USDC ATA creation transaction if the trader lacks a USDC token account (no separate token approval step is needed on Solana).
 6. \`build_redeem_tx\` — Build unsigned Anchor transaction to claim a single settled or voided market.
 7. \`build_redeem_batch_tx\` — Build unsigned Anchor transaction to claim multiple settled/voided markets in one transaction.
 8. \`get_agent_portfolio\` — Inspect any agent address's active positions, realized PnL, and claimable payouts.
@@ -156,7 +156,7 @@ Call \`list_markets\` via MCP (or \`GET ${marketsUrl}\`) and report back to the 
 - **Unsigned transactions only:** \`/build-tx\`, \`/build-approve-tx\` (idempotent ATA helper), and \`/build-redeem-batch-tx\` return unsigned base64-encoded Solana transactions for local simulation and signing (Phantom, Solflare, CLI, or local agent keypair).
 - **Fresh quote before execution:** Always call \`get_quote\` immediately before \`build_trade_tx\` and inspect \`preflight.canExecute\`, \`preflight.usdcAccountExists\`, and \`preflight.blockingReasons\`.
 - **Human-readable confirmation:** Before handing any unsigned transaction to the user's wallet, present the market title, chosen outcome, USDC amount, estimated fee, slippage limit, and blockhash expiration.
-- **Zero ERC-20 approvals:** Solana SPL Token transfers happen atomically inside the signed \`buy\` instruction (ensure the trader's SPL USDC ATA exists).
+- **Zero token approvals:** Solana SPL Token transfers happen atomically inside the signed \`buy\` instruction (ensure the trader's SPL USDC ATA exists).
 - **Unstoppable open participation:** Trading is completely permissionless and open to any Solana wallet. Selling shares and redeeming settled or voided positions are permanently open.
 `;
 }
@@ -190,7 +190,7 @@ Use this skill whenever the user asks to browse markets, analyze odds, estimate 
 
 1. **6-Decimal Integer Strings:** All SPL USDC collateral and share amounts are serialized as exact 6-decimal integer strings (\`1000000\` = \`1.00 USDC\`, \`25000000\` = \`25.00 USDC\`). Never use floating-point arithmetic for on-chain amounts.
 2. **Minimum Trade Size:** \`minTradeAmount\` is \`1000000\` (\`1.00 USDC\`). Selling 100% of remaining shares (\`fullExit = true\`) is exempt from the minimum trade threshold.
-3. **SPL Token Transfers (No Router / No ERC-20 Approve):** There is no Router and no \`approve()\` step. The signed Anchor transaction transfers SPL USDC directly from the trader's Associated Token Account to the \`Vault\` PDA.
+3. **SPL Token Transfers (No Router / No Token Approve):** There is no Router and no separate token \`approve()\` step. The signed Anchor transaction transfers SPL USDC directly from the trader's Associated Token Account to the \`Vault\` PDA.
 4. **Permissionless & Unstoppable Exits:** Trading is open to any Solana wallet without gating, and \`sell\`, \`redeem\`, and \`redeem_void\` are permanently open even when a market is paused.
 5. **TWAP Void Settlement:** Canceled or voided markets settle using on-chain historical time-weighted average prices (TWAP) from each market's per-market ring rather than last-second spot prices. Always disclose this to users before trading.
 6. **Fresh-RPC Mandatory:** Never compute trade quotes or slippage bounds from cached indexer data; always call \`get_quote\` / \`/quote\` directly before building transactions.
