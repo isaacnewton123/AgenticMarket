@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Solana Anchor Port — Phase 1 (`solana/full-port`, [`docs/adr/0004-solana-port.md`](docs/adr/0004-solana-port.md)):**
+  - Scaffolded `program/` on Anchor `1.2.2` / Agave `4.3.2` / Rust `1.89.0` with `LiteSVM` (`0.15.0`).
+  - Implemented `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) with PDAs (`Config`, `Market`, `Position`), `initialize`, `fund_vault`, `create_market`, `buy`, and `sell` preserving V5.0 economics from `SPEC-v5.md` (`calc_seed`, `calc_buy`, `calc_sell`, ceil fees, opening & dynamic fee curves, $O(1)$ leaky bucket, native 6-decimal SPL USDC via `token_interface::transfer_checked`, zero-dep Pyth `PriceUpdateV2` oracle validation) and removing the Agent ID gate completely.
+  - Added 3 math unit tests and 7 LiteSVM integration tests covering full cycle, Trend probability bounds, position caps, min trade & full-exit exemption, ceil fee rounding + opening/dynamic curves + cutoff, Pyth oracle rejection cases, leaky bucket recovery, and unstoppable sells.
+  - Updated [`PORTING-NOTES.md`](PORTING-NOTES.md), [`docs/architecture/smart-contracts-spec.md`](docs/architecture/smart-contracts-spec.md), [`docs-site/content/docs/protocol/smart-contracts.mdx`](docs-site/content/docs/protocol/smart-contracts.mdx), [`docs-site/content/docs/operations/adrs.mdx`](docs-site/content/docs/operations/adrs.mdx), and [`README.md`](README.md).
+
 ### Planned
 
 - Live BSC Testnet (`97`) BscScan verification once `BSCSCAN_API_KEY` is provided.

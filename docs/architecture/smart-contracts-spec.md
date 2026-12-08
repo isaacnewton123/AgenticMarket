@@ -588,3 +588,56 @@ event RoleUpdated(bytes32 indexed role, address indexed account);
 - `MockV3Aggregator` extended with phase support (`getRoundData` reverting on missing rounds) for §8 tests.
 - A `RevertingAdapterRegistry` mock for INV-8.
 - A malicious ERC-20 mock with transfer callbacks for reentrancy tests.
+
+---
+
+## 15. Solana Anchor Implementation — Phase 1 (`program/`)
+
+On branch `solana/full-port`, the V5.0 protocol is being ported natively to **Solana** (`program/programs/agentic_market/`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) using **Anchor `1.2.2`** while preserving 100% of the mathematical and economic invariants in `SPEC-v5.md` and removing the EVM Agent ID Gate (`AdapterRegistry` / `AgentIdAdapter`).
+
+### Architecture & Account Layout
+
+- **Collateral & Oracle:** Native **6-decimal SPL USDC** via `anchor_spl::token_interface::transfer_checked` (no `10^12` scaling; Token-2022 fee/delegate/hook/non-transferable/close-authority/confidential extensions rejected in `initialize`, and balance deltas verified on every transfer) and **Pyth Pull Oracle (`PriceUpdateV2`)** BTC/USD reads (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`, feed `0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43`).
+- **Accounts (PDAs with canonical bumps & reserved expansion padding):**
+  - `Config` (`seeds = ["config"]`): authority, `usdc_mint`, `vault_token_account` (`seeds = ["vault"]`), `pyth_btc_feed_id`, internal ledgers (`vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`), 7-day rolling leaky bucket (`max_outflow_per_window`, `max_seed_per_market`, `leak_used_outflow`, `leak_last_updated`), Pyth bounds (`feed_max_staleness`, `max_conf_bps`), `paused`, `bump`, `vault_bump`, `event_seq`, `_reserved: [u8; 64]`.
+  - `Market` (`seeds = ["market", market_id]`): Commit-to-ID SHA-256 hash (`solana_sha256_hasher::hashv` over `"agentic_market:v5:market_id"` and immutable params), `MarketKind` (`Price1h`, `Price4h`, `TrendBinary`), `MarketState`, timestamps, `seed`, `max_position`, `reserve_up/down`, `vault_shares_up/down`, `shares_outstanding_up/down`, `collateral`, `fees_collected`, `volume`, `start_price` / `start_price_expo`, TWAP fields, resolution metadata, `bump`, `_reserved: [u8; 64]`.
+  - `Position` (`seeds = ["position", market, trader]`): `market`, `trader`, `shares_up`, `shares_down`, `net_cost_basis`, `bump`, `_reserved: [u8; 32]`. Non-transferable by construction.
+
+### Phase 1 Instructions & Events
+
+1. `initialize(params: InitializeParams)` -> `ConfigInitialized`
+2. `fund_vault(amount: u64)` -> `VaultFunded`
+3. `create_market(params: CreateMarketParams)` -> `MarketCreated`
+4. `buy(outcome: u8, collateral_in: u64, min_shares_out: u64)` -> `TradeExecuted` (**No Agent Gate** — open to any Solana wallet; enforces `MIN_TRADE_AMOUNT = 1_000_000`, position cap, opening + dynamic `ceil` fees)
+5. `sell(outcome: u8, shares_in: u64, min_collateral_out: u64)` -> `TradeExecuted` (**Unstoppable exit** — never checks `Config.paused` or any gate; `FULL_EXIT_SENTINEL = u64::MAX` exempt from 1 USDC minimum)
+
+### Market Lifecycle State Machine (`SPEC-v5.md` §3)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft: off-chain (curator)
+    Draft --> VetoQueue
+    VetoQueue --> Expired: veto window passes unapproved
+    VetoQueue --> Active: create_market (on-chain)
+
+    Active --> TradingClosed: cutoffTime reached (automatic)
+    Active --> Paused: Guardian pause()
+
+    Paused --> Proposed: propose Outcome / VOID + bond
+    Paused --> Void: 72h pause, no proposal
+
+    TradingClosed --> Proposed: propose Outcome / VOID + bond
+    TradingClosed --> Void: source timeout
+
+    Proposed --> Final: dispute window closes, no dispute
+    Proposed --> Disputed: dispute + equal bond (1 round only)
+
+    Disputed --> Final: arbiter rules outcome
+    Disputed --> Void: arbiter rules VOID, or arbiter silent 7 days (permissionless VOID)
+
+    Final --> Redemption: winners redeem
+    Void --> Redemption: everyone refunded at cost basis
+
+    Redemption --> [*]
+    Expired --> [*]
+```

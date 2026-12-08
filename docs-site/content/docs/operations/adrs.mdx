@@ -14,6 +14,7 @@ Every non-trivial architectural, toolchain, and deployment decision is version-c
 | **ADR-0001** | V5.0 Architecture & Foundry-Only Toolchain | Accepted | Adopted Dual Immutable Singletons (`BinaryEngine` + V1.1 `MultiEngine`), Commit-to-ID `MarketKey`, 6-decimal internal scaling (`1e12` USDT boundary), Foundry-only + Viem toolchain (zero Hardhat), and unified **Agentic Market** (`agenticmarket.fun`) branding. |
 | **ADR-0002** | Monorepo Layout, Engineering Conventions & Guardrails | Accepted | Locked concrete workspace layout (`contract/`, `app/`, `workers/`, `agenticmarket/`, `docs-site/`, `scripts/`), shared `EngineBase` dispute module for binary trends, Biome + Husky + Commitlint + `.agents/hooks/guardrails.mjs` enforcement. |
 | **ADR-0003** | Network Deployment Registry & Mainnet Gate Policy | Accepted | Hard-blocked BSC Mainnet (`56`) inside `DeployTestnet.s.sol`, documented Local Anvil (`31337`) deterministic stack, created the BSC Testnet (`97`) address registry, and locked BSC Mainnet (`56`) pending `OD-1` + `EXT-1` sign-off. |
+| **ADR-0004** | Full Port to Solana (Anchor 1.2.2) & Removal of Agent Gate | Accepted | Overhauls protocol settlement in-place on `solana/full-port` to Anchor `1.2.2` (`agentic_market`), native 6-decimal SPL USDC (`token_interface`), and Pyth `PriceUpdateV2`, deletes the Agent Gate completely, preserves exact V5.0 economics from `SPEC-v5.md`, and targets Devnet first. |
 
 ---
 

@@ -1,9 +1,116 @@
 use anchor_lang::prelude::*;
 
+/// Custom program error codes for Agentic Market.
 #[error_code]
 pub enum ErrorCode {
-    #[msg("Only the counter authority can update this counter")]
+    #[msg("Caller is not authorized to perform this action")]
     Unauthorized,
-    #[msg("Counter has reached the maximum value")]
-    CounterOverflow,
+
+    #[msg("Protocol is paused for new market launches and buys")]
+    ProtocolPaused,
+
+    #[msg("USDC mint decimals must equal 6")]
+    InvalidMintDecimals,
+
+    #[msg("USDC mint carries an unsupported Token-2022 extension")]
+    UnsupportedMintExtension,
+
+    #[msg("Amount must be greater than zero")]
+    ZeroAmount,
+
+    #[msg("Source and destination token accounts must be distinct")]
+    DuplicateTokenAccount,
+
+    #[msg("Vault balance delta did not match the checked transfer amount")]
+    TransferDeltaMismatch,
+
+    #[msg("Provided market_id does not match hash of immutable market parameters")]
+    InvalidMarketId,
+
+    #[msg("Invalid configuration or market parameter")]
+    InvalidMarketParams,
+
+    #[msg("Invalid market timestamp ordering or schedule alignment")]
+    InvalidTimestamps,
+
+    #[msg("Market seed is below MIN_SEED")]
+    InvalidSeed,
+
+    #[msg("Market seed exceeds max_seed_per_market")]
+    SeedExceedsMaxPerMarket,
+
+    #[msg("Insufficient available vault balance to seed market")]
+    InsufficientVaultBalance,
+
+    #[msg("Rolling 7-day leaky bucket outflow cap exceeded")]
+    LeakyBucketExceeded,
+
+    #[msg("Initial probability violates seed-depth bounds")]
+    InvalidInitialProbability,
+
+    #[msg("Initial pool reserve falls below minimum R_MIN depth")]
+    ReserveBelowMinimum,
+
+    #[msg("Pyth price update account is required for price markets")]
+    MissingPythFeed,
+
+    #[msg("Pyth price update account owner does not match Pyth Receiver program")]
+    InvalidPythOwner,
+
+    #[msg("Pyth price update account data is malformed or wrong discriminator")]
+    InvalidPythData,
+
+    #[msg("Pyth price update is not fully Wormhole-verified")]
+    PythNotFullyVerified,
+
+    #[msg("Pyth feed_id does not match configured BTC/USD feed")]
+    PythFeedMismatch,
+
+    #[msg("Pyth price update exceeds maximum staleness")]
+    PythPriceStale,
+
+    #[msg("Pyth publish_time is unexpectedly in the future")]
+    PythPriceInFuture,
+
+    #[msg("Pyth price must be strictly positive with non-positive exponent")]
+    PythInvalidPrice,
+
+    #[msg("Pyth confidence interval exceeds maximum allowed ratio")]
+    PythConfidenceTooWide,
+
+    #[msg("Market is not in Active state")]
+    MarketNotActive,
+
+    #[msg("Market trading has not started yet")]
+    TradingNotStarted,
+
+    #[msg("Market trading cutoff has passed")]
+    TradingClosed,
+
+    #[msg("Outcome index must be 0 (UP) or 1 (DOWN)")]
+    InvalidOutcome,
+
+    #[msg("Trade amount is below the 1 USDC minimum")]
+    BelowMinTradeAmount,
+
+    #[msg("Trader net_cost_basis would exceed market max_position cap")]
+    PositionCapExceeded,
+
+    #[msg("Insufficient held shares on selected outcome side")]
+    InsufficientShares,
+
+    #[msg("Trade output falls below caller slippage limit")]
+    SlippageExceeded,
+
+    #[msg("Position account fields do not match expected market and trader")]
+    InvalidPositionAccount,
+
+    #[msg("Checked integer arithmetic overflow or underflow")]
+    MathOverflow,
+
+    #[msg("Vault token balance is below tracked internal protocol liabilities")]
+    SolvencyInvariantViolated,
+
+    #[msg("Market share conservation invariant violated")]
+    MarketConservationViolated,
 }
