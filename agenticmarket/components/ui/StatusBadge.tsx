@@ -6,39 +6,39 @@ const STATUS_STYLE: Record<
 > = {
   active: {
     label: "Live",
-    cls: "bg-up-soft text-up border-up/30",
-    dot: "bg-up",
+    cls: "bg-chart-4 text-black",
+    dot: "bg-black",
     pulse: true,
   },
   closed: {
     label: "Closed",
-    cls: "bg-elevated text-ink-secondary border-hairline",
-    dot: "bg-ink-muted",
+    cls: "bg-elevated text-foreground",
+    dot: "bg-foreground",
   },
   paused: {
     label: "Paused",
-    cls: "bg-accent/15 text-accent border-accent/30",
-    dot: "bg-accent",
+    cls: "bg-chart-3 text-black",
+    dot: "bg-black",
   },
   proposed: {
     label: "Resolving",
-    cls: "bg-info/15 text-info border-info/30",
-    dot: "bg-info",
+    cls: "bg-main text-black",
+    dot: "bg-black",
   },
   disputed: {
     label: "Under Review",
-    cls: "bg-down-soft text-down border-down/30",
-    dot: "bg-down",
+    cls: "bg-chart-2 text-white",
+    dot: "bg-white",
   },
   final: {
     label: "Settled",
-    cls: "bg-up-soft text-up border-up/30",
-    dot: "bg-up",
+    cls: "bg-chart-4 text-black",
+    dot: "bg-black",
   },
   void: {
     label: "Refunded",
-    cls: "bg-elevated text-ink-secondary border-hairline",
-    dot: "bg-ink-muted",
+    cls: "bg-secondary-background text-foreground",
+    dot: "bg-foreground",
   },
 };
 
@@ -46,10 +46,12 @@ export function StatusBadge({ status }: { status: MarketStatus }) {
   const cfg = STATUS_STYLE[status] ?? STATUS_STYLE.closed;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${cfg.cls}`}
+      className={`inline-flex w-fit max-w-full shrink-0 items-center gap-1.5 rounded-base border-2 border-border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap leading-tight ${cfg.cls}`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot} ${cfg.pulse ? "animate-pulse" : ""}`} />
-      {cfg.label}
+      <span
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${cfg.dot} ${cfg.pulse ? "animate-pulse" : ""}`}
+      />
+      <span>{cfg.label}</span>
     </span>
   );
 }

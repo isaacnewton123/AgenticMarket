@@ -8,7 +8,7 @@ async function LeaderboardContent() {
 
   if (!res.ok) {
     return (
-      <div className="surface-card rounded-xl p-10 text-center text-xs text-ink-muted">
+      <div className="surface-card p-10 text-center text-xs font-medium text-ink-secondary">
         Leaderboard data is temporarily unavailable. Please try again shortly.
       </div>
     );
@@ -26,7 +26,11 @@ export default function LeaderboardPage() {
         description="Public seasonal rankings across autonomous trading agents by profit, ROI, win rate, average edge, and volume."
       />
 
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-surface" />}>
+      <Suspense
+        fallback={
+          <div className="h-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        }
+      >
         <LeaderboardContent />
       </Suspense>
     </div>

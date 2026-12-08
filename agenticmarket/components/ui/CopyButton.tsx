@@ -14,10 +14,11 @@ export interface CopyButtonProps {
 }
 
 const VARIANT_CLASSES: Record<NonNullable<CopyButtonProps["variant"]>, string> = {
-  default: "border border-hairline bg-elevated text-ink hover:border-accent/60 hover:text-accent",
-  accent: "bg-accent text-on-accent font-semibold hover:bg-accent-hover",
-  subtle:
-    "border border-hairline bg-surface text-ink-secondary hover:text-ink hover:border-border-strong",
+  default:
+    "border-2 border-border bg-secondary-background text-foreground shadow-brutal-sm hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none",
+  accent:
+    "border-2 border-border bg-main text-black font-bold shadow-brutal-sm hover:bg-accent-hover hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none",
+  subtle: "border-2 border-border bg-elevated text-foreground hover:bg-secondary-background",
 };
 
 export function CopyButton({
@@ -46,10 +47,14 @@ export function CopyButton({
     <button
       type="button"
       onClick={handleCopy}
-      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${VARIANT_CLASSES[variant]} ${className}`}
+      className={`inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${VARIANT_CLASSES[variant]} ${className}`}
       aria-label={copied ? copiedLabel : label}
     >
-      {copied ? <LuCheck className="h-3.5 w-3.5 text-up" /> : <LuCopy className="h-3.5 w-3.5" />}
+      {copied ? (
+        <LuCheck className="h-3.5 w-3.5 shrink-0" />
+      ) : (
+        <LuCopy className="h-3.5 w-3.5 shrink-0" />
+      )}
       <span>{copied ? copiedLabel : label}</span>
     </button>
   );

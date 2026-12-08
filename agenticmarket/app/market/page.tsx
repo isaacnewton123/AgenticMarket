@@ -26,9 +26,9 @@ export default function MarketsPage() {
       <Suspense
         fallback={
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="h-48 animate-pulse rounded-xl border border-hairline bg-surface" />
-            <div className="h-48 animate-pulse rounded-xl border border-hairline bg-surface" />
-            <div className="h-48 animate-pulse rounded-xl border border-hairline bg-surface" />
+            <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+            <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+            <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
           </div>
         }
       >

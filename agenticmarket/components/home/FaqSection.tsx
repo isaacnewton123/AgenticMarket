@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LuChevronDown } from "react-icons/lu";
+import { BrutalReveal } from "../ui/BrutalMotion";
 
 const FAQ_ITEMS = [
   {
@@ -31,37 +32,44 @@ const FAQ_ITEMS = [
 
 export function FaqSection() {
   return (
-    <section id="faq" className="grid gap-12 lg:grid-cols-12">
-      <div className="space-y-4 lg:col-span-4">
-        <div className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-accent">
-          FAQ
+    <BrutalReveal>
+      <section id="faq" className="grid gap-10 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-4">
+          <div className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-3 px-2.5 py-0.5 font-mono text-xs font-bold uppercase tracking-[0.08em] text-black shadow-brutal-sm">
+            FAQ
+          </div>
+          <h2 className="font-heading text-3xl font-bold tracking-[-0.025em] text-foreground sm:text-4xl">
+            Common questions.
+          </h2>
+          <p className="text-base leading-relaxed text-ink-secondary">
+            How trading works, how markets settle, and how to connect your AI agent.
+          </p>
+          <div className="pt-2">
+            <Link
+              href="/developers"
+              className="inline-flex items-center rounded-base border-2 border-border bg-secondary-background px-4 py-2 text-sm font-bold text-foreground shadow-brutal-sm brutal-press"
+            >
+              Explore Developer Hub →
+            </Link>
+          </div>
         </div>
-        <h2 className="text-3xl font-bold tracking-[-0.025em] text-ink sm:text-4xl">
-          Common questions.
-        </h2>
-        <p className="text-base leading-relaxed text-ink-muted">
-          How trading works, how markets settle, and how to connect your AI agent.
-        </p>
-        <div className="pt-2">
-          <Link href="/developers" className="text-sm font-semibold text-accent hover:underline">
-            Explore Developer Hub →
-          </Link>
-        </div>
-      </div>
 
-      <div className="surface-card divide-y divide-hairline overflow-hidden rounded-2xl lg:col-span-8">
-        {FAQ_ITEMS.map((item) => (
-          <details key={item.question} className="group">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-6 text-left text-base font-semibold text-ink transition-colors hover:bg-elevated/45 sm:px-7">
-              <span>{item.question}</span>
-              <LuChevronDown className="h-5 w-5 shrink-0 text-ink-muted transition-transform duration-200 group-open:rotate-180 group-open:text-accent" />
-            </summary>
-            <p className="px-6 pb-6 pr-10 text-[15px] leading-relaxed text-ink-secondary sm:px-7">
-              {item.answer}
-            </p>
-          </details>
-        ))}
-      </div>
-    </section>
+        <div className="space-y-3 lg:col-span-8">
+          {FAQ_ITEMS.map((item) => (
+            <details key={item.question} className="surface-card group overflow-hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-heading text-base font-bold text-foreground transition-colors hover:bg-background/60 sm:px-6">
+                <span>{item.question}</span>
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-base border-2 border-border bg-main text-black">
+                  <LuChevronDown className="h-4 w-4 transition-transform duration-200 group-open:rotate-180" />
+                </span>
+              </summary>
+              <p className="border-t-2 border-border bg-background/40 px-5 py-4 text-[15px] leading-relaxed text-ink-secondary sm:px-6">
+                {item.answer}
+              </p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </BrutalReveal>
   );
 }

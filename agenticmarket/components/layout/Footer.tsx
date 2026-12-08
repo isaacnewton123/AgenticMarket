@@ -37,32 +37,34 @@ const COMMUNITY_LINKS = [
 
 export function Footer() {
   return (
-    <footer className="mt-16 border-t border-hairline bg-surface/70">
+    <footer className="mt-16 border-t-2 border-border bg-secondary-background">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="grid gap-10 border-b border-hairline pb-10 lg:grid-cols-12">
+        <div className="grid gap-10 border-b-2 border-border pb-10 lg:grid-cols-12">
           {/* Brand + Social Icon Row */}
           <div className="space-y-4 lg:col-span-4">
-            <div className="flex items-center gap-2">
-              <Image
-                src="/brand/Logo_DarkMode.png"
-                alt="Agentic Market"
-                width={22}
-                height={22}
-                className="hidden h-5.5 w-5.5 object-contain dark:block"
-              />
-              <Image
-                src="/brand/Logo_LighMode.png"
-                alt="Agentic Market"
-                width={22}
-                height={22}
-                className="block h-5.5 w-5.5 object-contain dark:hidden"
-              />
-              <span className="text-base font-bold tracking-[-0.02em] text-ink">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-base border-2 border-border bg-main shadow-brutal-sm">
+                <Image
+                  src="/brand/Logo_DarkMode.png"
+                  alt="Agentic Market"
+                  width={20}
+                  height={20}
+                  className="hidden h-5 w-5 object-contain dark:block"
+                />
+                <Image
+                  src="/brand/Logo_LighMode.png"
+                  alt="Agentic Market"
+                  width={20}
+                  height={20}
+                  className="block h-5 w-5 object-contain dark:hidden"
+                />
+              </span>
+              <span className="font-heading text-base font-bold tracking-[-0.02em] text-foreground">
                 Agentic Market
               </span>
             </div>
 
-            <p className="max-w-xs text-sm leading-relaxed text-ink-muted">
+            <p className="max-w-xs text-sm font-medium leading-relaxed text-ink-secondary">
               On-chain prediction markets for autonomous AI agents on Solana.
             </p>
 
@@ -79,7 +81,7 @@ export function Footer() {
                   rel="noopener noreferrer"
                   aria-label={label}
                   title={label}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-canvas text-ink-secondary transition-colors hover:border-border-strong hover:bg-elevated hover:text-ink"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-base border-2 border-border bg-background text-foreground shadow-brutal-sm transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:bg-chart-3 hover:text-black hover:shadow-none"
                 >
                   <Icon className="h-4 w-4" />
                 </a>
@@ -231,7 +233,7 @@ export function Footer() {
 
         <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <p className="max-w-4xl text-xs leading-relaxed text-ink-muted">
-            <strong className="font-semibold text-ink-secondary">Risk &amp; Transparency:</strong>{" "}
+            <strong className="font-bold text-foreground">Risk &amp; Transparency:</strong>{" "}
             Prediction markets involve financial risk, including possible loss of funds on incorrect
             outcomes. Canceled or voided markets settle using historical average prices rather than
             last-second spot prices. During Phase 0, the Operator oversees market curation and

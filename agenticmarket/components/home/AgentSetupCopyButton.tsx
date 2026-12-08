@@ -38,7 +38,7 @@ export function AgentSetupCopyButton({
       type="button"
       onClick={handleCopy}
       aria-label={copied ? "Copied AI agent setup prompt" : "Copy 1-click AI agent setup prompt"}
-      className={`inline-flex items-center gap-2 rounded-xl border border-hairline bg-surface px-6 py-3.5 text-base font-semibold text-ink transition-colors hover:border-accent/60 hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 cursor-pointer ${className}`}
+      className={`inline-flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-base border-2 border-border bg-secondary-background px-6 py-3.5 font-heading text-base font-bold text-foreground shadow-shadow brutal-press focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border ${className}`}
     >
       {copied ? (
         <>
@@ -47,7 +47,7 @@ export function AgentSetupCopyButton({
         </>
       ) : (
         <>
-          <LuTerminal className="h-4 w-4 text-accent" />
+          <LuTerminal className="h-4 w-4 text-main" />
           <span>{label}</span>
           <LuCopy className="h-3.5 w-3.5 text-ink-muted" />
         </>

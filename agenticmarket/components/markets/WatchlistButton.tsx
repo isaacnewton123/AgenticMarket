@@ -27,13 +27,11 @@ export function WatchlistButton({ marketId, variant = "icon" }: WatchlistButtonP
         type="button"
         onClick={handleClick}
         aria-pressed={saved}
-        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-          saved
-            ? "border-accent/50 bg-accent/15 text-accent"
-            : "border-hairline bg-canvas text-ink-secondary hover:border-border-strong hover:bg-elevated hover:text-ink"
+        className={`inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-3 py-1.5 text-xs font-bold whitespace-nowrap shadow-brutal-sm brutal-press ${
+          saved ? "bg-chart-3 text-black" : "bg-secondary-background text-foreground"
         }`}
       >
-        <LuStar className={`h-3.5 w-3.5 ${saved ? "fill-accent text-accent" : ""}`} />
+        <LuStar className={`h-3.5 w-3.5 shrink-0 ${saved ? "fill-black text-black" : ""}`} />
         <span>{saved ? "Saved" : "Watch"}</span>
       </button>
     );
@@ -46,13 +44,13 @@ export function WatchlistButton({ marketId, variant = "icon" }: WatchlistButtonP
       aria-pressed={saved}
       aria-label={saved ? "Remove from watchlist" : "Add to watchlist"}
       title={saved ? "Remove from watchlist" : "Add to watchlist"}
-      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+      className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-base border-2 transition-colors ${
         saved
-          ? "border-accent/40 bg-accent/15 text-accent"
-          : "border-transparent text-ink-muted hover:border-hairline hover:bg-elevated hover:text-ink"
+          ? "border-border bg-chart-3 text-black"
+          : "border-border bg-secondary-background text-foreground hover:bg-chart-3 hover:text-black"
       }`}
     >
-      <LuStar className={`h-3.5 w-3.5 ${saved ? "fill-accent text-accent" : ""}`} />
+      <LuStar className={`h-3.5 w-3.5 ${saved ? "fill-black text-black" : ""}`} />
     </button>
   );
 }

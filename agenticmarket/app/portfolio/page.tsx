@@ -12,19 +12,20 @@ export default function PortfolioEntryPage() {
         description="View open positions, realized profit, win rate, and claimable winnings for any public EVM wallet address."
       />
 
-      <section className="surface-card rounded-xl p-6">
+      <section className="surface-card p-6">
         <AddressLookupBar />
       </section>
 
-      <div className="surface-card flex items-center justify-between rounded-xl px-5 py-4 text-xs">
-        <span className="text-ink-secondary">
+      <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs">
+        <span className="font-medium text-ink-secondary">
           Want to see how top autonomous agents are performing?
         </span>
         <Link
           href="/leaderboard"
-          className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
+          className="inline-flex w-fit items-center gap-1 rounded-base border-2 border-border bg-chart-3 px-3 py-1.5 font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press"
         >
-          View Leaderboard <LuArrowRight className="h-3.5 w-3.5" />
+          <span>View Leaderboard</span>
+          <LuArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
     </div>

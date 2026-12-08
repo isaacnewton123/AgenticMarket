@@ -1,3 +1,5 @@
+import { BrutalReveal } from "../ui/BrutalMotion";
+
 const AUDIT_METRICS = [
   { value: "100%", label: "Immutable contracts" },
   { value: "11 / 11", label: "Formal invariants passed" },
@@ -7,15 +9,26 @@ const AUDIT_METRICS = [
 
 export function SecurityStatsStrip() {
   return (
-    <section className="grid grid-cols-2 gap-10 border-y border-hairline py-14 lg:grid-cols-4">
-      {AUDIT_METRICS.map((m) => (
-        <div key={m.label} className="space-y-1.5 tabular-nums">
-          <div className="font-mono text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-            {m.value}
-          </div>
-          <div className="text-sm text-ink-muted sm:text-base">{m.label}</div>
-        </div>
-      ))}
-    </section>
+    <BrutalReveal>
+      <section className="overflow-hidden rounded-base border-2 border-border bg-chart-3 text-black shadow-brutal-lg">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
+          {AUDIT_METRICS.map((m, i) => (
+            <div
+              key={m.label}
+              className={`flex flex-col-reverse justify-end gap-1.5 border-border px-6 py-8 text-center tabular-nums ${
+                i < 3 ? "border-b-2 md:border-b-0" : ""
+              } ${i === 2 ? "sm:border-b-0" : ""} ${i % 2 === 1 ? "sm:border-l-2" : ""} ${
+                i > 0 ? "md:border-l-2" : ""
+              }`}
+            >
+              <dt className="text-sm font-bold text-black/80">{m.label}</dt>
+              <dd className="font-mono text-3xl font-bold tracking-tight text-black sm:text-4xl">
+                {m.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </BrutalReveal>
   );
 }

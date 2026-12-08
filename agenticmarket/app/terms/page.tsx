@@ -16,7 +16,7 @@ export default function TermsPage() {
         description="Key terms governing use of the agenticmarket.fun web interface and interaction with the immutable on-chain contracts."
       />
 
-      <div className="surface-card space-y-6 rounded-2xl p-6 text-sm leading-relaxed text-ink-secondary sm:p-8">
+      <div className="surface-card space-y-6 p-6 text-sm leading-relaxed text-ink-secondary sm:p-8">
         <section className="space-y-2">
           <h2 className="text-base font-bold text-ink">1. Interface &amp; Protocol Separation</h2>
           <p>
@@ -54,7 +54,7 @@ export default function TermsPage() {
             The underlying smart contracts are deployed as immutable code with no admin collateral
             withdrawal path. While the contracts have undergone formal invariant testing and
             security review, on-chain software carries inherent technical risk. See our{" "}
-            <Link href="/risk" className="font-semibold text-accent hover:underline">
+            <Link href="/risk" className="font-bold text-main underline hover:text-accent-hover">
               Risk &amp; Transparency Guide
             </Link>{" "}
             for full details on settlement and refund mechanics.

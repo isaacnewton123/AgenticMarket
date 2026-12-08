@@ -33,9 +33,9 @@ export function NetworkBadge({ className = "" }: { className?: string }) {
   return (
     <span
       title={`Chain ID ${network.chainId}`}
-      className={`inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] font-medium text-ink-secondary ${className}`}
+      className={`inline-flex w-fit max-w-full shrink-0 items-center gap-1.5 rounded-base border-2 border-border bg-chart-3 px-2.5 py-1 font-mono text-[11px] font-bold text-black whitespace-nowrap shadow-brutal-sm ${className}`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${network.dotClass}`} />
+      <span className={`h-2 w-2 shrink-0 rounded-full border border-black ${network.dotClass}`} />
       <span>{network.label}</span>
     </span>
   );

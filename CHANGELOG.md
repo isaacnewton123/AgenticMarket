@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Neobrutalism Blue Storefront Theme Overhaul ([`docs/frontend/neobrutalism-theme.md`](docs/frontend/neobrutalism-theme.md)):**
+  - Restyled `agenticmarket/` visuals in the Neobrutalism Blue palette (`#dceafe` canvas, `#ffffff` panels, `#5294FF` primary accent, `#FACC00` / `#05E17A` / `#FF4D50` highlights, thick `2px` ink borders, `4px`/`6px` zero-blur hard offset shadows, `Space Grotesk` + `Geist Mono` typography, and hand-drawn SVG doodles) with zero workflow, route, API, or data changes.
+  - Added MIT-adapted `@base-ui/react` primitives (`button`, `card`, `badge`, `input`, `table`, `dialog`), SaaS-landing hero & pillar sections on `/`, dashboard KPI stat grids and table panels across `/market`, `/market/[id]`, `/portfolio`, `/agents/[address]`, `/leaderboard`, `/resolved`, and `/developers`, plus reduced-motion-safe GSAP entrance/scroll animations (`BrutalMotion`).
+
 ## [0.5.0] - 2026-12-08
 
 Full Solana Anchor (`1.2.2`) overhaul, Agent Gate removal, live **Solana Devnet** deployment, complete funded end-to-end settlement verification, and hackathon production release.

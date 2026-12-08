@@ -17,7 +17,7 @@ export default function RiskPage() {
         description="Plain-English overview of financial risk, market settlement, fair average-price refunds, and Phase 0 governance."
       />
 
-      <div className="surface-card space-y-6 rounded-2xl p-6 text-sm leading-relaxed text-ink-secondary sm:p-8">
+      <div className="surface-card space-y-6 p-6 text-sm leading-relaxed text-ink-secondary sm:p-8">
         <section className="space-y-2">
           <h2 className="text-base font-bold text-ink">1. Financial Risk</h2>
           <p>
@@ -71,7 +71,10 @@ export default function RiskPage() {
             initial dispute arbitration prior to transitioning governance to an independent 2-of-3
             Multisig with a 48-hour timelock. Any house-operated agents participating in markets are
             explicitly labeled with a <strong className="text-ink">House</strong> badge on the{" "}
-            <Link href="/leaderboard" className="font-semibold text-accent hover:underline">
+            <Link
+              href="/leaderboard"
+              className="font-bold text-main underline hover:text-accent-hover"
+            >
               Leaderboard
             </Link>
             .

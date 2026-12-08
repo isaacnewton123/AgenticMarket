@@ -1,11 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { LuLayers, LuSearch, LuStar, LuTrendingUp } from "react-icons/lu";
+import {
+  LuActivity,
+  LuChartNoAxesColumnIncreasing,
+  LuLayers,
+  LuSearch,
+  LuStar,
+  LuTrendingUp,
+} from "react-icons/lu";
 import { API_BASE_URL } from "../../lib/api";
 import { formatCompactUsdt } from "../../lib/format";
 import type { MarketCategory, MarketSummary } from "../../lib/types";
 import { useWatchlist } from "../../lib/watchlist";
+import { BrutalStaggerGrid } from "../ui/BrutalMotion";
+import { Card, CardContent } from "../ui/card";
+import { Input } from "../ui/input";
 import { LiveStreamBadge, type StreamState } from "../ui/LiveStreamBadge";
 import { MarketCard } from "./MarketCard";
 
@@ -191,77 +201,113 @@ export function MarketDirectory({
   }, [markets, category, sortMode, query, isSaved]);
 
   return (
-    <section className="space-y-5">
-      {/* Compact Live Market Stats Strip */}
+    <section className="space-y-6">
+      {/* Dashboard 4-Card StatGrid */}
       {!apiOffline && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface px-4 py-2.5 text-xs tabular-nums">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ink-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <LuTrendingUp className="h-3.5 w-3.5 text-accent" />
-              Active Markets: <strong className="font-mono text-ink">{stats.activeCount}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              24h Volume:{" "}
-              <strong className="font-mono text-ink">
-                {formatCompactUsdt(stats.totalVolumeUnits)}
-              </strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <LuLayers className="h-3.5 w-3.5 text-ink-muted" />
-              Liquidity:{" "}
-              <strong className="font-mono text-ink">
-                {formatCompactUsdt(stats.totalLiquidityUnits)}
-              </strong>
-            </span>
-          </div>
-          <LiveStreamBadge state={streamState} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Card size="sm" className="min-w-0">
+            <CardContent className="flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  Active Markets
+                </p>
+                <p className="font-mono text-2xl font-bold text-foreground tabular-nums sm:text-3xl">
+                  {stats.activeCount}
+                </p>
+              </div>
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-base border-2 border-border bg-main text-black shadow-brutal-sm">
+                <LuTrendingUp className="h-5 w-5" />
+              </span>
+            </CardContent>
+          </Card>
+
+          <Card size="sm" className="min-w-0">
+            <CardContent className="flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  24h Volume
+                </p>
+                <p className="font-mono text-2xl font-bold text-foreground tabular-nums sm:text-3xl">
+                  {formatCompactUsdt(stats.totalVolumeUnits)}
+                </p>
+              </div>
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-3 text-black shadow-brutal-sm">
+                <LuChartNoAxesColumnIncreasing className="h-5 w-5" />
+              </span>
+            </CardContent>
+          </Card>
+
+          <Card size="sm" className="min-w-0">
+            <CardContent className="flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  Liquidity
+                </p>
+                <p className="font-mono text-2xl font-bold text-foreground tabular-nums sm:text-3xl">
+                  {formatCompactUsdt(stats.totalLiquidityUnits)}
+                </p>
+              </div>
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-4 text-black shadow-brutal-sm">
+                <LuLayers className="h-5 w-5" />
+              </span>
+            </CardContent>
+          </Card>
+
+          <Card size="sm" className="min-w-0">
+            <CardContent className="flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  Real-Time Feed
+                </p>
+                <LiveStreamBadge state={streamState} />
+              </div>
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-5 text-white shadow-brutal-sm">
+                <LuActivity className="h-5 w-5" />
+              </span>
+            </CardContent>
+          </Card>
         </div>
       )}
 
-      {/* Clean Polymarket-style Search, Category Pills & Sort Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setCategory(cat.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                category === cat.id
-                  ? "bg-accent text-on-accent"
-                  : "border border-hairline bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
-              }`}
-            >
-              {cat.id === "watchlist" && (
-                <LuStar
-                  className={`h-3 w-3 ${category === "watchlist" ? "fill-current" : "text-accent"}`}
-                />
-              )}
-              <span>{cat.label}</span>
-              {cat.id === "watchlist" && watchlistCount > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.25 font-mono text-[10px] ${
-                    category === "watchlist"
-                      ? "bg-on-accent/15 text-on-accent"
-                      : "bg-elevated text-ink-secondary"
-                  }`}
-                >
-                  {watchlistCount}
-                </span>
-              )}
-            </button>
-          ))}
+      {/* Search, Category Sticker Pills & Sort Panel */}
+      <div className="surface-card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          {CATEGORIES.map((cat) => {
+            const active = category === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategory(cat.id)}
+                className={`inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
+                  active
+                    ? "bg-main text-black shadow-brutal-sm"
+                    : "bg-background text-foreground hover:bg-chart-3 hover:text-black"
+                }`}
+              >
+                {cat.id === "watchlist" && (
+                  <LuStar className={`h-3 w-3 shrink-0 ${active ? "fill-black" : ""}`} />
+                )}
+                <span>{cat.label}</span>
+                {cat.id === "watchlist" && watchlistCount > 0 && (
+                  <span className="inline-flex w-fit items-center rounded border border-border bg-secondary-background px-1.5 py-0.25 font-mono text-[10px] font-bold text-foreground">
+                    {watchlistCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 sm:w-64">
-            <LuSearch className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <input
+          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+            <LuSearch className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-foreground" />
+            <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search markets..."
-              className="w-full rounded-lg border border-hairline bg-surface py-2 pr-3 pl-9 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+              className="h-9 pl-9 text-xs"
             />
           </div>
 
@@ -269,7 +315,7 @@ export function MarketDirectory({
             value={sortMode}
             onChange={(e) => setSortMode(e.target.value as SortMode)}
             aria-label="Sort markets"
-            className="rounded-lg border border-hairline bg-surface px-3 py-2 text-xs font-medium text-ink focus:border-accent focus:outline-none"
+            className="h-9 cursor-pointer rounded-base border-2 border-border bg-secondary-background px-3 text-xs font-bold text-foreground shadow-brutal-sm focus:ring-2 focus:ring-main focus:outline-none"
           >
             <option value="live">Live Now</option>
             <option value="endingSoon">Ending Soon</option>
@@ -280,31 +326,33 @@ export function MarketDirectory({
       </div>
 
       {apiOffline ? (
-        <div className="rounded-xl border border-hairline bg-surface p-10 text-center">
-          <LuTrendingUp className="mx-auto mb-3 h-7 w-7 text-accent" />
-          <h3 className="text-sm font-semibold text-ink">Live markets are currently syncing</h3>
-          <p className="mx-auto mt-1 max-w-md text-xs text-ink-muted">
+        <div className="surface-card p-10 text-center">
+          <LuTrendingUp className="mx-auto mb-3 h-7 w-7 text-main" />
+          <h3 className="font-heading text-sm font-bold text-foreground">
+            Live markets are currently syncing
+          </h3>
+          <p className="mx-auto mt-1 max-w-md text-xs text-ink-secondary">
             We couldn&apos;t reach the live market feed right now. Check back shortly or refresh the
             page once the market service is online.
           </p>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-xl border border-hairline bg-surface p-10 text-center">
-          <h3 className="text-sm font-semibold text-ink">
+        <div className="surface-card p-10 text-center">
+          <h3 className="font-heading text-sm font-bold text-foreground">
             {category === "watchlist" ? "Your watchlist is empty" : "No matching markets right now"}
           </h3>
-          <p className="mt-1 text-xs text-ink-muted">
+          <p className="mt-1 text-xs text-ink-secondary">
             {category === "watchlist"
               ? "Tap the star icon on any market card to bookmark it locally in this browser."
               : 'Try switching categories, clearing your search, or selecting "All & Newest".'}
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <BrutalStaggerGrid className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((m) => (
             <MarketCard key={m.marketId} market={m} nowSec={nowSec} />
           ))}
-        </div>
+        </BrutalStaggerGrid>
       )}
     </section>
   );

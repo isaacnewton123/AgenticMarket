@@ -16,7 +16,7 @@ async function ResolvedList() {
 
   if (!res.ok) {
     return (
-      <div className="surface-card rounded-xl p-10 text-center text-xs text-ink-muted">
+      <div className="surface-card p-10 text-center text-xs font-medium text-ink-secondary">
         Resolved market history is temporarily unavailable. Please try again shortly.
       </div>
     );
@@ -24,19 +24,16 @@ async function ResolvedList() {
 
   if (res.data.items.length === 0) {
     return (
-      <div className="surface-card rounded-xl p-10 text-center text-xs text-ink-muted">
+      <div className="surface-card p-10 text-center text-xs font-medium text-ink-muted">
         No settled markets yet. Completed markets will appear here automatically.
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {res.data.items.map((item) => (
-        <div
-          key={item.marketId}
-          className="surface-card rounded-xl p-4.5 transition-colors hover:border-border-strong"
-        >
+        <div key={item.marketId} className="surface-card brutal-press p-4.5 sm:p-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex items-start gap-3">
               <MarketIcon
@@ -67,25 +64,25 @@ async function ResolvedList() {
 
             <div className="flex flex-wrap items-center gap-5 text-xs tabular-nums">
               <div className="text-right">
-                <div className="text-[11px] text-ink-muted">Result</div>
+                <div className="text-[11px] font-bold uppercase text-ink-muted">Result</div>
                 {item.status === "final" && item.outcome !== null ? (
-                  <span className="font-bold text-up">
+                  <span className="mt-0.5 inline-flex w-fit items-center rounded-base border border-border bg-chart-4 px-2 py-0.5 font-bold text-black whitespace-nowrap">
                     {item.outcomes[item.outcome] ?? `Outcome ${item.outcome}`}
                   </span>
                 ) : item.frozenTwap ? (
-                  <span className="font-semibold text-ink-secondary">
+                  <span className="mt-0.5 inline-flex w-fit items-center rounded-base border border-border bg-background px-2 py-0.5 font-bold text-foreground whitespace-nowrap">
                     Refunded ({formatProbPercent(item.frozenTwap[0])} /{" "}
                     {formatProbPercent(item.frozenTwap[1])})
                   </span>
                 ) : (
-                  <span className="text-ink-muted">Refunded</span>
+                  <span className="font-bold text-ink-muted">Refunded</span>
                 )}
               </div>
 
               {item.endPrice && item.endPrice !== "0" && (
                 <div className="text-right">
-                  <div className="text-[11px] text-ink-muted">Final Price</div>
-                  <div className="font-mono font-semibold text-ink">
+                  <div className="text-[11px] font-bold uppercase text-ink-muted">Final Price</div>
+                  <div className="font-mono font-bold text-foreground">
                     {formatOraclePrice8(item.endPrice)}
                   </div>
                 </div>
@@ -94,11 +91,11 @@ async function ResolvedList() {
           </div>
 
           {(item.evidenceHash || item.rulingHash) && (
-            <details className="mt-3 border-t border-hairline pt-2 text-[11px] text-ink-muted">
-              <summary className="cursor-pointer font-medium hover:text-ink">
+            <details className="mt-3 border-t-2 border-border pt-2.5 text-[11px] text-ink-secondary">
+              <summary className="cursor-pointer font-bold hover:text-foreground">
                 View on-chain proof
               </summary>
-              <div className="mt-1.5 flex flex-wrap gap-4 font-mono">
+              <div className="mt-1.5 flex flex-wrap gap-4 font-mono font-medium">
                 {item.evidenceHash && (
                   <span>Evidence: {truncateAddress(item.evidenceHash, 10, 8)}</span>
                 )}
@@ -121,7 +118,11 @@ export default function ResolvedPage() {
         description="Completed predictions with verified final outcomes, settlement timestamps, and fair refund records."
       />
 
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-surface" />}>
+      <Suspense
+        fallback={
+          <div className="h-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        }
+      >
         <ResolvedList />
       </Suspense>
     </div>
