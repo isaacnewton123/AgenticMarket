@@ -37,6 +37,22 @@ export interface SolanaReadClient {
     programId: string,
     filters?: GetProgramAccountsFilter[],
   ): Promise<ReadonlyArray<{ pubkey: PublicKey; account: AccountInfo<Buffer> }>>;
+  getSignaturesForAddress?(
+    address: string,
+    options?: { before?: string; until?: string; limit?: number },
+  ): Promise<
+    ReadonlyArray<{
+      signature: string;
+      slot: number;
+      blockTime?: number | null;
+      err: unknown | null;
+    }>
+  >;
+  getTransaction?(signature: string): Promise<{
+    slot: number;
+    blockTime?: number | null;
+    meta: { err: unknown | null; logMessages?: string[] | null } | null;
+  } | null>;
   onProgramAccountChange(
     programId: string,
     cb: (pubkey: string, data: Uint8Array, slot: number) => void,
@@ -87,6 +103,31 @@ export function createReadClient(config: AppConfig): SolanaReadClient {
     getProgramAccounts: (programId, filters) =>
       call((c) =>
         c.getProgramAccounts(new PublicKey(programId), { commitment: "confirmed", filters }),
+      ),
+    getSignaturesForAddress: (address, options) =>
+      call(async (c) => {
+        const list = await c.getSignaturesForAddress(
+          new PublicKey(address),
+          {
+            before: options?.before,
+            until: options?.until,
+            limit: options?.limit ?? 100,
+          },
+          "confirmed",
+        );
+        return list.map((item) => ({
+          signature: item.signature,
+          slot: item.slot,
+          blockTime: item.blockTime,
+          err: item.err,
+        }));
+      }),
+    getTransaction: (signature) =>
+      call((c) =>
+        c.getTransaction(signature, {
+          commitment: "confirmed",
+          maxSupportedTransactionVersion: 0,
+        }),
       ),
     onProgramAccountChange: (programId, cb) =>
       primary.onProgramAccountChange(

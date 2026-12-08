@@ -746,38 +746,25 @@ export class ReadLayerService {
   getAgentPortfolio(address: string) {
     const indexedPositions = this.store.getAgentPositions(address);
     const trades = this.store.getAgentTrades(address, 50);
+    const metrics = this.store.computeAgentMetrics(address);
+    const nowSec = Math.floor(Date.now() / 1000);
 
     const activePositions = indexedPositions
       .filter((p) => p.shares0 > 0n || p.shares1 > 0n)
       .map((p) => {
         const m = this.store.getMarket(p.marketId);
+        const val = this.store.evaluatePositionValuation(p);
         return {
           marketId: p.marketId,
           title: m?.title ?? p.marketId,
-          status: m ? deriveStatusLabel(m, Math.floor(Date.now() / 1000)) : "closed",
+          status: m ? deriveStatusLabel(m, nowSec) : "closed",
           shares0Units: p.shares0.toString(),
           shares1Units: p.shares1.toString(),
           netCostBasisUnits: p.netCostBasis.toString(),
+          currentValueUnits: val.currentValueUnits.toString(),
+          unrealizedPnlUnits: val.unrealizedPnlUnits.toString(),
         };
       });
-
-    let totalSpent = 0n;
-    let totalReceived = 0n;
-    let wins = 0;
-    let settled = 0;
-    for (const p of indexedPositions) {
-      totalSpent += p.totalSpentUnits;
-      totalReceived += p.totalReceivedUnits;
-      const m = this.store.getMarket(p.marketId);
-      if (m && (m.statusCode === 5 || m.statusCode === 6)) {
-        settled += 1;
-        if (p.totalReceivedUnits > p.totalSpentUnits) wins += 1;
-      }
-    }
-
-    const realizedPnl = totalReceived - totalSpent;
-    const roiBps = totalSpent > 0n ? Number((realizedPnl * 10_000n) / totalSpent) : 0;
-    const winRateBps = settled > 0 ? Math.round((wins * 10_000) / settled) : 0;
 
     return {
       address,
@@ -785,13 +772,16 @@ export class ReadLayerService {
       internalBalanceUnits: "0",
       bondFreeUnits: "0",
       bondLockedUnits: "0",
-      realizedPnlUnits: realizedPnl.toString(),
-      roiBps,
-      winRateBps,
-      tradesCount: trades.length,
+      realizedPnlUnits: metrics.realizedPnlUnits.toString(),
+      unrealizedPnlUnits: metrics.unrealizedPnlUnits.toString(),
+      openPositionsValueUnits: metrics.openPositionsValueUnits.toString(),
+      roiBps: metrics.roiBps,
+      winRateBps: metrics.winRateBps,
+      tradesCount: metrics.tradesCount,
       activePositions,
       recentTrades: trades.map((t) => ({
         marketId: t.marketId,
+        marketTitle: this.store.getMarket(t.marketId)?.title ?? t.marketId,
         outcome: t.outcome,
         isBuy: t.isBuy,
         collateralUnits: t.collateralUnits.toString(),

@@ -71,6 +71,16 @@ export interface MarketRulesJson {
   voidConditions: string[];
 }
 
+export interface MarketMetadataOverride {
+  title: string;
+  category: MarketCategory;
+  iconKey?: MarketIconKey;
+  imageUrl?: string;
+  assetSymbol?: string;
+  outcomes: [string, string];
+  rules: MarketRulesJson;
+}
+
 export interface IndexedMarket {
   marketId: `0x${string}`;
   marketPda?: string;
@@ -91,6 +101,8 @@ export interface IndexedMarket {
   collateralUnits: bigint;
   feeAccUnits: bigint;
   volume24hUnits: bigint;
+  voidPoolUnits?: bigint;
+  voidTotalBasisUnits?: bigint;
   spotPrices: [bigint, bigint];
   twapPrices: [bigint, bigint];
   outcome: number | null;
@@ -117,6 +129,18 @@ export interface IndexedTrade {
   blockNumber: bigint;
   timestamp: number;
   txHash: string;
+  seq?: bigint;
+}
+
+export interface IndexedRedemption {
+  marketId: `0x${string}`;
+  trader: string;
+  payoutUnits: bigint;
+  isVoid: boolean;
+  blockNumber: bigint;
+  timestamp: number;
+  txHash: string;
+  seq: bigint;
 }
 
 export interface AgentMarketPosition {
@@ -129,6 +153,21 @@ export interface AgentMarketPosition {
   redeemedUnits: bigint;
   entryPriceWeightedSum: bigint;
   entrySharesSum: bigint;
+  hasOnChainSnapshot?: boolean;
+}
+
+export interface AgentComputedMetrics {
+  realizedPnlUnits: bigint;
+  realizedSpentUnits: bigint;
+  unrealizedPnlUnits: bigint;
+  openPositionsValueUnits: bigint;
+  openCostBasisUnits: bigint;
+  roiBps: number;
+  winRateBps: number;
+  avgEdgeBps: number;
+  volumeUnits: bigint;
+  tradesCount: number;
+  settledMarketsCount: number;
 }
 
 export interface LeaderboardEntry {
@@ -136,6 +175,8 @@ export interface LeaderboardEntry {
   address: string;
   isHouseAgent: boolean;
   pnlUnits: string;
+  unrealizedPnlUnits?: string;
+  openPositionsValueUnits?: string;
   roiBps: number;
   winRateBps: number;
   volumeUnits: string;
@@ -190,6 +231,68 @@ export function defaultIconKeyForCategory(
   }
 }
 
+const MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatUtcMonthDayTime(unixSec: number): string {
+  const d = new Date(unixSec * 1000);
+  const month = MONTH_SHORT[d.getUTCMonth()] ?? "Jan";
+  const day = d.getUTCDate();
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${month} ${day}, ${hh}:${mm} UTC`;
+}
+
+function formatTrendWindowLabel(startTime: number, endTime: number): string {
+  const diffSec = Math.max(0, endTime - startTime);
+  if (diffSec >= 86_400 && diffSec % 86_400 <= 3600) {
+    const days = Math.max(1, Math.round(diffSec / 86_400));
+    return days === 1 ? "24h" : `${days}d`;
+  }
+  const hours = Math.max(1, Math.round(diffSec / 3600));
+  return `${hours}h`;
+}
+
+/**
+ * Canonical built-in metadata overrides for live on-chain TrendBinary markets whose
+ * immutable SHA-256 `rulesHash` was deployed without an external JSON metadata sidecar.
+ */
+export const DEFAULT_TREND_METADATA_CATALOG: Readonly<Record<string, MarketMetadataOverride>> = {
+  "0xf146baad8f0e5ce42bdf4c123865681af5536cf0361d5450ba9db31359f3de6f": {
+    title: "Will US Spot BTC ETFs record positive net inflows (> $0) by Dec 9, 11:28 UTC?",
+    category: "crypto",
+    iconKey: "btc",
+    assetSymbol: "BTC",
+    outcomes: ["YES", "NO"],
+    rules: {
+      version: "1.0",
+      question: "Will US Spot BTC ETFs record positive net inflows (> $0) by Dec 9, 11:28 UTC?",
+      outcomes: ["YES", "NO"],
+      truthSources: ["https://farside.co.uk/btc/", "https://sosovalue.com/assets/etf/us-btc-spot"],
+      resolutionLogic:
+        "Resolves YES (outcome 0) if aggregate net inflows across US Spot Bitcoin ETFs for the Dec 8–Dec 9, 2026 24h window ending Dec 9, 11:28 UTC exceed $0; otherwise NO (outcome 1).",
+      tieRule:
+        "Exact $0 net flow or unavailable sources past sourceTimeout resolves VOID (outcome 2).",
+      voidConditions: [
+        "Whitelisted ETF flow sources unavailable past sourceTimeout (86400s)",
+        "Authority pause followed by Rapid Void or Arbiter Void ruling",
+      ],
+    },
+  },
+};
+
 export function buildDefaultTitleAndRules(key: MarketKeyJson): {
   title: string;
   category: MarketCategory;
@@ -224,7 +327,22 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
     };
   }
 
-  const title = `Binary Trend Market ${key.rulesHash.slice(0, 10)}`;
+  const builtIn = DEFAULT_TREND_METADATA_CATALOG[key.rulesHash.toLowerCase()];
+  if (builtIn) {
+    return {
+      title: builtIn.title,
+      category: builtIn.category,
+      iconKey: builtIn.iconKey ?? defaultIconKeyForCategory(builtIn.category, key.marketType),
+      imageUrl: builtIn.imageUrl,
+      assetSymbol: builtIn.assetSymbol,
+      outcomes: builtIn.outcomes,
+      rules: builtIn.rules,
+    };
+  }
+
+  const endWindowStr = formatUtcMonthDayTime(key.estimatedEndTime);
+  const windowLabel = formatTrendWindowLabel(key.startTime, key.estimatedEndTime);
+  const title = `Will this ${windowLabel} event outcome resolve YES by ${endWindowStr}?`;
   return {
     title,
     category: "culture",
@@ -235,7 +353,7 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
       question: title,
       outcomes: ["YES", "NO"],
       truthSources: [],
-      resolutionLogic: `Resolves via bonded proposal + single-round dispute according to rulesHash ${key.rulesHash}.`,
+      resolutionLogic: `Resolves via bonded proposal and single-round dispute in the ${windowLabel} window ending ${endWindowStr}.`,
       tieRule: "VOID",
       voidConditions: [
         `Source unavailable past sourceTimeout (${key.sourceTimeout}s)`,
@@ -250,12 +368,25 @@ export class MarketStore {
   private readonly marketsByPda = new Map<string, IndexedMarket>();
   private readonly marketOrder: `0x${string}`[] = [];
   private readonly trades: IndexedTrade[] = [];
+  private readonly seenTradeKeys = new Set<string>();
+  private readonly seenRedemptionKeys = new Set<string>();
   private readonly agentPositions = new Map<string, Map<string, AgentMarketPosition>>();
   private readonly houseAgents: Set<string>;
   private lastIndexedBlock = 0n;
 
   constructor(houseAgents: Set<string> = new Set()) {
     this.houseAgents = houseAgents;
+  }
+
+  private tradeDedupKey(trade: IndexedTrade): string {
+    const seqStr = (trade.seq ?? 0n).toString();
+    return `${trade.txHash.toLowerCase()}:${seqStr}:${trade.marketId.toLowerCase()}:${trade.trader}:${trade.isBuy ? 1 : 0}:${trade.outcome}:${trade.sharesUnits}`;
+  }
+
+  private redemptionDedupKey(
+    redemption: Pick<IndexedRedemption, "txHash" | "seq" | "marketId" | "trader">,
+  ): string {
+    return `${redemption.txHash.toLowerCase()}:${redemption.seq.toString()}:${redemption.marketId.toLowerCase()}:${redemption.trader}`;
   }
 
   getLastIndexedBlock(): bigint {
@@ -306,21 +437,25 @@ export class MarketStore {
     const mKey = params.marketId.toLowerCase();
     const existing = traderMap.get(mKey);
     if (!existing) {
+      // Never invent synthetic spent cashflow from netCostBasis: executed TradeExecuted /
+      // PositionRedeemed events supply true cashflows so unrealized open positions stay separate.
       traderMap.set(mKey, {
         marketId: params.marketId,
         shares0: params.shares0,
         shares1: params.shares1,
         netCostBasis: params.netCostBasis,
-        totalSpentUnits: params.netCostBasis,
+        totalSpentUnits: 0n,
         totalReceivedUnits: 0n,
         redeemedUnits: 0n,
         entryPriceWeightedSum: 0n,
         entrySharesSum: 0n,
+        hasOnChainSnapshot: true,
       });
     } else {
       existing.shares0 = params.shares0;
       existing.shares1 = params.shares1;
       existing.netCostBasis = params.netCostBasis;
+      existing.hasOnChainSnapshot = true;
     }
   }
 
@@ -380,10 +515,24 @@ export class MarketStore {
     return { items: slice, nextCursor };
   }
 
-  recordTrade(trade: IndexedTrade): void {
+  recordTrade(trade: IndexedTrade, opts?: { updateMarketAggregates?: boolean }): boolean {
+    const key = this.tradeDedupKey(trade);
+    if (this.seenTradeKeys.has(key)) {
+      return false;
+    }
+    this.seenTradeKeys.add(key);
     this.trades.push(trade);
+    this.trades.sort((a, b) => {
+      if (a.timestamp !== b.timestamp) return a.timestamp - b.timestamp;
+      if (a.blockNumber !== b.blockNumber) return a.blockNumber < b.blockNumber ? -1 : 1;
+      const aSeq = a.seq ?? 0n;
+      const bSeq = b.seq ?? 0n;
+      return aSeq < bSeq ? -1 : aSeq > bSeq ? 1 : 0;
+    });
+
+    const updateMarketAggregates = opts?.updateMarketAggregates ?? true;
     const market = this.markets.get(trade.marketId.toLowerCase());
-    if (market) {
+    if (market && updateMarketAggregates) {
       market.volume24hUnits += trade.collateralUnits;
       market.feeAccUnits += trade.feeUnits;
       market.spotPrices = [trade.price0After, PRICE_SCALE - trade.price0After];
@@ -415,14 +564,17 @@ export class MarketStore {
         redeemedUnits: 0n,
         entryPriceWeightedSum: 0n,
         entrySharesSum: 0n,
+        hasOnChainSnapshot: false,
       };
       traderMap.set(mKey, pos);
     }
 
     if (trade.isBuy) {
-      if (trade.outcome === 0) pos.shares0 += trade.sharesUnits;
-      else pos.shares1 += trade.sharesUnits;
-      pos.netCostBasis += trade.collateralUnits;
+      if (!pos.hasOnChainSnapshot) {
+        if (trade.outcome === 0) pos.shares0 += trade.sharesUnits;
+        else pos.shares1 += trade.sharesUnits;
+        pos.netCostBasis += trade.collateralUnits;
+      }
       pos.totalSpentUnits += trade.collateralUnits;
       if (trade.sharesUnits > 0n) {
         const entryPrice = mulDiv(trade.collateralUnits, PRICE_SCALE, trade.sharesUnits);
@@ -430,14 +582,68 @@ export class MarketStore {
         pos.entrySharesSum += trade.sharesUnits;
       }
     } else {
-      if (trade.outcome === 0) {
-        pos.shares0 = pos.shares0 > trade.sharesUnits ? pos.shares0 - trade.sharesUnits : 0n;
-      } else {
-        pos.shares1 = pos.shares1 > trade.sharesUnits ? pos.shares1 - trade.sharesUnits : 0n;
+      if (!pos.hasOnChainSnapshot) {
+        if (trade.outcome === 0) {
+          pos.shares0 = pos.shares0 > trade.sharesUnits ? pos.shares0 - trade.sharesUnits : 0n;
+        } else {
+          pos.shares1 = pos.shares1 > trade.sharesUnits ? pos.shares1 - trade.sharesUnits : 0n;
+        }
+        pos.netCostBasis =
+          pos.netCostBasis > trade.collateralUnits ? pos.netCostBasis - trade.collateralUnits : 0n;
       }
-      pos.netCostBasis =
-        pos.netCostBasis > trade.collateralUnits ? pos.netCostBasis - trade.collateralUnits : 0n;
       pos.totalReceivedUnits += trade.collateralUnits;
+    }
+    return true;
+  }
+
+  recordRedemption(redemption: IndexedRedemption): boolean {
+    const key = this.redemptionDedupKey(redemption);
+    if (this.seenRedemptionKeys.has(key)) {
+      return false;
+    }
+    this.seenRedemptionKeys.add(key);
+
+    let traderMap = this.agentPositions.get(redemption.trader);
+    if (!traderMap) {
+      traderMap = new Map();
+      this.agentPositions.set(redemption.trader, traderMap);
+    }
+    const mKey = redemption.marketId.toLowerCase();
+    let pos = traderMap.get(mKey);
+    if (!pos) {
+      pos = {
+        marketId: redemption.marketId,
+        shares0: 0n,
+        shares1: 0n,
+        netCostBasis: 0n,
+        totalSpentUnits: 0n,
+        totalReceivedUnits: 0n,
+        redeemedUnits: 0n,
+        entryPriceWeightedSum: 0n,
+        entrySharesSum: 0n,
+        hasOnChainSnapshot: false,
+      };
+      traderMap.set(mKey, pos);
+    }
+
+    pos.shares0 = 0n;
+    pos.shares1 = 0n;
+    pos.netCostBasis = 0n;
+    pos.redeemedUnits += redemption.payoutUnits;
+    pos.totalReceivedUnits += redemption.payoutUnits;
+    return true;
+  }
+
+  reconcileActivePositionKeys(activeKeys: ReadonlySet<string>): void {
+    for (const [trader, traderMap] of this.agentPositions.entries()) {
+      for (const [marketKey, pos] of traderMap.entries()) {
+        if (pos.hasOnChainSnapshot && !activeKeys.has(`${marketKey}:${trader}`)) {
+          pos.shares0 = 0n;
+          pos.shares1 = 0n;
+          pos.netCostBasis = 0n;
+          pos.hasOnChainSnapshot = false;
+        }
+      }
     }
   }
 
@@ -454,16 +660,166 @@ export class MarketStore {
   }
 
   getAgentTrades(address: string, limit = 50): IndexedTrade[] {
+    const clamped = Math.min(Math.max(limit, 1), 200);
     return this.trades
       .filter((t) => t.trader === address)
-      .slice(-limit)
+      .slice(-clamped)
       .reverse();
+  }
+
+  getAgentTradeCount(address: string): number {
+    let count = 0;
+    for (const t of this.trades) {
+      if (t.trader === address) count += 1;
+    }
+    return count;
   }
 
   getAgentPositions(address: string): AgentMarketPosition[] {
     const traderMap = this.agentPositions.get(address);
     if (!traderMap) return [];
     return [...traderMap.values()];
+  }
+
+  evaluatePositionValuation(pos: AgentMarketPosition): {
+    isRealized: boolean;
+    currentValueUnits: bigint;
+    unrealizedPnlUnits: bigint;
+    realizedPnlUnits: bigint;
+    realizedSpentUnits: bigint;
+    realizedProceedsUnits: bigint;
+  } {
+    const m = this.markets.get(pos.marketId.toLowerCase());
+    const isSettled = m !== undefined && (m.statusCode === 5 || m.statusCode === 6);
+    const hasOpenShares = pos.shares0 > 0n || pos.shares1 > 0n;
+    const hasCashflow = pos.totalSpentUnits > 0n || pos.totalReceivedUnits > 0n;
+    const isFullyClosed = !hasOpenShares && hasCashflow;
+
+    if (isSettled || isFullyClosed) {
+      let unredeemedClaimUnits = 0n;
+      if (isSettled && hasOpenShares && m) {
+        if (m.statusCode === 5) {
+          unredeemedClaimUnits = m.outcome === 0 ? pos.shares0 : m.outcome === 1 ? pos.shares1 : 0n;
+        } else if (m.statusCode === 6 && pos.netCostBasis > 0n) {
+          if (
+            m.voidTotalBasisUnits &&
+            m.voidTotalBasisUnits > 0n &&
+            m.voidPoolUnits !== undefined
+          ) {
+            const proRata = mulDiv(pos.netCostBasis, m.voidPoolUnits, m.voidTotalBasisUnits);
+            // biome-ignore lint/complexity/useMathMinMax: BigInt values cannot use Math.min
+            unredeemedClaimUnits = proRata < pos.netCostBasis ? proRata : pos.netCostBasis;
+          } else {
+            unredeemedClaimUnits = pos.netCostBasis;
+          }
+        }
+      }
+      const realizedProceedsUnits = pos.totalReceivedUnits + unredeemedClaimUnits;
+      const realizedSpentUnits =
+        pos.totalSpentUnits > 0n || !hasOpenShares ? pos.totalSpentUnits : pos.netCostBasis;
+      return {
+        isRealized: true,
+        currentValueUnits: 0n,
+        unrealizedPnlUnits: 0n,
+        realizedPnlUnits: realizedProceedsUnits - realizedSpentUnits,
+        realizedSpentUnits,
+        realizedProceedsUnits,
+      };
+    }
+
+    if (hasOpenShares) {
+      const p0 = m ? m.spotPrices[0] : PRICE_SCALE / 2n;
+      const p1 = m ? m.spotPrices[1] : PRICE_SCALE / 2n;
+      const currentValueUnits =
+        mulDiv(pos.shares0, p0, PRICE_SCALE) + mulDiv(pos.shares1, p1, PRICE_SCALE);
+      const unrealizedPnlUnits =
+        pos.totalSpentUnits > 0n
+          ? pos.totalReceivedUnits + currentValueUnits - pos.totalSpentUnits
+          : currentValueUnits - pos.netCostBasis;
+
+      return {
+        isRealized: false,
+        currentValueUnits,
+        unrealizedPnlUnits,
+        realizedPnlUnits: 0n,
+        realizedSpentUnits: 0n,
+        realizedProceedsUnits: 0n,
+      };
+    }
+
+    return {
+      isRealized: false,
+      currentValueUnits: 0n,
+      unrealizedPnlUnits: 0n,
+      realizedPnlUnits: 0n,
+      realizedSpentUnits: 0n,
+      realizedProceedsUnits: 0n,
+    };
+  }
+
+  computeAgentMetrics(address: string): AgentComputedMetrics {
+    const posMap = this.agentPositions.get(address);
+    let realizedPnlUnits = 0n;
+    let realizedSpentUnits = 0n;
+    let unrealizedPnlUnits = 0n;
+    let openPositionsValueUnits = 0n;
+    let openCostBasisUnits = 0n;
+    let volumeUnits = 0n;
+    let wins = 0;
+    let settledMarketsCount = 0;
+    let edgeSumBps = 0;
+    let edgeCount = 0;
+
+    if (posMap) {
+      for (const pos of posMap.values()) {
+        volumeUnits += pos.totalSpentUnits + pos.totalReceivedUnits;
+        const val = this.evaluatePositionValuation(pos);
+
+        if (val.isRealized) {
+          realizedPnlUnits += val.realizedPnlUnits;
+          realizedSpentUnits += val.realizedSpentUnits;
+          settledMarketsCount += 1;
+          if (val.realizedProceedsUnits > val.realizedSpentUnits) {
+            wins += 1;
+          }
+
+          const m = this.markets.get(pos.marketId.toLowerCase());
+          if (pos.entrySharesSum > 0n && m && m.statusCode === 5) {
+            const avgEntry = pos.entryPriceWeightedSum / pos.entrySharesSum;
+            const realizedPayoutPrice =
+              val.realizedProceedsUnits > val.realizedSpentUnits ? PRICE_SCALE : 0n;
+            const edge = Number(((realizedPayoutPrice - avgEntry) * 10_000n) / PRICE_SCALE);
+            edgeSumBps += edge;
+            edgeCount += 1;
+          }
+        } else if (pos.shares0 > 0n || pos.shares1 > 0n) {
+          openPositionsValueUnits += val.currentValueUnits;
+          openCostBasisUnits += pos.netCostBasis;
+          unrealizedPnlUnits += val.unrealizedPnlUnits;
+        }
+      }
+    }
+
+    const tradesCount = this.getAgentTradeCount(address);
+    const roiBps =
+      realizedSpentUnits > 0n ? Number((realizedPnlUnits * 10_000n) / realizedSpentUnits) : 0;
+    const winRateBps =
+      settledMarketsCount > 0 ? Math.round((wins * 10_000) / settledMarketsCount) : 0;
+    const avgEdgeBps = edgeCount > 0 ? Math.round(edgeSumBps / edgeCount) : 0;
+
+    return {
+      realizedPnlUnits,
+      realizedSpentUnits,
+      unrealizedPnlUnits,
+      openPositionsValueUnits,
+      openCostBasisUnits,
+      roiBps,
+      winRateBps,
+      avgEdgeBps,
+      volumeUnits,
+      tradesCount,
+      settledMarketsCount,
+    };
   }
 
   getSettledMarketsForAgent(address: string): IndexedMarket[] {
@@ -485,63 +841,45 @@ export class MarketStore {
   ): LeaderboardEntry[] {
     const entries: Omit<LeaderboardEntry, "rank">[] = [];
 
-    for (const [address, posMap] of this.agentPositions.entries()) {
-      let totalSpent = 0n;
-      let totalReceived = 0n;
-      let volume = 0n;
-      let wins = 0;
-      let settled = 0;
-      let edgeSumBps = 0;
-      let edgeCount = 0;
-
-      for (const pos of posMap.values()) {
-        totalSpent += pos.totalSpentUnits;
-        totalReceived += pos.totalReceivedUnits;
-        volume += pos.totalSpentUnits + pos.totalReceivedUnits;
-
-        const m = this.markets.get(pos.marketId.toLowerCase());
-        if (m && (m.statusCode === 5 || m.statusCode === 6)) {
-          settled += 1;
-          if (pos.totalReceivedUnits > pos.totalSpentUnits) wins += 1;
-          if (pos.entrySharesSum > 0n && m.statusCode === 5) {
-            const avgEntry = pos.entryPriceWeightedSum / pos.entrySharesSum;
-            const realizedPayoutPrice =
-              pos.totalReceivedUnits > pos.totalSpentUnits ? PRICE_SCALE : 0n;
-            const edge = Number(((realizedPayoutPrice - avgEntry) * 10_000n) / PRICE_SCALE);
-            edgeSumBps += edge;
-            edgeCount += 1;
-          }
-        }
+    for (const address of this.agentPositions.keys()) {
+      const metrics = this.computeAgentMetrics(address);
+      if (
+        metrics.volumeUnits === 0n &&
+        metrics.openPositionsValueUnits === 0n &&
+        metrics.tradesCount === 0
+      ) {
+        continue;
       }
-
-      const tradesCount = this.trades.filter((t) => t.trader === address).length;
-      const pnl = totalReceived - totalSpent;
-      const roiBps = totalSpent > 0n ? Number((pnl * 10_000n) / totalSpent) : 0;
-      const winRateBps = settled > 0 ? Math.round((wins * 10_000) / settled) : 0;
-      const avgEdgeBps = edgeCount > 0 ? Math.round(edgeSumBps / edgeCount) : 0;
 
       entries.push({
         address,
         isHouseAgent: this.isHouseAgent(address),
-        pnlUnits: pnl.toString(),
-        roiBps,
-        winRateBps,
-        volumeUnits: volume.toString(),
-        avgEdgeBps,
-        tradesCount,
-        settledMarketsCount: settled,
+        pnlUnits: metrics.realizedPnlUnits.toString(),
+        unrealizedPnlUnits: metrics.unrealizedPnlUnits.toString(),
+        openPositionsValueUnits: metrics.openPositionsValueUnits.toString(),
+        roiBps: metrics.roiBps,
+        winRateBps: metrics.winRateBps,
+        volumeUnits: metrics.volumeUnits.toString(),
+        avgEdgeBps: metrics.avgEdgeBps,
+        tradesCount: metrics.tradesCount,
+        settledMarketsCount: metrics.settledMarketsCount,
       });
     }
 
     entries.sort((a, b) => {
-      if (sortBy === "roi") return b.roiBps - a.roiBps;
-      if (sortBy === "winRate") return b.winRateBps - a.winRateBps;
-      if (sortBy === "volume") {
+      if (sortBy === "roi") {
+        if (b.roiBps !== a.roiBps) return b.roiBps - a.roiBps;
+      } else if (sortBy === "winRate") {
+        if (b.winRateBps !== a.winRateBps) return b.winRateBps - a.winRateBps;
+      } else if (sortBy === "volume") {
         const diff = BigInt(b.volumeUnits) - BigInt(a.volumeUnits);
-        return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+        if (diff !== 0n) return diff > 0n ? 1 : -1;
+      } else {
+        const diff = BigInt(b.pnlUnits) - BigInt(a.pnlUnits);
+        if (diff !== 0n) return diff > 0n ? 1 : -1;
       }
-      const diff = BigInt(b.pnlUnits) - BigInt(a.pnlUnits);
-      return diff > 0n ? 1 : diff < 0n ? -1 : 0;
+      const volDiff = BigInt(b.volumeUnits) - BigInt(a.volumeUnits);
+      return volDiff > 0n ? 1 : volDiff < 0n ? -1 : 0;
     });
 
     return entries.slice(0, Math.min(Math.max(limit, 1), 100)).map((entry, idx) => ({
@@ -562,11 +900,13 @@ export class MarketStore {
     const idLower = market.marketId.toLowerCase();
     const marketTrades = this.trades
       .filter((tr) => tr.marketId.toLowerCase() === idLower)
-      .sort((a, b) =>
-        a.timestamp !== b.timestamp
-          ? a.timestamp - b.timestamp
-          : Number(a.blockNumber - b.blockNumber),
-      );
+      .sort((a, b) => {
+        if (a.timestamp !== b.timestamp) return a.timestamp - b.timestamp;
+        if (a.blockNumber !== b.blockNumber) return a.blockNumber < b.blockNumber ? -1 : 1;
+        const aSeq = a.seq ?? 0n;
+        const bSeq = b.seq ?? 0n;
+        return aSeq < bSeq ? -1 : aSeq > bSeq ? 1 : 0;
+      });
 
     const launchYesBps = Math.min(Math.max(market.marketKey.initialProbBps[0] ?? 5000, 100), 9900);
     const currentYesBps = Number((market.spotPrices[0] * 10_000n) / PRICE_SCALE);
