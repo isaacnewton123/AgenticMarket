@@ -1,6 +1,11 @@
 import { loadWorkerConfig, type WorkerMode } from "./config/env.ts";
 import { createWorkerRpcPool, parseSolanaKeypair } from "./lib/rpc-pool.ts";
 import { DraftVetoQueue, runResolverTick } from "./services/curator-resolver.ts";
+import {
+  createRpcFaucetChainAdapter,
+  DemoFaucetService,
+  startFaucetHttpServer,
+} from "./services/faucet.ts";
 import { runKeeperTick } from "./services/price-engine.ts";
 import { checkGlobalSolvency, dispatchAlerts } from "./services/solvency-watcher.ts";
 
@@ -21,12 +26,13 @@ function parseCliArgs(argv: string[]): {
         value === "resolver" ||
         value === "watcher" ||
         value === "guardian" ||
-        value === "curator"
+        value === "curator" ||
+        value === "faucet"
       ) {
         mode = value;
       } else {
         throw new Error(
-          `Unsupported --mode=${value}. Expected keeper|resolver|watcher|guardian|curator.`,
+          `Unsupported --mode=${value}. Expected keeper|resolver|watcher|guardian|curator|faucet.`,
         );
       }
     } else if (arg === "--once") {
@@ -197,6 +203,41 @@ async function run() {
         fallbackConfigured: Boolean(config.privateRpcFallbackUrl),
         dryRun,
       }),
+    );
+    return;
+  }
+
+  if (mode === "faucet") {
+    const faucetKeypair = config.faucetKeypairRaw
+      ? parseSolanaKeypair(config.faucetKeypairRaw)
+      : null;
+    const service = new DemoFaucetService({
+      config,
+      faucetKeypair,
+      chain: createRpcFaucetChainAdapter(rpcPool, config),
+    });
+    const status = await service.getStatus();
+    console.log(
+      JSON.stringify({
+        type: "FAUCET_READY",
+        cluster: status.cluster,
+        status: status.status,
+        faucetAddress: status.faucetAddress,
+        usdcRemainingUnits: status.usdcRemainingUnits,
+        solRemainingLamports: status.solRemainingLamports,
+      }),
+    );
+    if (once) {
+      service.getLedger().close();
+      return;
+    }
+    const server = startFaucetHttpServer({
+      service,
+      host: config.faucetHost,
+      port: config.faucetPort,
+    });
+    console.log(
+      `Agentic Market Devnet Faucet worker listening on http://${server.hostname}:${server.port}`,
     );
   }
 }

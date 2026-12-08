@@ -3,7 +3,6 @@ import { BN } from "@anchor-lang/core";
 import { type AccountInfo, Keypair, PublicKey } from "@solana/web3.js";
 import {
   BORSH_CODER,
-  DEFAULT_DEVNET_USDC_MINT,
   DEFAULT_PROGRAM_ID,
   DEFAULT_PYTH_BTC_USD_FEED,
   PYTH_BTC_USD_FEED_ID_HEX,
@@ -11,7 +10,7 @@ import {
   PYTH_RECEIVER_PROGRAM_ID,
   type SerializedInstructionSpec,
 } from "../../app/src/solana/program.ts";
-import type { WorkerConfig } from "../src/config/env.ts";
+import { loadWorkerConfig, type WorkerConfig } from "../src/config/env.ts";
 import type { SolanaRpcPool } from "../src/lib/rpc-pool.ts";
 import { buildPriceMarketRules, runKeeperTick } from "../src/services/price-engine.ts";
 
@@ -30,15 +29,7 @@ function buildMockPythBuffer(price8: bigint, publishTime: number): Buffer {
 
 function makeWorkerConfig(): WorkerConfig {
   return {
-    chainId: "devnet",
-    allowMainnetBroadcast: false,
-    rpcUrl: "https://api.devnet.solana.com",
-    fallbackRpcUrls: [],
-    privateRpcUrl: null,
-    privateRpcFallbackUrl: null,
-    programId: DEFAULT_PROGRAM_ID,
-    usdcMint: DEFAULT_DEVNET_USDC_MINT,
-    pythBtcUsdFeed: DEFAULT_PYTH_BTC_USD_FEED,
+    ...loadWorkerConfig("keeper", { CHAIN_ID: "devnet" }),
     authorityKeypairRaw: null,
     keeperKeypairRaw: null,
     guardianKeypairRaw: null,
