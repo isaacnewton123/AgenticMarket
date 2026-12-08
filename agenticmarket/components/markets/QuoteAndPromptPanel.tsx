@@ -96,14 +96,16 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
   }
 
   return (
-    <aside className="sticky top-20 space-y-4 rounded-xl border border-hairline bg-surface p-5">
+    <aside className="space-y-5 rounded-base border-2 border-border bg-secondary-background p-4 shadow-shadow sm:p-6 lg:sticky lg:top-20">
       {/* Buy / Sell Tabs */}
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-canvas p-1">
+      <div className="grid grid-cols-2 gap-1.5 rounded-base border-2 border-border bg-background p-1">
         <button
           type="button"
           onClick={() => setAction("buy")}
-          className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
-            action === "buy" ? "bg-elevated text-ink" : "text-ink-muted hover:text-ink"
+          className={`cursor-pointer rounded-base py-2 font-heading text-xs font-bold transition-colors ${
+            action === "buy"
+              ? "border-2 border-border bg-main text-black shadow-brutal-sm"
+              : "border-2 border-transparent text-ink-secondary hover:text-foreground"
           }`}
         >
           Buy
@@ -111,42 +113,44 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
         <button
           type="button"
           onClick={() => setAction("sell")}
-          className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
-            action === "sell" ? "bg-elevated text-ink" : "text-ink-muted hover:text-ink"
+          className={`cursor-pointer rounded-base py-2 font-heading text-xs font-bold transition-colors ${
+            action === "sell"
+              ? "border-2 border-border bg-main text-black shadow-brutal-sm"
+              : "border-2 border-transparent text-ink-secondary hover:text-foreground"
           }`}
         >
           Sell
         </button>
       </div>
 
-      {/* Polymarket-Style Yes / No Buttons */}
+      {/* Brutalist Yes / No Buttons */}
       <div className="space-y-2">
-        <div className="text-xs font-medium text-ink-muted">Outcome</div>
+        <div className="text-xs font-bold uppercase tracking-wider text-ink-muted">Outcome</div>
         <div className="grid grid-cols-2 gap-2.5 tabular-nums">
           <button
             type="button"
             onClick={() => setSide(0)}
-            className={`flex items-center justify-between rounded-lg border px-3.5 py-3 text-sm font-bold transition-colors cursor-pointer ${
+            className={`flex min-w-0 cursor-pointer items-center justify-between gap-1 rounded-base border-2 border-border px-3 py-3 text-sm font-bold transition-all ${
               side === 0
-                ? "border-up bg-up text-on-accent"
-                : "border-up/30 bg-up-soft text-up hover:border-up"
+                ? "bg-chart-4 text-black shadow-brutal-sm"
+                : "bg-up-soft text-foreground hover:bg-chart-4 hover:text-black"
             }`}
           >
-            <span>{market.outcomes[0]}</span>
-            <span className="font-mono">{formatCents(market.spotPrices[0])}</span>
+            <span className="truncate">{market.outcomes[0]}</span>
+            <span className="shrink-0 font-mono">{formatCents(market.spotPrices[0])}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setSide(1)}
-            className={`flex items-center justify-between rounded-lg border px-3.5 py-3 text-sm font-bold transition-colors cursor-pointer ${
+            className={`flex min-w-0 cursor-pointer items-center justify-between gap-1 rounded-base border-2 border-border px-3 py-3 text-sm font-bold transition-all ${
               side === 1
-                ? "border-down bg-down text-white"
-                : "border-down/30 bg-down-soft text-down hover:border-down"
+                ? "bg-chart-2 text-white shadow-brutal-sm"
+                : "bg-down-soft text-foreground hover:bg-chart-2 hover:text-white"
             }`}
           >
-            <span>{market.outcomes[1]}</span>
-            <span className="font-mono">{formatCents(market.spotPrices[1])}</span>
+            <span className="truncate">{market.outcomes[1]}</span>
+            <span className="shrink-0 font-mono">{formatCents(market.spotPrices[1])}</span>
           </button>
         </div>
       </div>
@@ -154,12 +158,12 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
       {/* Amount Input + Quick Chips */}
       <div className="space-y-2">
         <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-ink-muted">
+          <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
             {action === "buy" ? "Amount (USDC)" : "Shares to Sell"}
           </span>
           <div className="relative">
             {action === "buy" && (
-              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-sm font-semibold text-ink-muted">
+              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-sm font-bold text-foreground">
                 $
               </span>
             )}
@@ -169,7 +173,7 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value)}
               placeholder="25"
-              className={`w-full rounded-lg border border-hairline bg-canvas py-2.5 pr-3.5 font-mono text-base font-semibold text-ink focus:border-accent focus:outline-none ${
+              className={`w-full rounded-base border-2 border-border bg-secondary-background py-2.5 pr-3.5 font-mono text-base font-bold text-foreground focus:ring-2 focus:ring-border focus:outline-none ${
                 action === "buy" ? "pl-8" : "pl-3.5"
               }`}
             />
@@ -183,10 +187,10 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
                 key={preset}
                 type="button"
                 onClick={() => setAmountInput(preset)}
-                className={`rounded-md border py-1 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                className={`cursor-pointer rounded-base border-2 border-border py-1.5 font-mono text-xs font-bold transition-all ${
                   amountInput === preset
-                    ? "border-accent bg-accent/15 text-accent"
-                    : "border-hairline bg-canvas text-ink-secondary hover:border-border-strong hover:text-ink"
+                    ? "bg-chart-3 text-black shadow-brutal-sm"
+                    : "bg-background text-foreground hover:bg-chart-3 hover:text-black"
                 }`}
               >
                 ${preset}
@@ -196,51 +200,55 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
         )}
       </div>
 
-      {/* Clean Human-Readable Estimate Box */}
-      <div className="space-y-2 rounded-lg border border-hairline bg-canvas p-3.5 text-xs tabular-nums">
+      {/* Live Estimate Box */}
+      <div className="space-y-2 rounded-base border-2 border-border bg-background p-3.5 text-xs tabular-nums">
         {loading ? (
-          <div className="flex items-center justify-center gap-2 py-3 text-ink-muted">
+          <div className="flex items-center justify-center gap-2 py-3 font-medium text-ink-secondary">
             <LuRefreshCw className="h-3.5 w-3.5 animate-spin" />
             <span>Updating live estimate...</span>
           </div>
         ) : activeQuote ? (
           <>
             <div className="flex items-center justify-between">
-              <span className="text-ink-muted">Avg. Price</span>
-              <span className="font-mono font-medium text-ink">
+              <span className="font-medium text-ink-secondary">Avg. Price</span>
+              <span className="font-mono font-bold text-foreground">
                 {formatCents(activeQuote.avgPrice, 1)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-ink-muted">
+              <span className="font-medium text-ink-secondary">
                 {action === "buy" ? "Est. Shares" : "Est. Return"}
               </span>
-              <span className="font-mono font-medium text-ink">
+              <span className="font-mono font-bold text-foreground">
                 {action === "buy"
                   ? formatUnits(activeQuote.estimatedOutUnits)
                   : formatUsdt(activeQuote.estimatedOutUnits)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-ink-muted">Trading Fee ({formatBps(activeQuote.feeBps)})</span>
-              <span className="font-mono text-ink-secondary">
+              <span className="font-medium text-ink-secondary">
+                Trading Fee ({formatBps(activeQuote.feeBps)})
+              </span>
+              <span className="font-mono font-bold text-foreground">
                 {formatUsdt(activeQuote.feeUnits)}
               </span>
             </div>
             {action === "buy" && (
-              <div className="flex items-center justify-between border-t border-hairline pt-2 text-sm">
-                <span className="font-medium text-ink-secondary">Potential Payout</span>
-                <span className="font-mono font-bold text-up">
+              <div className="flex items-center justify-between border-t-2 border-border pt-2 text-sm">
+                <span className="font-bold text-foreground">Potential Payout</span>
+                <span className="font-mono font-bold text-foreground">
                   {formatUsdt(activeQuote.estimatedOutUnits)}
                   {potentialReturnPct ? (
-                    <span className="ml-1 text-xs font-semibold">({potentialReturnPct})</span>
+                    <span className="ml-1.5 inline-flex items-center rounded border border-border bg-chart-4 px-1.5 py-0.25 text-xs font-bold text-black">
+                      {potentialReturnPct}
+                    </span>
                   ) : null}
                 </span>
               </div>
             )}
           </>
         ) : (
-          <p className="py-1 text-center text-ink-muted">
+          <p className="py-1 text-center font-medium text-ink-secondary">
             {quoteNote ?? "Enter an amount ($1 minimum) to preview live estimated payout."}
           </p>
         )}
@@ -250,7 +258,7 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
       <button
         type="button"
         onClick={handleCopyPrompt}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-3 text-sm font-bold text-on-accent transition-colors hover:bg-accent-hover cursor-pointer"
+        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-base border-2 border-border bg-main px-4 py-3 font-heading text-sm font-bold text-black shadow-shadow brutal-press"
       >
         {copied ? (
           <>
@@ -261,16 +269,16 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
           <>
             <LuBot className="h-4 w-4" />
             <span>Copy Prompt for Your AI Agent</span>
-            <LuCopy className="h-3.5 w-3.5 opacity-80" />
+            <LuCopy className="h-3.5 w-3.5" />
           </>
         )}
       </button>
 
-      <p className="text-center text-[11px] leading-relaxed text-ink-muted">
+      <p className="text-center text-[11px] font-medium leading-relaxed text-ink-secondary">
         Paste this prompt into your AI agent wallet to execute on-chain.
       </p>
 
-      <p className="border-t border-hairline pt-3 text-center text-[10px] leading-relaxed text-ink-muted">
+      <p className="border-t-2 border-border pt-3 text-center text-[10px] font-medium leading-relaxed text-ink-muted">
         Prediction markets carry financial risk. Canceled markets refund at fair historical average
         prices.
       </p>

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { LuChevronDown } from "react-icons/lu";
+import { BrutalReveal } from "../ui/BrutalMotion";
+import { SectionHeading } from "./SectionHeading";
 
 const FAQ_ITEMS = [
   {
@@ -31,37 +33,48 @@ const FAQ_ITEMS = [
 
 export function FaqSection() {
   return (
-    <section id="faq" className="grid gap-12 lg:grid-cols-12">
-      <div className="space-y-4 lg:col-span-4">
-        <div className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-accent">
-          FAQ
-        </div>
-        <h2 className="text-3xl font-bold tracking-[-0.025em] text-ink sm:text-4xl">
-          Common questions.
-        </h2>
-        <p className="text-base leading-relaxed text-ink-muted">
-          How trading works, how markets settle, and how to connect your AI agent.
-        </p>
-        <div className="pt-2">
-          <Link href="/developers" className="text-sm font-semibold text-accent hover:underline">
-            Explore Developer Hub →
-          </Link>
-        </div>
-      </div>
+    <BrutalReveal>
+      <section
+        id="faq"
+        className="bg-brutal-grid scroll-mt-16 border-b-4 border-border bg-secondary-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24"
+      >
+        <div className="mx-auto grid w-full max-w-6xl gap-8 lg:grid-cols-[1fr_1.5fr] lg:gap-12">
+          <div className="contents lg:flex lg:flex-col">
+            <SectionHeading
+              eyebrow="FAQ"
+              title="Common questions."
+              description="How trading works, how markets settle, and how to connect your AI agent."
+              align="left"
+              className="mb-4 lg:mb-8"
+            />
+            <div className="order-last rounded-base border-2 border-border bg-background p-5 shadow-shadow sm:p-6 lg:order-0">
+              <Link
+                href="/developers"
+                className="inline-flex h-10 w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background px-4 font-heading text-sm font-bold text-foreground shadow-shadow brutal-press sm:w-auto"
+              >
+                Explore Developer Hub →
+              </Link>
+            </div>
+          </div>
 
-      <div className="surface-card divide-y divide-hairline overflow-hidden rounded-2xl lg:col-span-8">
-        {FAQ_ITEMS.map((item) => (
-          <details key={item.question} className="group">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-6 text-left text-base font-semibold text-ink transition-colors hover:bg-elevated/45 sm:px-7">
-              <span>{item.question}</span>
-              <LuChevronDown className="h-5 w-5 shrink-0 text-ink-muted transition-transform duration-200 group-open:rotate-180 group-open:text-accent" />
-            </summary>
-            <p className="px-6 pb-6 pr-10 text-[15px] leading-relaxed text-ink-secondary sm:px-7">
-              {item.answer}
-            </p>
-          </details>
-        ))}
-      </div>
-    </section>
+          <div className="space-y-4">
+            {FAQ_ITEMS.map((item) => (
+              <details
+                key={item.question}
+                className="group overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-main p-3.5 text-left font-heading text-sm font-bold text-black transition-colors group-open:border-b-2 group-open:border-border sm:p-4 sm:text-base">
+                  <span>{item.question}</span>
+                  <LuChevronDown className="size-5 shrink-0 transition-transform duration-200 group-open:rotate-180" />
+                </summary>
+                <div className="bg-secondary-background p-3.5 text-sm font-base leading-relaxed text-ink-secondary sm:p-4 sm:text-base">
+                  {item.answer}
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+    </BrutalReveal>
   );
 }

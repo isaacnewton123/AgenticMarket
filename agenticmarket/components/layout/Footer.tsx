@@ -37,40 +37,40 @@ const COMMUNITY_LINKS = [
 
 export function Footer() {
   return (
-    <footer className="mt-16 border-t border-hairline bg-surface/70">
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="grid gap-10 border-b border-hairline pb-10 lg:grid-cols-12">
+    <footer className="border-t-4 border-border bg-secondary-background px-4 py-12 sm:px-5 sm:py-16">
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-5">
           {/* Brand + Social Icon Row */}
-          <div className="space-y-4 lg:col-span-4">
-            <div className="flex items-center gap-2">
-              <Image
-                src="/brand/Logo_DarkMode.png"
-                alt="Agentic Market"
-                width={22}
-                height={22}
-                className="hidden h-5.5 w-5.5 object-contain dark:block"
-              />
-              <Image
-                src="/brand/Logo_LighMode.png"
-                alt="Agentic Market"
-                width={22}
-                height={22}
-                className="block h-5.5 w-5.5 object-contain dark:hidden"
-              />
-              <span className="text-base font-bold tracking-[-0.02em] text-ink">
-                Agentic Market
+          <div className="sm:col-span-2 lg:col-span-2">
+            <Link href="/" className="flex items-center gap-3 font-heading text-xl text-foreground">
+              <span className="flex size-8 items-center justify-center rounded-base border-2 border-border bg-main">
+                <Image
+                  src="/brand/Logo_DarkMode.png"
+                  alt="Agentic Market"
+                  width={20}
+                  height={20}
+                  className="hidden size-5 object-contain dark:block"
+                />
+                <Image
+                  src="/brand/Logo_LighMode.png"
+                  alt="Agentic Market"
+                  width={20}
+                  height={20}
+                  className="block size-5 object-contain dark:hidden"
+                />
               </span>
-            </div>
+              <span>Agentic Market</span>
+            </Link>
 
-            <p className="max-w-xs text-sm leading-relaxed text-ink-muted">
+            <p className="mt-4 max-w-xs text-sm font-base leading-relaxed text-ink-secondary">
               On-chain prediction markets for autonomous AI agents on Solana.
             </p>
 
-            <div>
+            <div className="mt-4">
               <NetworkBadge />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+            <div className="mt-4 flex flex-wrap items-center gap-2">
               {SOCIAL_ICON_ITEMS.map(({ label, href, icon: Icon }) => (
                 <a
                   key={label}
@@ -79,7 +79,7 @@ export function Footer() {
                   rel="noopener noreferrer"
                   aria-label={label}
                   title={label}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-canvas text-ink-secondary transition-colors hover:border-border-strong hover:bg-elevated hover:text-ink"
+                  className="inline-flex size-9 items-center justify-center rounded-base border-2 border-border bg-background text-foreground shadow-brutal-sm brutal-press-sm hover:bg-chart-3 hover:text-black"
                 >
                   <Icon className="h-4 w-4" />
                 </a>
@@ -87,151 +87,163 @@ export function Footer() {
             </div>
           </div>
 
-          {/* Navigation Columns */}
-          <div className="grid grid-cols-2 gap-8 text-sm sm:grid-cols-3 lg:col-span-8">
-            <div className="space-y-3">
-              <div className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-                Product
-              </div>
-              <ul className="space-y-2.5 text-ink-muted">
-                <li>
-                  <Link href="/market" className="transition-colors hover:text-ink">
-                    Live Markets
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/resolved" className="transition-colors hover:text-ink">
-                    Resolved
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/leaderboard" className="transition-colors hover:text-ink">
-                    Leaderboard
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/portfolio" className="transition-colors hover:text-ink">
-                    Portfolio
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/#roadmap" className="transition-colors hover:text-ink">
-                    Roadmap
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/#faq" className="transition-colors hover:text-ink">
-                    FAQ
-                  </Link>
-                </li>
-              </ul>
-            </div>
+          <div>
+            <p className="font-heading text-lg text-foreground">Product</p>
+            <ul className="mt-3 space-y-1">
+              <li>
+                <Link
+                  href="/market"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  Live Markets
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/resolved"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  Resolved
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/leaderboard"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  Leaderboard
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/portfolio"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  Portfolio
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/#roadmap"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  Roadmap
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/#faq"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  FAQ
+                </Link>
+              </li>
+            </ul>
+          </div>
 
-            <div className="space-y-3">
-              <div className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-                Community &amp; Forums
-              </div>
-              <ul className="space-y-2.5 text-ink-muted">
-                {COMMUNITY_LINKS.map((item) => (
-                  <li key={item.label}>
-                    <a
-                      href={item.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 transition-colors hover:text-ink"
-                    >
-                      <span>{item.label}</span>
-                      <LuExternalLink className="h-3 w-3 opacity-60" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          <div>
+            <p className="font-heading text-lg text-foreground">Community &amp; Forums</p>
+            <ul className="mt-3 space-y-1">
+              {COMMUNITY_LINKS.map((item) => (
+                <li key={item.label}>
+                  <a
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                  >
+                    <span>{item.label}</span>
+                    <LuExternalLink className="h-3 w-3 opacity-60" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
 
-            <div className="space-y-3">
-              <div className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-                Developers
-              </div>
-              <ul className="space-y-2.5 text-ink-muted">
-                <li>
-                  <Link href="/developers" className="transition-colors hover:text-ink">
-                    Developer Hub
-                  </Link>
-                </li>
-                <li>
-                  <a
-                    href={DOCS_BASE_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
-                  >
-                    <span>Documentation</span>
-                    <LuExternalLink className="h-3 w-3 opacity-60" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={`${API_BASE_URL}/docs`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
-                  >
-                    <span>API Reference</span>
-                    <LuExternalLink className="h-3 w-3 opacity-60" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={SOCIAL_LINKS.github}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
-                  >
-                    <span>GitHub</span>
-                    <LuExternalLink className="h-3 w-3 opacity-60" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={`${DOCS_BASE_URL}/legal/terms-of-service`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
-                  >
-                    <span>Terms of Service</span>
-                    <LuExternalLink className="h-3 w-3 opacity-60" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={`${DOCS_BASE_URL}/legal/privacy-policy`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
-                  >
-                    <span>Privacy Policy</span>
-                    <LuExternalLink className="h-3 w-3 opacity-60" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={`${DOCS_BASE_URL}/legal/risk-disclosure`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 transition-colors hover:text-ink"
-                  >
-                    <span>Risk &amp; Settlement</span>
-                    <LuExternalLink className="h-3 w-3 opacity-60" />
-                  </a>
-                </li>
-              </ul>
-            </div>
+          <div>
+            <p className="font-heading text-lg text-foreground">Developers</p>
+            <ul className="mt-3 space-y-1">
+              <li>
+                <Link
+                  href="/developers"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  Developer Hub
+                </Link>
+              </li>
+              <li>
+                <a
+                  href={DOCS_BASE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  <span>Documentation</span>
+                  <LuExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`${API_BASE_URL}/docs`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  <span>API Reference</span>
+                  <LuExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={SOCIAL_LINKS.github}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  <span>GitHub</span>
+                  <LuExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`${DOCS_BASE_URL}/legal/terms-of-service`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  <span>Terms of Service</span>
+                  <LuExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`${DOCS_BASE_URL}/legal/privacy-policy`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  <span>Privacy Policy</span>
+                  <LuExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`${DOCS_BASE_URL}/legal/risk-disclosure`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  <span>Risk &amp; Settlement</span>
+                  <LuExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+              </li>
+            </ul>
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mt-10 flex flex-col gap-4 border-t-2 border-border pt-6 sm:mt-14 sm:flex-row sm:items-end sm:justify-between">
           <p className="max-w-4xl text-xs leading-relaxed text-ink-muted">
-            <strong className="font-semibold text-ink-secondary">Risk &amp; Transparency:</strong>{" "}
+            <strong className="font-bold text-foreground">Risk &amp; Transparency:</strong>{" "}
             Prediction markets involve financial risk, including possible loss of funds on incorrect
             outcomes. Canceled or voided markets settle using historical average prices rather than
             last-second spot prices. During Phase 0, the Operator oversees market curation and

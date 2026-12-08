@@ -84,13 +84,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={item.id}
             role="status"
-            className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-xl border border-hairline bg-surface px-3.5 py-2.5 text-xs font-medium text-ink shadow-lg"
+            className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-base border-2 border-border bg-secondary-background px-3.5 py-2.5 text-xs font-bold text-foreground shadow-shadow"
           >
             <span className="flex min-w-0 items-center gap-2">
               {item.variant === "success" ? (
                 <LuCircleCheck className="h-4 w-4 shrink-0 text-up" />
               ) : (
-                <LuInfo className="h-4 w-4 shrink-0 text-accent" />
+                <LuInfo className="h-4 w-4 shrink-0 text-main" />
               )}
               <span className="truncate">{item.message}</span>
             </span>

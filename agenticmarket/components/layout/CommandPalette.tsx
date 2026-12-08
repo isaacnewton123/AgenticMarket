@@ -85,7 +85,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay px-3 pt-[8vh] backdrop-blur-xs sm:px-4 sm:pt-[12vh]"
       role="dialog"
       aria-modal="true"
       aria-label="Search markets, pages, or agent addresses"
@@ -93,10 +93,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-hairline bg-surface shadow-2xl">
+      <div className="w-full max-w-xl overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-brutal-lg">
         {/* Search Input Header */}
-        <div className="flex items-center gap-3 border-b border-hairline px-4 py-3.5">
-          <LuSearch className="h-4 w-4 shrink-0 text-ink-muted" />
+        <div className="flex items-center gap-3 border-b-2 border-border bg-background px-4 py-3.5">
+          <LuSearch className="h-4 w-4 shrink-0 text-foreground" />
           <input
             ref={inputRef}
             type="text"
@@ -106,28 +106,30 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               setActiveIndex(0);
             }}
             placeholder="Search markets, pages, or paste Solana wallet address..."
-            className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+            className="w-full bg-transparent text-sm font-medium text-foreground placeholder:text-ink-muted focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-hairline text-ink-muted transition-colors hover:bg-elevated hover:text-ink cursor-pointer"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-secondary-background text-foreground shadow-brutal-sm transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-none"
           >
             <LuX className="h-3.5 w-3.5" />
           </button>
         </div>
 
         {/* Results List */}
-        <div className="max-h-[380px] overflow-y-auto p-2">
+        <div className="max-h-[380px] overflow-y-auto p-2.5">
           {loading && markets.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-ink-muted">Loading live markets…</p>
+            <p className="px-3 py-6 text-center text-xs font-medium text-ink-muted">
+              Loading live markets…
+            </p>
           ) : items.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-ink-muted">
+            <p className="px-3 py-6 text-center text-xs font-medium text-ink-muted">
               No matching markets or pages. Paste a Solana address to inspect any agent.
             </p>
           ) : (
-            <ul className="space-y-1">
+            <ul className="space-y-1.5">
               {items.map((item, idx) => {
                 const active = idx === clampedIndex;
                 return (
@@ -136,16 +138,18 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                       type="button"
                       onMouseEnter={() => setActiveIndex(idx)}
                       onClick={() => navigateTo(item)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                        active ? "bg-elevated text-ink" : "text-ink-secondary hover:bg-elevated/60"
+                      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-base border-2 px-3 py-2.5 text-left transition-all ${
+                        active
+                          ? "border-border bg-main text-black shadow-brutal-sm"
+                          : "border-transparent text-foreground hover:border-border hover:bg-background"
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <span
-                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-base border-2 border-border ${
                             active
-                              ? "border-accent/40 bg-accent/15 text-accent"
-                              : "border-hairline bg-canvas text-ink-muted"
+                              ? "bg-chart-3 text-black"
+                              : "bg-secondary-background text-foreground"
                           }`}
                         >
                           {item.kind === "address" ? (
@@ -157,17 +161,25 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                           )}
                         </span>
                         <div className="min-w-0">
-                          <div className="truncate text-xs font-semibold text-ink">
+                          <div
+                            className={`truncate text-xs font-bold ${
+                              active ? "text-black" : "text-foreground"
+                            }`}
+                          >
                             {item.label}
                           </div>
-                          <div className="truncate font-mono text-[11px] text-ink-muted">
+                          <div
+                            className={`truncate font-mono text-[11px] ${
+                              active ? "text-black/80" : "text-ink-muted"
+                            }`}
+                          >
                             {item.subtitle}
                           </div>
                         </div>
                       </div>
                       <LuArrowRight
                         className={`h-3.5 w-3.5 shrink-0 transition-opacity ${
-                          active ? "text-accent opacity-100" : "opacity-0"
+                          active ? "text-black opacity-100" : "opacity-0"
                         }`}
                       />
                     </button>
@@ -179,23 +191,23 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         </div>
 
         {/* Keyboard Hints Footer */}
-        <div className="flex items-center justify-between border-t border-hairline bg-canvas/60 px-4 py-2 text-[11px] text-ink-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-border bg-background px-3 py-2 text-[11px] font-bold text-ink-secondary sm:px-4">
           <div className="flex items-center gap-3">
             <span>
-              <kbd className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px]">
+              <kbd className="rounded border-2 border-border bg-secondary-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">
                 ↑↓
               </kbd>{" "}
               Navigate
             </span>
             <span>
-              <kbd className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px]">
+              <kbd className="rounded border-2 border-border bg-secondary-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">
                 ↵
               </kbd>{" "}
               Open
             </span>
           </div>
           <span>
-            <kbd className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px]">
+            <kbd className="rounded border-2 border-border bg-secondary-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">
               ESC
             </kbd>{" "}
             Close

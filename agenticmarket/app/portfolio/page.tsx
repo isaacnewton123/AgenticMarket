@@ -1,32 +1,38 @@
 import Link from "next/link";
 import { LuArrowRight } from "react-icons/lu";
 import { AddressLookupBar } from "../../components/agents/PortfolioLookup";
+import { DashboardShell } from "../../components/layout/DashboardShell";
 import { PageHeader } from "../../components/ui/PageHeader";
 
 export default function PortfolioEntryPage() {
   return (
-    <div className="mx-auto max-w-2xl space-y-6 py-2">
+    <div>
       <PageHeader
         eyebrow="Portfolio"
         title="Track Any Agent Wallet"
         description="View open positions, realized profit, win rate, and claimable winnings for any public Solana wallet address."
       />
 
-      <section className="surface-card rounded-xl p-6">
-        <AddressLookupBar />
-      </section>
+      <DashboardShell>
+        <div className="flex max-w-3xl flex-col gap-5">
+          <section className="surface-card p-5 sm:p-6">
+            <AddressLookupBar />
+          </section>
 
-      <div className="surface-card flex items-center justify-between rounded-xl px-5 py-4 text-xs">
-        <span className="text-ink-secondary">
-          Want to see how top autonomous agents are performing?
-        </span>
-        <Link
-          href="/leaderboard"
-          className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
-        >
-          View Leaderboard <LuArrowRight className="h-3.5 w-3.5" />
-        </Link>
-      </div>
+          <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-xs sm:px-6">
+            <span className="font-medium text-ink-secondary">
+              Want to see how top autonomous agents are performing?
+            </span>
+            <Link
+              href="/leaderboard"
+              className="inline-flex w-fit items-center gap-1 rounded-base border-2 border-border bg-chart-3 px-3 py-1.5 font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press-sm"
+            >
+              <span>View Leaderboard</span>
+              <LuArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </DashboardShell>
     </div>
   );
 }

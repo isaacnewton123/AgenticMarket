@@ -14,7 +14,8 @@ export function MiniSparkline({ points, width = 64, height = 24 }: MiniSparkline
   const last = series[series.length - 1] ?? 50;
   const delta = last - first;
 
-  const strokeColor = delta > 0.3 ? "var(--up)" : delta < -0.3 ? "var(--down)" : "var(--ink-muted)";
+  const strokeColor =
+    delta > 0.3 ? "var(--up)" : delta < -0.3 ? "var(--down)" : "var(--foreground)";
 
   const minVal = Math.min(...series);
   const maxVal = Math.max(...series);

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Neobrutalism Blue Storefront Theme Overhaul ([`docs/frontend/neobrutalism-theme.md`](docs/frontend/neobrutalism-theme.md)):**
+  - Restyled `agenticmarket/` visuals in the Neobrutalism Blue palette (`#dceafe` canvas, `#ffffff` panels, `#5294FF` primary accent, `#FACC00` / `#05E17A` / `#FF4D50` highlights, thick `2px` ink borders, `4px`/`6px` zero-blur hard offset shadows, `Space Grotesk` + `Geist Mono` typography, and hand-drawn SVG doodles) with zero workflow, route, API, or data changes.
+  - Added MIT-adapted `@base-ui/react` primitives (`button`, `card`, `badge`, `input`, `table`, `dialog`), SaaS-landing hero & pillar sections on `/`, dashboard KPI stat grids and table panels across `/market`, `/market/[id]`, `/portfolio`, `/agents/[address]`, `/leaderboard`, `/resolved`, and `/developers`, plus reduced-motion-safe GSAP entrance/scroll animations (`BrutalMotion`).
+  - **Design Fidelity Layout Alignment:** Aligned `Navbar`, `Footer`, full-bleed `4px`-bordered Home sections (`56px` grid canvas, `max-w-6xl px-5` containers, `py-20 lg:py-24` / `py-24` vertical rhythm, traffic-light orderboard/demo windows, `4px`-divided `SecurityStatsStrip`, blue-header `<details>` FAQ accordions), and dashboard app pages (`PageHeader` full-bleed toolbar, `DashboardShell` `gap-5` layout, `StatGrid`/`StatCard` `text-3xl` KPI cards, and `Card`-wrapped tables) directly with `neobrutalism.dev` `saas-landing` and `dashboard` layout metrics.
+  - **Responsive Breakpoint Fix Pass:** Fixed `cn(...)` class merging on badge primitives (`NetworkBadge` `hidden xl:inline-flex` now properly hides below `xl`), eliminated `768px`/`834px` tablet header and `360px` mobile viewport overflows, added intermediate 2-column tablet layouts (`Protocol Pillars`, `SecurityStatsStrip`, `/leaderboard`, `/developers`, `Footer`), ordered `/market/[id]` blocks as Header/Chart → Trade Panel → Activity/Rules below `lg` without vertical gaps on desktop, and ensured scrollable bordered tables and single-column stacking on mobile (`360px`–`390px`).
+
 ### Fixed
 
 - **Keeper Slot Idempotency & Price Market Title Format ([`workers/src/services/price-engine.ts`](workers/src/services/price-engine.ts), [`docs/operations/keeper-resolver-guardian.md`](docs/operations/keeper-resolver-guardian.md)):**

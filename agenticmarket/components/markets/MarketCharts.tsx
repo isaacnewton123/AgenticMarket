@@ -177,22 +177,22 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
     () =>
       theme === "dark"
         ? {
-            bg: "#0B0E11",
-            text: "#848E9C",
-            grid: "#1E2329",
-            border: "#2E3642",
-            up: "#0ECB81",
-            down: "#F6465D",
-            target: "#FCD535",
+            bg: "#1B2540",
+            text: "#CBD5E1",
+            grid: "#2A385C",
+            border: "#000000",
+            up: "#05E17A",
+            down: "#FF4D50",
+            target: "#FACC00",
           }
         : {
             bg: "#FFFFFF",
-            text: "#667085",
-            grid: "#EEF1F5",
-            border: "#DCE1E8",
-            up: "#0EA86B",
-            down: "#E03850",
-            target: "#D99B00",
+            text: "#1F2937",
+            grid: "#E2E8F0",
+            border: "#000000",
+            up: "#05E17A",
+            down: "#FF4D50",
+            target: "#000000",
           },
     [theme],
   );
@@ -463,35 +463,39 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
       : formatProbPercent(market.spotPrices[1]);
 
   return (
-    <section className="surface-card overflow-hidden rounded-xl">
+    <section className="surface-card overflow-hidden">
       {/* Top Toolbar: View Switcher + Sub-Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border bg-background/70 px-4 py-3 sm:px-6 sm:py-3.5">
         <div className="flex items-center gap-2">
           {isPriceMarket ? (
-            <div className="inline-flex rounded-lg border border-hairline bg-canvas p-0.5 text-xs">
+            <div className="inline-flex rounded-base border-2 border-border bg-secondary-background p-0.5 text-xs shadow-brutal-sm">
               <button
                 type="button"
                 onClick={() => setActiveTab("price")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
-                  activeTab === "price" ? "bg-elevated text-ink" : "text-ink-muted hover:text-ink"
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] px-3 py-1.5 font-bold transition-colors ${
+                  activeTab === "price"
+                    ? "bg-main text-black"
+                    : "text-ink-secondary hover:text-foreground"
                 }`}
               >
-                <LuChartCandlestick className="h-3.5 w-3.5 text-accent" />
+                <LuChartCandlestick className="h-3.5 w-3.5" />
                 <span>Live {symbolLabel}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab("odds")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
-                  activeTab === "odds" ? "bg-elevated text-ink" : "text-ink-muted hover:text-ink"
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] px-3 py-1.5 font-bold transition-colors ${
+                  activeTab === "odds"
+                    ? "bg-main text-black"
+                    : "text-ink-secondary hover:text-foreground"
                 }`}
               >
-                <LuTrendingUp className="h-3.5 w-3.5 text-up" />
+                <LuTrendingUp className="h-3.5 w-3.5" />
                 <span>Market Odds</span>
               </button>
             </div>
           ) : (
-            <div className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+            <div className="inline-flex items-center gap-2 font-heading text-sm font-bold text-foreground">
               <LuActivity className="h-4 w-4 text-up" />
               <span>Market Odds</span>
             </div>
@@ -501,14 +505,14 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
         {/* Right Controls: Candles/Line + Interval (Price) OR Timeframes + Show No (Odds) */}
         {activeTab === "price" && isPriceMarket ? (
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="inline-flex rounded-lg border border-hairline bg-canvas p-0.5">
+            <div className="inline-flex rounded-base border-2 border-border bg-secondary-background p-0.5">
               <button
                 type="button"
                 onClick={() => setPriceStyle("candles")}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                className={`cursor-pointer rounded-[3px] px-2.5 py-1 font-bold transition-colors ${
                   priceStyle === "candles"
-                    ? "bg-elevated text-ink"
-                    : "text-ink-muted hover:text-ink"
+                    ? "bg-chart-3 text-black"
+                    : "text-ink-secondary hover:text-foreground"
                 }`}
               >
                 Candles
@@ -516,22 +520,26 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
               <button
                 type="button"
                 onClick={() => setPriceStyle("line")}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
-                  priceStyle === "line" ? "bg-elevated text-ink" : "text-ink-muted hover:text-ink"
+                className={`cursor-pointer rounded-[3px] px-2.5 py-1 font-bold transition-colors ${
+                  priceStyle === "line"
+                    ? "bg-chart-3 text-black"
+                    : "text-ink-secondary hover:text-foreground"
                 }`}
               >
                 Line
               </button>
             </div>
 
-            <div className="inline-flex rounded-lg border border-hairline bg-canvas p-0.5 font-mono">
+            <div className="inline-flex rounded-base border-2 border-border bg-secondary-background p-0.5 font-mono">
               {INTERVALS.map((iv) => (
                 <button
                   key={iv}
                   type="button"
                   onClick={() => setIntervalMode(iv)}
-                  className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                    interval === iv ? "bg-accent/15 text-accent" : "text-ink-muted hover:text-ink"
+                  className={`cursor-pointer rounded-[3px] px-2 py-1 text-[11px] font-bold transition-colors ${
+                    interval === iv
+                      ? "bg-main text-black"
+                      : "text-ink-secondary hover:text-foreground"
                   }`}
                 >
                   {iv}
@@ -544,25 +552,25 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
             <button
               type="button"
               onClick={() => setShowNoLine((prev) => !prev)}
-              className={`rounded-lg border px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+              className={`cursor-pointer rounded-base border-2 border-border px-2.5 py-1 font-bold transition-colors ${
                 showNoLine
-                  ? "border-down/40 bg-down-soft text-down"
-                  : "border-hairline bg-canvas text-ink-muted hover:text-ink"
+                  ? "bg-chart-2 text-white"
+                  : "bg-secondary-background text-foreground hover:bg-chart-2/20"
               }`}
             >
               {market.outcomes[1]} line
             </button>
 
-            <div className="inline-flex rounded-lg border border-hairline bg-canvas p-0.5 font-mono">
+            <div className="inline-flex rounded-base border-2 border-border bg-secondary-background p-0.5 font-mono">
               {TIMEFRAMES.map((tf) => (
                 <button
                   key={tf.id}
                   type="button"
                   onClick={() => setTimeframe(tf.id)}
-                  className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`cursor-pointer rounded-[3px] px-2 py-1 text-[11px] font-bold transition-colors ${
                     timeframe === tf.id
-                      ? "bg-accent/15 text-accent"
-                      : "text-ink-muted hover:text-ink"
+                      ? "bg-main text-black"
+                      : "text-ink-secondary hover:text-foreground"
                   }`}
                 >
                   {tf.label}
@@ -574,29 +582,29 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
       </div>
 
       {/* Live Metric Ticker Row */}
-      <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pt-4 pb-2 tabular-nums">
+      <div className="flex flex-wrap items-baseline justify-between gap-3 px-4 pt-3.5 pb-2 tabular-nums sm:px-6 sm:pt-4">
         {activeTab === "price" && isPriceMarket ? (
           <>
-            <div className="flex flex-wrap items-baseline gap-3">
-              <span className="font-mono text-2xl font-bold tracking-tight text-ink">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
                 {formatUsdPrice(displayPrice)}
               </span>
               <span
-                className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-xs font-semibold ${
-                  isAboveTarget ? "bg-up-soft text-up" : "bg-down-soft text-down"
+                className={`inline-flex w-fit items-center rounded-base border-2 border-border px-2 py-0.5 font-mono text-xs font-bold whitespace-nowrap ${
+                  isAboveTarget ? "bg-chart-4 text-black" : "bg-chart-2 text-white"
                 }`}
               >
                 {isAboveTarget ? "+" : ""}
                 {formatUsdPrice(deltaUsd)} ({isAboveTarget ? "+" : ""}
                 {deltaPct.toFixed(2)}%) vs Target
               </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-up">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-up" />
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-base border-2 border-border bg-chart-3 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-black whitespace-nowrap">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-black" />
                 LIVE
               </span>
             </div>
 
-            <div className="font-mono text-xs text-ink-muted">
+            <div className="font-mono text-xs font-bold text-ink-secondary">
               {hoveredPrice
                 ? formatHoverTime(hoveredPrice.time)
                 : `Target: ${formatUsdPrice(targetNum)}`}
@@ -606,20 +614,24 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
           <>
             <div className="flex flex-wrap items-baseline gap-5">
               <div className="flex items-baseline gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-up">
+                <span className="rounded border-2 border-border bg-chart-4 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-black">
                   {market.outcomes[0]}
                 </span>
-                <span className="font-mono text-2xl font-bold text-up">{displayYesLabel}</span>
+                <span className="font-mono text-2xl font-bold text-foreground">
+                  {displayYesLabel}
+                </span>
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-down">
+                <span className="rounded border-2 border-border bg-chart-2 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">
                   {market.outcomes[1]}
                 </span>
-                <span className="font-mono text-lg font-semibold text-down">{displayNoLabel}</span>
+                <span className="font-mono text-lg font-bold text-foreground">
+                  {displayNoLabel}
+                </span>
               </div>
             </div>
 
-            <div className="font-mono text-xs text-ink-muted">
+            <div className="font-mono text-xs font-bold text-ink-secondary">
               {hoveredOdds
                 ? formatHoverTime(hoveredOdds.time)
                 : `Recent Avg: ${formatProbPercent(market.twapPrices[0])} ${market.outcomes[0]}`}
@@ -629,8 +641,8 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
       </div>
 
       {/* TradingView Lightweight Charts Canvas */}
-      <div className="px-2 pb-3">
-        <div ref={containerRef} className="h-[310px] w-full" />
+      <div className="px-2 pb-4 sm:px-3">
+        <div ref={containerRef} className="h-[250px] w-full sm:h-[310px]" />
       </div>
     </section>
   );
