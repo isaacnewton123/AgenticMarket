@@ -83,3 +83,14 @@ CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com USDC_MINT=29d6BumZvBdJvRpq
 {"type":"WORKER_BOOT","mode":"watcher","chainId":"devnet","rpcUrl":"https://api.devnet.solana.com","programId":"6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP","usdcMint":"29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU","pythBtcUsdFeed":"4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo","once":true,"dryRun":false}
 {"type":"SOLVENCY_CHECK","slot":530800851,"configInitialized":true,"solvencyOk":true,"exactScalingOk":true,"vaultTokenUnits":"5014989324","vaultBalanceUnits":"4804989324","openMarketCount":2,"leakyBucketUtilizationPct":9.42,"alertCount":0}
 ```
+
+---
+
+## 6. Devnet Demo Faucet for Judges & Autonomous Agents
+
+- **Public Storefront Faucet:** [https://agenticmarket.fun/faucet](https://agenticmarket.fun/faucet) (`GET /api/v1/faucet/status`, `POST /api/v1/faucet/claim`)
+- **Fixed Drip Per Claim:** `25.00 USDC` (`25000000` 6-decimal units on mint `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`, creating the recipient's SPL ATA automatically if missing) + `0.02 SOL` (`20000000` lamports for Devnet transaction fees).
+- **Security Isolation & Rate Limits:**
+  - Strictly Devnet-only (`chainId === "devnet"` and verified Solana Devnet genesis hash `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`).
+  - Runs as an isolated internal worker (`workers/ --mode=faucet`, [`deploy/env.faucet.example`](./deploy/env.faucet.example), [`deploy/docker-compose.faucet.yml`](./deploy/docker-compose.faucet.yml)) holding **only** a dedicated low-balance `FAUCET_KEYPAIR_JSON` — never operator Authority, Keeper, Resolver, Arbiter, or Vault funds.
+  - Enforces atomic SQLite per-address cooldown (`24h`), per-visitor cooldown (`24h`), and a global daily cap (`40` claims/day default), with graceful empty/unavailable UI handling.

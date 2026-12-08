@@ -52,6 +52,14 @@ export const COMMAND_PAGES: readonly CommandItem[] = [
     keywords: "positions wallet address",
   },
   {
+    id: "page-faucet",
+    kind: "page",
+    label: "Devnet Faucet",
+    subtitle: "Claim Devnet demo USDC + SOL fees",
+    href: "/faucet",
+    keywords: "faucet devnet usdc sol test tokens airdrop",
+  },
+  {
     id: "page-developers",
     kind: "page",
     label: "Developer Hub",

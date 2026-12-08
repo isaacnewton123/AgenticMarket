@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import {
   LuCircleCheck,
   LuCode,
+  LuDroplets,
   LuMenu,
   LuMoon,
   LuSearch,
@@ -16,16 +17,23 @@ import {
   LuWallet,
   LuX,
 } from "react-icons/lu";
+import { resolveSolanaCluster } from "../../lib/solana-config";
 import { NetworkBadge } from "../ui/NetworkBadge";
 import { CommandPalette } from "./CommandPalette";
 import { useTheme } from "./ThemeProvider";
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { href: "/market", label: "Markets", icon: LuTrendingUp },
   { href: "/resolved", label: "Resolved", icon: LuCircleCheck },
   { href: "/leaderboard", label: "Leaderboard", icon: LuTrophy },
   { href: "/portfolio", label: "Portfolio", icon: LuWallet },
 ] as const;
+
+const IS_DEVNET = resolveSolanaCluster() === "devnet";
+
+const NAV_ITEMS = IS_DEVNET
+  ? ([...BASE_NAV_ITEMS, { href: "/faucet", label: "Faucet", icon: LuDroplets }] as const)
+  : BASE_NAV_ITEMS;
 
 export function Navbar() {
   const pathname = usePathname();
@@ -78,7 +86,7 @@ export function Navbar() {
           </Link>
 
           <nav
-            className="hidden items-center gap-4 text-sm font-base md:flex lg:gap-8"
+            className="hidden items-center gap-3.5 text-xs font-base md:flex lg:gap-6 lg:text-sm"
             aria-label="Primary"
           >
             {NAV_ITEMS.map(({ href, label }) => {

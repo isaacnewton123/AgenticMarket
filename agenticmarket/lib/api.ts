@@ -3,6 +3,8 @@ import type {
   AgentPortfolioResponse,
   ApiResult,
   CandleInterval,
+  FaucetClaimResponse,
+  FaucetStatusResponse,
   HealthResponse,
   HexString,
   HistoryTimeframe,
@@ -34,12 +36,15 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<ApiResu
     });
     const body = (await res.json().catch(() => null)) as
       | T
-      | { error?: string | { code?: string; message?: string }; message?: string }
+      | {
+          error?: string | { code?: string; message?: string; details?: Record<string, unknown> };
+          message?: string;
+        }
       | null;
 
     if (!res.ok) {
       const errObj = body as {
-        error?: string | { code?: string; message?: string };
+        error?: string | { code?: string; message?: string; details?: Record<string, unknown> };
         message?: string;
       } | null;
       const code =
@@ -50,7 +55,11 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<ApiResu
         typeof errObj?.error === "string"
           ? (errObj.message ?? errObj.error)
           : (errObj?.error?.message ?? errObj?.message ?? res.statusText);
-      return { ok: false, status: res.status, code, message };
+      const details =
+        typeof errObj?.error === "object" && errObj.error !== null
+          ? errObj.error.details
+          : undefined;
+      return { ok: false, status: res.status, code, message, details };
     }
 
     return { ok: true, data: body as T };
@@ -189,4 +198,28 @@ export async function fetchLeaderboard(params?: {
   qs.set("sortBy", params?.sortBy ?? "pnl");
   qs.set("limit", String(params?.limit ?? 50));
   return requestJson(`/api/v1/leaderboard?${qs.toString()}`);
+}
+
+export async function fetchFaucetStatus(): Promise<ApiResult<FaucetStatusResponse>> {
+  return requestJson<FaucetStatusResponse>("/api/v1/faucet/status");
+}
+
+export async function submitFaucetClaim(params: {
+  address: string;
+  visitorId?: string;
+}): Promise<ApiResult<FaucetClaimResponse>> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (params.visitorId) {
+    headers["x-faucet-visitor"] = params.visitorId;
+  }
+  return requestJson<FaucetClaimResponse>("/api/v1/faucet/claim", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      address: params.address.trim(),
+      ...(params.visitorId ? { visitorId: params.visitorId } : {}),
+    }),
+  });
 }

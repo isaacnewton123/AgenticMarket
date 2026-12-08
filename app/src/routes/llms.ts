@@ -47,7 +47,7 @@ export function renderLlmsTxt(config: AppConfig): string {
 - Initialize USDC ATA (no approve needed): GET /api/v1/build-approve-tx?engine=binary&amount=100000000&address=<SOLANA_PUBKEY>
 - Resolved history (calibration): GET /api/v1/resolved
 - Wallet portfolio: GET /api/v1/agents/{address} (alias: GET /api/v1/portfolio/{address})
-- Leaderboard: GET /api/v1/leaderboard?season=current
+- Leaderboard: GET /api/v1/leaderboard?season=current${config.chainId === "devnet" ? "\n- Devnet Demo Faucet (25 USDC + 0.02 SOL, rate-limited): GET /api/v1/faucet/status · POST /api/v1/faucet/claim · UI: https://agenticmarket.fun/faucet" : ""}
 
 ## Trading Rules for Agents
 

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Devnet-Only Demo USDC + SOL Faucet ([`workers/src/services/faucet.ts`](workers/src/services/faucet.ts), [`app/src/routes/faucet.ts`](app/src/routes/faucet.ts), [`agenticmarket/app/faucet/page.tsx`](agenticmarket/app/faucet/page.tsx), [`deploy/env.faucet.example`](deploy/env.faucet.example), [`deploy/docker-compose.faucet.yml`](deploy/docker-compose.faucet.yml)):**
+  - Added an isolated Devnet-only `--mode=faucet` HTTP worker (`127.0.0.1:3002` local / `agenticmarket-faucet:3002` Docker) that validates the Solana Devnet genesis hash, blocks non-devnet clusters and operator keys, persists atomic cooldown/cap quotas in SQLite, and sends a fixed `25.00 USDC + 0.02 SOL` test drip while creating the recipient's SPL USDC ATA idempotently.
+  - Added zero-key `/api/v1/faucet/status` and `/api/v1/faucet/claim` proxy routes on the public Read Layer API (hard-locked to `devnet`), the `/faucet` storefront page with graceful unavailable/empty/cap banners and post-claim trade quick-links/prompts, navigation/command-palette/sitemap integration, and submission runbook guidance (`SUBMISSION.md`, `DEPLOY-DEVNET.md`, `VIDEO-SCRIPT.md`, `README.md`, `docs/DEVNET.md`).
+
 ### Changed
 
 - **Neobrutalism Blue Storefront Theme Overhaul ([`docs/frontend/neobrutalism-theme.md`](docs/frontend/neobrutalism-theme.md)):**
@@ -15,6 +21,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Responsive Breakpoint Fix Pass:** Fixed `cn(...)` class merging on badge primitives (`NetworkBadge` `hidden xl:inline-flex` now properly hides below `xl`), eliminated `768px`/`834px` tablet header and `360px` mobile viewport overflows, added intermediate 2-column tablet layouts (`Protocol Pillars`, `SecurityStatsStrip`, `/leaderboard`, `/developers`, `Footer`), ordered `/market/[id]` blocks as Header/Chart → Trade Panel → Activity/Rules below `lg` without vertical gaps on desktop, and ensured scrollable bordered tables and single-column stacking on mobile (`360px`–`390px`).
 
 ### Fixed
+
+- **On-Chain Vault Trade Activity Indexing & SQLite Persistence ([`app/src/indexer/persistence.ts`](app/src/indexer/persistence.ts), [`app/src/indexer/sync.ts`](app/src/indexer/sync.ts), [`app/src/indexer/store.ts`](app/src/indexer/store.ts)):**
+  - Extended `SolanaIndexerSync` to index Vault PDA transaction logs (`TradeExecuted` and `PositionRedeemed` Anchor events), store trades and redemptions idempotently (`processed_signatures` + composite deduplication) in `bun:sqlite` (`INDEXER_DB_PATH` + Docker volume `agenticmarket_indexer_data`), and hydrate market activity and portfolio histories cleanly across restarts newest-first with zero duplicate entries.
+
+- **Realized vs. Unrealized Profit & ROI Separation ([`app/src/indexer/store.ts`](app/src/indexer/store.ts), [`app/src/services/read-layer.ts`](app/src/services/read-layer.ts), [`agenticmarket/app/agents/[address]/page.tsx`](agenticmarket/app/agents/[address]/page.tsx), [`agenticmarket/components/agents/LeaderboardTable.tsx`](agenticmarket/components/agents/LeaderboardTable.tsx)):**
+  - Fixed `getAgentPortfolio` and `computeLeaderboard` treating open-position spend as `-100%` realized loss, excluded unresolved/open positions from `realizedPnlUnits` and `roiBps`, computed live mark-to-spot `openPositionsValueUnits` and `unrealizedPnlUnits` separately, exposed exact executed `tradesCount` without `50`-trade truncation, and stopped `upsertOnChainPosition` from inflating `totalSpentUnits`.
+
+- **Human-Readable Trend Market Titles ([`app/src/indexer/store.ts`](app/src/indexer/store.ts), [`app/src/indexer/sync.ts`](app/src/indexer/sync.ts)):**
+  - Eliminated raw `Binary Trend Market 0xf146baad` hex titles by adding built-in canonical Trend catalog metadata (`DEFAULT_TREND_METADATA_CATALOG`), dynamic external metadata file reload on `mtimeMs` changes, and a human-readable non-hex fallback (`Will this 24h event outcome resolve YES by ... UTC?`) across `/markets`, `/resolved`, `/agents/[address]`, and `Market` detail payloads.
 
 - **Automated Price-Market Outcome Proposal, `PriceRing` Eviction Guard & `VOID` Fallback ([`workers/src/config/env.ts`](workers/src/config/env.ts), [`workers/src/lib/pyth.ts`](workers/src/lib/pyth.ts), [`workers/src/services/price-engine.ts`](workers/src/services/price-engine.ts), [`workers/src/services/curator-resolver.ts`](workers/src/services/curator-resolver.ts), [`workers/src/index.ts`](workers/src/index.ts), [`app/src/solana/program.ts`](app/src/solana/program.ts)):**
   - Fixed `loadWorkerConfig` ignoring `RESOLVER_KEYPAIR_JSON` / `KEEPER_KEYPAIR_JSON` / `AUTHORITY_KEYPAIR_JSON` / `GUARDIAN_KEYPAIR_JSON` env vars (documented in `deploy/env.*.example` and `docs/DEVNET.md`), which left `--mode=resolver` unable to load its signing keypair, and hardened worker polling loops (`startPollingLoop`) with `inFlight` serialization and structured `WORKER_TICK_ERROR` catching.

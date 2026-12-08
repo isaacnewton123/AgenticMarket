@@ -19,6 +19,7 @@ import {
   formatBps,
   formatUnits,
   formatUsdc,
+  formatUtcDateTime,
   isValidSolanaAddress,
   truncateAddress,
 } from "../../../lib/format";
@@ -55,6 +56,11 @@ async function AgentPortfolioContent({
     (acc, pos) => acc + BigInt(pos.netCostBasisUnits),
     0n,
   );
+  const openPositionsValue = BigInt(p.openPositionsValueUnits ?? totalOpenBasis.toString());
+  const unrealizedPnl = BigInt(
+    p.unrealizedPnlUnits ?? (openPositionsValue - totalOpenBasis).toString(),
+  );
+  const unrealizedPositive = unrealizedPnl >= 0n;
 
   return (
     <div className="flex flex-col gap-5">
@@ -81,10 +87,16 @@ async function AgentPortfolioContent({
         <Card size="sm" className="min-w-0 bg-secondary-background">
           <CardContent className="flex flex-col gap-2">
             <div className="flex min-h-6 items-center justify-between gap-2">
-              <p className="font-base text-sm text-ink-secondary">Active Position Value</p>
+              <p className="font-base text-sm text-ink-secondary">Open Positions Value</p>
+              <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-3 px-2 py-0.5 text-xs font-bold text-black whitespace-nowrap">
+                {p.activePositions.length} Active
+              </span>
             </div>
             <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
-              {formatUsdc(totalOpenBasis)}
+              {formatUsdc(openPositionsValue)}
+            </p>
+            <p className="font-mono text-xs text-ink-muted tabular-nums">
+              Cost basis {formatUsdc(totalOpenBasis)}
             </p>
           </CardContent>
         </Card>
@@ -92,18 +104,38 @@ async function AgentPortfolioContent({
         <Card size="sm" className="min-w-0 bg-secondary-background">
           <CardContent className="flex flex-col gap-2">
             <div className="flex min-h-6 items-center justify-between gap-2">
-              <p className="font-base text-sm text-ink-secondary">Total Profit</p>
+              <p className="font-base text-sm text-ink-secondary">Realized Profit</p>
               <span
                 className={`inline-flex w-fit items-center rounded-base border-2 border-border px-2 py-0.5 text-xs font-bold whitespace-nowrap ${
                   pnlPositive ? "bg-chart-4 text-black" : "bg-chart-2 text-white"
                 }`}
               >
-                {pnlPositive ? "Net +" : "Net -"}
+                {formatBps(p.roiBps, { signed: true })} ROI
               </span>
             </div>
             <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatUsdc(p.realizedPnlUnits, { signed: true })}
             </p>
+            <p className="text-xs text-ink-muted">Settled &amp; closed positions</p>
+          </CardContent>
+        </Card>
+
+        <Card size="sm" className="min-w-0 bg-secondary-background">
+          <CardContent className="flex flex-col gap-2">
+            <div className="flex min-h-6 items-center justify-between gap-2">
+              <p className="font-base text-sm text-ink-secondary">Unrealized PnL</p>
+              <span
+                className={`inline-flex w-fit items-center rounded-base border-2 border-border px-2 py-0.5 text-xs font-bold whitespace-nowrap ${
+                  unrealizedPositive ? "bg-chart-4 text-black" : "bg-chart-2 text-white"
+                }`}
+              >
+                {unrealizedPositive ? "Mark +" : "Mark -"}
+              </span>
+            </div>
+            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
+              {formatUsdc(unrealizedPnl, { signed: true })}
+            </p>
+            <p className="text-xs text-ink-muted">Live spot value vs cost basis</p>
           </CardContent>
         </Card>
 
@@ -111,24 +143,14 @@ async function AgentPortfolioContent({
           <CardContent className="flex flex-col gap-2">
             <div className="flex min-h-6 items-center justify-between gap-2">
               <p className="font-base text-sm text-ink-secondary">Win Rate</p>
+              <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-background px-2 py-0.5 font-mono text-xs font-bold text-foreground whitespace-nowrap">
+                {p.tradesCount} {p.tradesCount === 1 ? "trade" : "trades"}
+              </span>
             </div>
             <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatBps(p.winRateBps)}
             </p>
-          </CardContent>
-        </Card>
-
-        <Card size="sm" className="min-w-0 bg-secondary-background">
-          <CardContent className="flex flex-col gap-2">
-            <div className="flex min-h-6 items-center justify-between gap-2">
-              <p className="font-base text-sm text-ink-secondary">Open Positions</p>
-              <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-3 px-2 py-0.5 text-xs font-bold text-black whitespace-nowrap">
-                Active
-              </span>
-            </div>
-            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
-              {p.activePositions.length}
-            </p>
+            <p className="text-xs text-ink-muted">Across settled markets</p>
           </CardContent>
         </Card>
       </div>
@@ -146,7 +168,7 @@ async function AgentPortfolioContent({
               No open positions for this wallet.
             </p>
           ) : (
-            <Table className="min-w-[560px] tabular-nums">
+            <Table className="min-w-[680px] tabular-nums">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Market</TableHead>
@@ -154,33 +176,56 @@ async function AgentPortfolioContent({
                   <TableHead className="text-right">Yes Shares</TableHead>
                   <TableHead className="text-right">No Shares</TableHead>
                   <TableHead className="text-right">Cost Basis</TableHead>
+                  <TableHead className="text-right">Current Value</TableHead>
+                  <TableHead className="text-right">Unrealized PnL</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {p.activePositions.map((pos) => (
-                  <TableRow key={pos.marketId}>
-                    <TableCell>
-                      <Link
-                        href={`/market/${pos.marketId}`}
-                        className="font-bold text-foreground hover:text-main hover:underline"
+                {p.activePositions.map((pos) => {
+                  const currentValue = pos.currentValueUnits ?? pos.netCostBasisUnits;
+                  const posUnrealized = BigInt(
+                    pos.unrealizedPnlUnits ??
+                      (BigInt(currentValue) - BigInt(pos.netCostBasisUnits)).toString(),
+                  );
+                  return (
+                    <TableRow key={pos.marketId}>
+                      <TableCell>
+                        <Link
+                          href={`/market/${pos.marketId}`}
+                          className="font-bold text-foreground hover:text-main hover:underline"
+                        >
+                          {pos.title}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={pos.status} />
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-bold text-up">
+                        {formatUnits(pos.shares0Units)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-bold text-down">
+                        {formatUnits(pos.shares1Units)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold text-foreground">
+                        {formatUsdc(pos.netCostBasisUnits)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold text-foreground">
+                        {formatUsdc(currentValue)}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right font-mono font-bold ${
+                          posUnrealized > 0n
+                            ? "text-up"
+                            : posUnrealized < 0n
+                              ? "text-down"
+                              : "text-ink-secondary"
+                        }`}
                       >
-                        {pos.title}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={pos.status} />
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-bold text-up">
-                      {formatUnits(pos.shares0Units)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-bold text-down">
-                      {formatUnits(pos.shares1Units)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-semibold text-foreground">
-                      {formatUsdc(pos.netCostBasisUnits)}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                        {formatUsdc(posUnrealized, { signed: true })}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
@@ -198,18 +243,21 @@ async function AgentPortfolioContent({
               No recent trades recorded.
             </p>
           ) : (
-            <Table className="min-w-[480px] tabular-nums">
+            <Table className="min-w-[600px] tabular-nums">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Order</TableHead>
                   <TableHead>Market</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="text-right">Shares</TableHead>
+                  <TableHead className="text-right">Time</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {p.recentTrades.map((tr) => (
-                  <TableRow key={`${tr.txHash}-${tr.blockNumber}-${tr.sharesUnits}`}>
+                  <TableRow
+                    key={`${tr.txHash}-${tr.timestamp}-${tr.outcome}-${tr.sharesUnits}-${tr.collateralUnits}`}
+                  >
                     <TableCell>
                       <span
                         className={`inline-flex w-fit items-center rounded-base border border-border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
@@ -219,12 +267,12 @@ async function AgentPortfolioContent({
                         {tr.isBuy ? "Bought" : "Sold"} {tr.outcome === 0 ? "Yes" : "No"}
                       </span>
                     </TableCell>
-                    <TableCell className="font-mono">
+                    <TableCell>
                       <Link
                         href={`/market/${tr.marketId}`}
                         className="font-bold text-foreground hover:text-main hover:underline"
                       >
-                        {truncateAddress(tr.marketId, 10, 6)}
+                        {tr.marketTitle ?? truncateAddress(tr.marketId, 10, 6)}
                       </Link>
                     </TableCell>
                     <TableCell className="text-right font-mono font-bold text-foreground">
@@ -232,6 +280,9 @@ async function AgentPortfolioContent({
                     </TableCell>
                     <TableCell className="text-right font-mono font-semibold text-ink-secondary">
                       {formatUnits(tr.sharesUnits)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-xs text-ink-muted whitespace-nowrap">
+                      {formatUtcDateTime(tr.timestamp)}
                     </TableCell>
                   </TableRow>
                 ))}

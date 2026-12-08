@@ -124,7 +124,7 @@ bun run dev           # http://localhost:3000
 
 ## Devnet Program & Accounts (LIVE)
 
-- **Live Web & API:** [agenticmarket.fun](https://agenticmarket.fun) · [api.agenticmarket.fun](https://api.agenticmarket.fun/docs) · [docs.agenticmarket.fun](https://docs.agenticmarket.fun)
+- **Live Web & API:** [agenticmarket.fun](https://agenticmarket.fun) · [Devnet Faucet](/faucet) (`https://agenticmarket.fun/faucet`) · [api.agenticmarket.fun](https://api.agenticmarket.fun/docs) · [docs.agenticmarket.fun](https://docs.agenticmarket.fun)
 - **Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet), deployed at slot `530791809`)
 - **Deploy Tx:** [`58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx`](https://solscan.io/tx/58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx?cluster=devnet)
 - **USDC Mint (SPL, 6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU` ([Solscan Devnet](https://solscan.io/account/29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU?cluster=devnet))

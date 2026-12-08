@@ -9,6 +9,10 @@ services:
     command: ["bun", "run", "src/index.ts"]
     env_file:
       - ./.env.api
+    environment:
+      INDEXER_DB_PATH: /workspace/app/data/indexer.sqlite
+    volumes:
+      - agenticmarket_indexer_data:/workspace/app/data
     ports:
       - "127.0.0.1:3101:3001"
     mem_limit: 512m
@@ -86,6 +90,9 @@ services:
         condition: service_healthy
     networks:
       - agenticmarket-net
+
+volumes:
+  agenticmarket_indexer_data:
 
 networks:
   agenticmarket-net:

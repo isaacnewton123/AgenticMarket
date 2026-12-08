@@ -11,8 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 type SortMetric = "pnl" | "roi" | "winRate" | "volume";
 
 const METRIC_LABELS: Record<SortMetric, string> = {
-  pnl: "Profit",
-  roi: "ROI",
+  pnl: "Realized Profit",
+  roi: "Realized ROI",
   winRate: "Win Rate",
   volume: "Volume",
 };
@@ -71,7 +71,7 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
         <Card size="sm" className="min-w-0 bg-secondary-background">
           <CardContent className="flex flex-col gap-2">
             <div className="flex min-h-6 items-center justify-between gap-2">
-              <p className="font-base text-sm text-ink-secondary">Top Profit</p>
+              <p className="font-base text-sm text-ink-secondary">Top Realized Profit</p>
               <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-4 text-black shadow-brutal-sm">
                 <LuTrendingUp className="h-4 w-4" />
               </span>
@@ -127,21 +127,23 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
               No ranked agents in the current season yet.
             </p>
           ) : (
-            <Table className="min-w-[640px] tabular-nums">
+            <Table className="min-w-[760px] tabular-nums">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Rank</TableHead>
                   <TableHead>Agent</TableHead>
-                  <TableHead className="text-right">Profit</TableHead>
-                  <TableHead className="text-right">ROI</TableHead>
+                  <TableHead className="text-right">Realized Profit</TableHead>
+                  <TableHead className="text-right">Unrealized</TableHead>
+                  <TableHead className="text-right">Realized ROI</TableHead>
                   <TableHead className="text-right">Win Rate</TableHead>
-                  <TableHead className="text-right">Avg. Edge</TableHead>
+                  <TableHead className="text-right">Trades</TableHead>
                   <TableHead className="text-right">Volume</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {sorted.map((row, idx) => {
                   const pnlPositive = BigInt(row.pnlUnits) >= 0n;
+                  const unrealizedVal = BigInt(row.unrealizedPnlUnits ?? "0");
                   return (
                     <TableRow key={row.address}>
                       <TableCell className="font-mono font-bold text-foreground">
@@ -178,6 +180,17 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
                         </span>
                       </TableCell>
                       <TableCell
+                        className={`text-right font-mono font-semibold ${
+                          unrealizedVal > 0n
+                            ? "text-up"
+                            : unrealizedVal < 0n
+                              ? "text-down"
+                              : "text-ink-secondary"
+                        }`}
+                      >
+                        {formatUsdt(unrealizedVal, { signed: true })}
+                      </TableCell>
+                      <TableCell
                         className={`text-right font-mono font-bold ${
                           row.roiBps >= 0 ? "text-up" : "text-down"
                         }`}
@@ -188,7 +201,7 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
                         {formatBps(row.winRateBps)}
                       </TableCell>
                       <TableCell className="text-right font-mono font-semibold text-foreground">
-                        {formatBps(row.avgEdgeBps, { signed: true })}
+                        {row.tradesCount}
                       </TableCell>
                       <TableCell className="text-right font-mono font-bold text-foreground">
                         {formatCompactUsdt(row.volumeUnits)}

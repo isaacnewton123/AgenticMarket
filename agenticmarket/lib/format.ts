@@ -4,6 +4,7 @@
  */
 
 const UNIT = 1_000_000n;
+const LAMPORTS_PER_SOL = 1_000_000_000n;
 const PRICE_SCALE = 1_000_000_000n;
 const SOLANA_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
@@ -50,6 +51,24 @@ export function formatUsdc(
 }
 
 export const formatUsdt = formatUsdc;
+
+/** Formats 9-decimal SOL lamports -> "0.02 SOL" without floating-point drift. */
+export function formatSol(raw: string | bigint | null | undefined, decimals = 2): string {
+  const val = safeBigInt(raw);
+  const neg = val < 0n;
+  const abs = neg ? -val : val;
+  const whole = abs / LAMPORTS_PER_SOL;
+  const rem = abs % LAMPORTS_PER_SOL;
+  const wholeStr = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+  if (decimals <= 0) {
+    return `${neg ? "-" : ""}${wholeStr} SOL`;
+  }
+
+  const clamped = Math.min(decimals, 9);
+  const frac = rem.toString().padStart(9, "0").slice(0, clamped);
+  return `${neg ? "-" : ""}${wholeStr}.${frac} SOL`;
+}
 
 /** Formats 6-decimal USDC units into compact consumer currency (e.g. "$12.4K", "$1.2M", "$450"). */
 export function formatCompactUsdc(raw: string | bigint | null | undefined): string {

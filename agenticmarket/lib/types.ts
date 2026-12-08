@@ -183,10 +183,13 @@ export interface AgentActivePosition {
   shares0Units: UnitString;
   shares1Units: UnitString;
   netCostBasisUnits: UnitString;
+  currentValueUnits?: UnitString;
+  unrealizedPnlUnits?: UnitString;
 }
 
 export interface AgentRecentTrade {
   marketId: HexString;
+  marketTitle?: string;
   outcome: number;
   isBuy: boolean;
   collateralUnits: UnitString;
@@ -205,6 +208,8 @@ export interface AgentPortfolioResponse {
   bondFreeUnits: UnitString;
   bondLockedUnits: UnitString;
   realizedPnlUnits: UnitString;
+  unrealizedPnlUnits?: UnitString;
+  openPositionsValueUnits?: UnitString;
   roiBps: number;
   winRateBps: number;
   tradesCount: number;
@@ -217,12 +222,51 @@ export interface LeaderboardEntry {
   address: AddressString;
   isHouseAgent: boolean;
   pnlUnits: UnitString;
+  unrealizedPnlUnits?: UnitString;
+  openPositionsValueUnits?: UnitString;
   roiBps: number;
   winRateBps: number;
   volumeUnits: UnitString;
   avgEdgeBps: number;
   tradesCount: number;
   settledMarketsCount: number;
+}
+
+export type FaucetStatusKind =
+  | "ready"
+  | "empty"
+  | "daily_cap_reached"
+  | "unavailable"
+  | "disabled_non_devnet";
+
+export interface FaucetStatusResponse {
+  enabled: boolean;
+  cluster: string;
+  status: FaucetStatusKind;
+  statusMessage: string;
+  dripUsdcUnits: UnitString;
+  dripSolLamports: string;
+  faucetAddress: AddressString | null;
+  usdcMint: AddressString;
+  usdcRemainingUnits: UnitString | null;
+  solRemainingLamports: string | null;
+  dailyClaimsUsed: number;
+  dailyClaimsCap: number;
+  remainingDailyClaims: number;
+  perAddressCooldownSec: number;
+  perVisitorCooldownSec: number;
+}
+
+export interface FaucetClaimResponse {
+  claimed: true;
+  cluster: "devnet";
+  recipient: AddressString;
+  usdcUnits: UnitString;
+  solLamports: string;
+  signature: string;
+  explorerUrl: string;
+  faucetAddress: AddressString;
+  remainingDailyClaims: number;
 }
 
 export interface HealthResponse {
@@ -329,4 +373,4 @@ export interface MarketPriceFeedResponse {
 
 export type ApiResult<T> =
   | { ok: true; data: T }
-  | { ok: false; status: number; code: string; message: string };
+  | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };

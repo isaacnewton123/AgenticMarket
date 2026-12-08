@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { LuBot, LuCheck, LuCopy, LuRefreshCw } from "react-icons/lu";
 import { API_BASE_URL, fetchQuote } from "../../lib/api";
@@ -11,8 +12,11 @@ import {
   parseUsdtToUnits,
 } from "../../lib/format";
 import { buildMarketAgentPrompt } from "../../lib/prompt-templates";
+import { resolveSolanaCluster } from "../../lib/solana-config";
 import type { MarketDetail, TradeQuoteResponse } from "../../lib/types";
 import { useToast } from "../ui/ToastProvider";
+
+const IS_DEVNET = resolveSolanaCluster() === "devnet";
 
 const QUICK_AMOUNTS = ["10", "25", "50", "100"] as const;
 
@@ -276,6 +280,15 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
 
       <p className="text-center text-[11px] font-medium leading-relaxed text-ink-secondary">
         Paste this prompt into your AI agent wallet to execute on-chain.
+        {IS_DEVNET ? (
+          <>
+            {" "}
+            Need test funds?{" "}
+            <Link href="/faucet" className="font-bold text-foreground underline hover:text-main">
+              Devnet Faucet
+            </Link>
+          </>
+        ) : null}
       </p>
 
       <p className="border-t-2 border-border pt-3 text-center text-[10px] font-medium leading-relaxed text-ink-muted">

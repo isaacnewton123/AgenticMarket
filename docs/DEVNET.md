@@ -58,6 +58,7 @@ bun scripts/export-idl.ts
    - `deploy/.env.api` (**zero keys**): set `CHAIN_ID=devnet`, OrbitFlare/Helius `RPC_URL`, `FALLBACK_RPC_URLS`, `PROGRAM_ID`, `USDC_MINT`, `PYTH_BTC_USD_FEED`.
    - `deploy/.env.watcher` (**zero keys**): set `CHAIN_ID=devnet`, `RPC_URL`, `PROGRAM_ID`, `USDC_MINT`, `PYTH_BTC_USD_FEED`.
    - `deploy/.env.keeper`, `deploy/.env.resolver`: provide **only** that worker's single-role `KEEPER_KEYPAIR_JSON` or `RESOLVER_KEYPAIR_JSON` (`chmod 600`).
+   - _(Optional Devnet Demo Faucet)_ `deploy/.env.faucet`: copy from [`deploy/env.faucet.example`](../deploy/env.faucet.example), supply **only** a dedicated low-balance Devnet `FAUCET_KEYPAIR_JSON`, set `FAUCET_SERVICE_URL=http://agenticmarket-faucet:3002` in `deploy/.env.api`, and run `docker compose -p agenticmarket-faucet -f deploy/docker-compose.faucet.yml up -d`.
 3. **Run Read-Only API & Worker Smoke Verification:**
 
 ```bash
@@ -69,4 +70,5 @@ cd workers
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=keeper --once --dry-run
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=resolver --once --dry-run
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=watcher --once --dry-run
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=faucet --once --dry-run
 ```
