@@ -224,6 +224,13 @@
       "source": "openzeppelin/openzeppelin-skills",
       "sourceType": "github"
     },
+    "solana-dev": {
+      "commit": "a21c280e4e4175a496169fd8c63660da1ccf724d",
+      "computedHash": "7359a021d2488b94605c34aa014d5d24d7dc823bea755f0c6d85bfb0271c3cb2",
+      "skillPath": "skills/solana-dev/SKILL.md",
+      "source": "solana-foundation/solana-dev-skill",
+      "sourceType": "github"
+    },
     "solidity-auditor": {
       "commit": "eacfc09b365d2697b83355909d0300607e596ffc",
       "computedHash": "93432fbebf2cb3b362ede8770fd58dda4eb8f5428c111f97627634d868b55163",
