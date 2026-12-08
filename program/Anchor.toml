@@ -1,0 +1,19 @@
+skip_local_validator = true
+
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+agentic_market = "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP"
+
+[programs.devnet]
+agentic_market = "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP"
+
+[provider]
+cluster = "localnet"
+wallet = '~\.config/solana/id.json'
+
+[hooks]

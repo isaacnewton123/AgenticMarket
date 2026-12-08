@@ -44,6 +44,13 @@ contract/broadcast/
 contract/coverage/
 contract/lcov.info
 
+# Solana / Anchor
+
+program/target/
+program/test-ledger/
+program/.anchor/
+program/**/*-keypair.json
+
 OS & Editors
 
 .DS_Store
