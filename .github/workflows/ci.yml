@@ -33,6 +33,22 @@ jobs:
         working-directory: program
         run: cargo fmt --check
 
+      - name: Install Solana CLI (4.3.2) & Anchor CLI (1.2.2)
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.2/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/otter-sec/anchor/releases/download/v1.2.2/anchor-1.2.2-x86_64-unknown-linux-gnu" -o "$HOME/.local/bin/anchor"
+          chmod +x "$HOME/.local/bin/anchor"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Build Solana program SBF artifact
+        working-directory: program
+        run: |
+          solana --version
+          anchor --version
+          NO_DNA=1 anchor build
+
       - name: Run Clippy with warnings denied
         working-directory: program
         run: cargo clippy --all-targets -- -D warnings
