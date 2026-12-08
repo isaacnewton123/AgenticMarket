@@ -200,10 +200,9 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
   rules: MarketRulesJson;
 } {
   if (key.marketType === MARKET_TYPE_PRICE_BTC_1H || key.marketType === MARKET_TYPE_PRICE_BTC_4H) {
-    const horizon = key.marketType === MARKET_TYPE_PRICE_BTC_1H ? "1H" : "4H";
     const startPriceStr = formatPrice8(BigInt(key.startPrice));
     const endIso = new Date(key.estimatedEndTime * 1000).toISOString().slice(11, 16);
-    const title = `BTC/USD ${horizon} >= ${startPriceStr} at ${endIso} UTC?`;
+    const title = `Will BTC be above ${startPriceStr} at ${endIso} UTC?`;
     return {
       title,
       category: "crypto",

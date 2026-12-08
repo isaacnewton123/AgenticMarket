@@ -58,15 +58,14 @@ function formatPrice8(price8: bigint): string {
 }
 
 export function buildPriceMarketRules(
-  horizon: "1h" | "4h",
+  _horizon: "1h" | "4h",
   startPrice8: bigint,
   estimatedEndTime: number,
 ): CanonicalMarketRules {
-  const label = horizon === "1h" ? "1H" : "4H";
   const endIso = new Date(estimatedEndTime * 1000).toISOString().slice(11, 16);
   return {
     version: "1.0",
-    question: `BTC/USD ${label} ≥ ${formatPrice8(startPrice8)} by ${endIso} UTC?`,
+    question: `Will BTC be above ${formatPrice8(startPrice8)} at ${endIso} UTC?`,
     outcomes: ["UP", "DOWN"],
     truthSources: ["https://pyth.network/price-feeds/crypto-btc-usd"],
     resolutionLogic: `Resolves UP (outcome 0) if the bracketing Pyth PriceRing checkpoint at or before ${endIso} UTC has price >= startPrice (${formatPrice8(startPrice8)}); otherwise DOWN (outcome 1).`,

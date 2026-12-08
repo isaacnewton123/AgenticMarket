@@ -235,17 +235,17 @@ describe("Solana Keeper Price Engine (Slot Idempotency & Title Format)", () => {
     ).toBe(true);
   });
 
-  test("formats price-market titles cleanly with ≥ symbol and 'by HH:MM UTC?'", () => {
+  test("formats price-market titles cleanly as 'Will BTC be above $... at HH:MM UTC?'", () => {
     // 2026-12-08 16:00:00 UTC = 1_796_745_600
     const end1h = 1_796_745_600;
     const rules1h = buildPriceMarketRules("1h", 46_543_9700_0000n, end1h);
-    expect(rules1h.question).toBe("BTC/USD 1H ≥ $46,543.97 by 16:00 UTC?");
-    expect(rules1h.question).not.toContain(">=");
+    expect(rules1h.question).toBe("Will BTC be above $46,543.97 at 16:00 UTC?");
+    expect(rules1h.question).not.toMatch(/1H|4H|>=|≥/);
 
     // 2026-12-08 20:00:00 UTC = 1_796_760_000
     const end4h = 1_796_760_000;
     const rules4h = buildPriceMarketRules("4h", 95_000_0000_0000n, end4h);
-    expect(rules4h.question).toBe("BTC/USD 4H ≥ $95,000.00 by 20:00 UTC?");
-    expect(rules4h.question).not.toContain(">=");
+    expect(rules4h.question).toBe("Will BTC be above $95,000.00 at 20:00 UTC?");
+    expect(rules4h.question).not.toMatch(/1H|4H|>=|≥/);
   });
 });
