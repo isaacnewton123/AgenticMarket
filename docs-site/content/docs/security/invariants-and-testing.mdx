@@ -29,7 +29,7 @@ At every slot, $P_0 + P_1 = \text{PRICE\_SCALE}$ (`1e9`). Computing TWAP after `
 Large buys immediately preceding `pause` cannot extract surplus collateral from `redeem_void`: refunds equal `Position.net_cost_basis` (excluding protocol fees), prorated cleanly via `void_pool = min(total_net_cost_basis, market.collateral + net_fees)` with zero fees.
 
 ### INV-5: Overflow Immunity & Exact 6-Decimal SPL Parity
-All arithmetic uses checked operations and `u128` intermediates. Both internal `agentic_market` accounting and SPL USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) run on native 6 decimals via `transfer_checked` + vault reload delta checks, rejecting unsafe Token-2022 extensions.
+All arithmetic uses checked operations and `u128` intermediates. Both internal `agentic_market` accounting and SPL USDC (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`) run on native 6 decimals via `transfer_checked` + vault reload delta checks, rejecting unsafe Token-2022 extensions.
 
 ### INV-6: Strict `finalize_and_sweep` Non-Interference
 `finalize_and_sweep`, `arbitrate`, and `Proposer Reward` payouts never reduce `market.collateral` below unclaimed user obligations (`reward <= fees_collected`).

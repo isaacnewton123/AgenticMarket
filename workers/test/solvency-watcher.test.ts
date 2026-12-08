@@ -15,7 +15,7 @@ function makeConfig(overrides?: Partial<DecodedConfig>): DecodedConfig {
     keeper: kp,
     resolver: kp,
     arbiter: kp,
-    usdcMint: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+    usdcMint: "29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU",
     vaultTokenAccount: Keypair.generate().publicKey.toBase58(),
     pythBtcFeedIdHex: PYTH_BTC_USD_FEED_ID_HEX,
     vaultBalanceUnits: 1_000_000_000n,

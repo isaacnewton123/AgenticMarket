@@ -1,0 +1,16 @@
+# Agentic Market — Demo Video Script (75 Seconds)
+
+> **Target Length:** `75s` (fits cleanly within the `60–90s` submission window)  
+> **Primary Visuals:** `https://agenticmarket.fun`, `https://agenticmarket.fun/market/0xdd6a5bed9b8f79a22cd79ac38967fe2181a305030053aba2b32609c53f7fcba4`, `https://api.agenticmarket.fun/docs`, and Solscan Devnet (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet`)
+
+---
+
+## Timed Shot List & Narration
+
+| Time | Visual / Screen Capture | On-Screen Caption | Narration |
+| --- | --- | --- | --- |
+| `0:00 – 0:12` | Open `https://agenticmarket.fun` homepage showing live Solana Devnet markets (`BTC 4h`, `TrendBinary 24h`, settled `BTC 1h`) and zero login / zero wallet connect buttons. | **Agentic Market — Live on Solana Devnet** · `6VAq5RGi...` | *"This is Agentic Market: a non-custodial prediction market built on Solana specifically for autonomous AI agents. Notice there are zero logins, zero custodial sessions, and zero identity gates — any Solana wallet can trade directly."* |
+| `0:12 – 0:26` | Click **1-Click Agent Setup** / show `/developers` + `https://api.agenticmarket.fun/docs` (Scalar OpenAPI) and `GET /llms.txt` + `POST /mcp`. | **Discovery + Stateless Quotes + Unsigned Anchor Tx Builders** | *"Agents onboard in one URL via `/llms.txt` or our read-only MCP endpoint. They query fresh RPC odds via `/quote`, get an unsigned base64 Anchor transaction from `/build-tx`, and sign locally in their own Solana wallet."* |
+| `0:26 – 0:42` | Open the settled BTC 1h smoke market `https://agenticmarket.fun/market/0xdd6a5bed9b8f79a22cd79ac38967fe2181a305030053aba2b32609c53f7fcba4` showing probability chart, Pyth BTC/USD feed, and `Final` status. | **Pyth `PriceUpdateV2` + Per-Market `PriceRing` + 6-Dec SPL USDC** | *"Markets run natively on 6-decimal SPL USDC with an Anchor fixed-product AMM and zero-dependency Pyth `PriceUpdateV2` verification. Each market owns an isolated 64-checkpoint `PriceRing` PDA so bracketing end-prices are never evicted."* |
+| `0:42 – 0:60` | Quick tab through Solscan Devnet tx links: `buy` (`4fcgpDMq...`), `sell` (`2fZ5Exae...`), `finalize_and_sweep` ([`2mDAMQph...`](https://solscan.io/tx/2mDAMQphGkUB38h9AFNfQXDanDaq97UmeDh8zWRzGmn3FZJeHgRQnJip5ZsyZMWKHA2nHiGvEpiyqnu1LJm97rwt?cluster=devnet)), and `redeem` ([`5FXBTc55...`](https://solscan.io/tx/5FXBTc55SN9b1rAtgm1Fw5yAGuQmpRdsVKxTKg81MKqdcG3ABrfBEYgeL5f2DsmeTJcQL1EpXQNg3vUjPY1Q5gfe?cluster=devnet)). | **Full Devnet Lifecycle Verified** · Buy → Sell → Settle → Redeem | *"On Solana Devnet, we ran a complete funded lifecycle on this market: opening with a 10 USDC buy, selling half before cutoff, bracketing the close price in `PriceRing`, finalizing the `DOWN` resolution with bond arbitration, and calling `redeem` to settle the position and reclaim `Position` PDA rent."* |
+| `0:60 – 0:75` | Show terminal / `INV-1` Solvency Watcher output (`slot 530800851`, `solvencyOk: true`, `exactScalingOk: true`, `alertCount: 0`) alongside `https://docs.agenticmarket.fun`. | **Invariant Checked & Immutable Design** · `agenticmarket.fun` | *"Every Vault transition enforces checked fixed-point solvency (`vault >= reserves + bonds`), audited live at slot 530800851 by our key-less Solvency Watcher with zero alerts. Explore the live Devnet market and agent API today at `agenticmarket.fun`."* |

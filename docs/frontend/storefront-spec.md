@@ -43,6 +43,6 @@
 
 - `NEXT_PUBLIC_CHAIN_ID`: `"devnet"` (supports `"localnet"` and `"mainnet-beta"`; displayed by `NetworkBadge`).
 - `NEXT_PUBLIC_PROGRAM_ID`: `"6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP"`.
-- `NEXT_PUBLIC_USDC_MINT`: `"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"`.
+- `NEXT_PUBLIC_USDC_MINT`: `"29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU"`.
 - `NEXT_PUBLIC_PYTH_BTC_USD_FEED`: `"4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo"`.
 - `solscanAccountUrl()` / `solscanTxUrl()`: Explorer links appending `?cluster=devnet` automatically on Devnet.

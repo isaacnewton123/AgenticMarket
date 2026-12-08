@@ -8,7 +8,7 @@ const WORKERS_DIR = resolve(ROOT, "workers");
 const WEB_DIR = resolve(ROOT, "agenticmarket");
 
 const DEVNET_PROGRAM_ID = "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP";
-const DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+const DEVNET_USDC_MINT = "29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU";
 const DEVNET_PYTH_FEED = "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo";
 
 interface ChildHandle {

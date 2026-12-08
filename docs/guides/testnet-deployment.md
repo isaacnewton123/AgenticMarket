@@ -1,10 +1,15 @@
 # Solana Devnet Deployment Runbook
 
-> **Canonical Reference:** See [`docs/DEVNET.md`](../DEVNET.md) for the complete Solana Devnet manifest, PDA formulas, OrbitFlare/Helius VPS configuration, and post-deploy verification commands.
+> **Status:** **LIVE on Solana Devnet** — Deployed at slot `530791809` from authority `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` (see [`DEPLOY-DEVNET.md`](../../DEPLOY-DEVNET.md) for every transaction signature and [`docs/DEVNET.md`](../DEVNET.md) for the canonical manifest).
 
 ---
 
-## Summary Checklist
+## Deployed Program & Summary Checklist
+
+- **Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
+- **ProgramData:** `7swQTMFM4TmQQ4o7J76LTzHSFtRmeVEAd55kD23TM1v2` (`538,872` bytes)
+- **Deploy Tx:** [`58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx`](https://solscan.io/tx/58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx?cluster=devnet)
+- **USDC Mint (SPL, 6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`
 
 1. **Program Build & Test:** `cd program && cargo fmt --check && cargo clippy --all-targets -- -D warnings && NO_DNA=1 anchor build && cargo test`.
 2. **Manual Operator Deploy (Never via CI):**

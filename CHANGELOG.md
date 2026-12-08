@@ -6,7 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+Full Solana Anchor (`1.2.2`) overhaul, Agent Gate removal, live **Solana Devnet** deployment, complete funded end-to-end settlement verification, and hackathon production release.
+
 ### Added
+
+- **Solana Devnet Deployment, Funded Smoke Lifecycle & `INV-1` Verification ([`DEPLOY-DEVNET.md`](./DEPLOY-DEVNET.md), [`SUBMISSION.md`](./SUBMISSION.md), [`VIDEO-SCRIPT.md`](./VIDEO-SCRIPT.md)):**
+  - Deployed immutable-capable Devnet `agentic_market` program `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` (`ProgramData` `7swQTMFM4TmQQ4o7J76LTzHSFtRmeVEAd55kD23TM1v2`, slot `530791809`, `538,872` bytes, deploy tx `58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx`) from deployer `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`.
+  - Created 6-decimal Devnet SPL USDC Mint `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`, initialized singleton `Config` (`2SfVDKzk...`) & `Vault` (`WrTqtiJT...`) PDAs (`35ETzBNz...`), and seeded `5,000` USDC (`3hBNf1h9...`).
+  - Executed complete on-chain smoke lifecycle on BTC 1h market `0xdd6a5bed9b8f79a22cd79ac38967fe2181a305030053aba2b32609c53f7fcba4`: `create_market` (`3G2X8iAX...`), `buy` `10` USDC UP (`4fcgpDMq...`), `sell` half (`2fZ5Exae...`), `close_trading` (`4qSW6qxs...`), three Pyth `PriceUpdateV2` checkpoints into isolated `PriceRing` (`1PwzAmyz...`, `4RgPxoCb...`, `2hn978Qy...`), `propose_outcome` (`3yLNuYFj...`), `dispute` (`28J7b9zP...`), `arbitrate` (`tsD1EhfQ...`), `finalize_and_sweep` (`2mDAMQph...`), and `redeem` (`5FXBTc55...`, closing `Position` PDA for rent refund), plus active `BTC 4h` and `TrendBinary 24h` demo markets.
+  - Verified live Devnet `INV-1` Solvency Watcher at slot `530800851` (`solvencyOk: true`, `exactScalingOk: true`, `vaultTokenUnits: "5014989324"`, `vaultBalanceUnits: "4804989324"`, `alertCount: 0`) and added `WORKER_DRY_RUN=true` support in [`workers/src/index.ts`](workers/src/index.ts).
 
 - **Solana Anchor Port — Phase 3 (`solana/full-port`):**
   - Removed legacy EVM `contract/` directory and root `viem` dependency strictly after passing all pre-deletion Anchor/LiteSVM (`20/20`), Workers (`13/13`), Agent Read Layer (`21/21`), and Storefront (`21/21`, `24/24` routes) checks.
@@ -24,11 +34,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Solana Anchor Port — Phase 1 (`solana/full-port`, [`docs/adr/0004-solana-port.md`](docs/adr/0004-solana-port.md)):**
   - Scaffolded `program/` on Anchor `1.2.2` / Agave CLI / Rust `1.89.0` with `LiteSVM` (`0.15.0`).
   - Implemented `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) with PDAs (`Config`, `Market`, `Position`), `initialize`, `fund_vault`, `create_market`, `buy`, and `sell` preserving V5.0 economics from `SPEC-v5.md` (`calc_seed`, `calc_buy`, `calc_sell`, ceil fees, opening & dynamic fee curves, $O(1)$ leaky bucket, native 6-decimal SPL USDC via `token_interface::transfer_checked`, zero-dep Pyth `PriceUpdateV2` oracle validation) and removing the Agent ID gate completely.
-
-### Planned
-
-- Manual Operator Devnet deploy (`NO_DNA=1 anchor deploy --provider.cluster devnet`) per [`docs/DEVNET.md`](docs/DEVNET.md).
-- Final PR & merge of `solana/full-port` to `main` (Phase 4) ahead of the **9 Dec 2026** hackathon deadline.
 
 ## [0.4.0] - 2026-12-04
 

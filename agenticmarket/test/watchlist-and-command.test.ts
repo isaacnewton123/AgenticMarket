@@ -93,7 +93,7 @@ describe("command palette search helpers", () => {
       true,
     );
 
-    const addr = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+    const addr = "29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU";
     const addrMatches = filterCommandItems(addr, SAMPLE_MARKETS);
     expect(addrMatches[0]?.kind).toBe("address");
     expect(addrMatches[0]?.href).toBe(`/agents/${addr}`);

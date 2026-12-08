@@ -13,4 +13,4 @@
 | **OD-9** | Hard Liveness Timeouts | `FALLBACK_PROPOSE_DELAY = 12h`, `RAPID_VOID_WINDOW = 6h`, `PAUSE_EXPIRY = 72h`, `ARBITER_TIMEOUT = 7d`. | Implemented |
 | **OD-10** | Vault Leaky Bucket | `LEAK_WINDOW = 7 days`, `max_outflow_per_window` enforced in `create_market` and credited in `finalize_and_sweep`. | Implemented |
 | **OD-11** | Progressive Governance | Phase 0 Operator transitions to multisig at `$100k USDC` cumulative volume or `60 days`; Mainnet revokes program upgrade authority (`--final`). | Locked |
-| **OD-12** | Collateral & Zero Gate | Native 6-decimal SPL USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`), open permissionless wallet access on every instruction. | Implemented |
+| **OD-12** | Collateral & Zero Gate | Native 6-decimal SPL USDC (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`), open permissionless wallet access on every instruction. | Implemented |

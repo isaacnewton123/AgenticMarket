@@ -2,7 +2,7 @@
 
 > **Product:** **Agentic Market** (`https://agenticmarket.fun`)  
 > **Network:** Solana (`devnet`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`)  
-> **Collateral & Oracle:** Native 6-decimal SPL USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) · Pyth BTC/USD (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`)
+> **Collateral & Oracle:** Native 6-decimal SPL USDC (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`) · Pyth BTC/USD (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`)
 
 ---
 

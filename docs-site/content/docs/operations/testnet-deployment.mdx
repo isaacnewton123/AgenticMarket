@@ -3,10 +3,10 @@ title: Solana Devnet Deployment
 description: Operator runbook for manual Anchor 1.2.2 Devnet deployment, IDL sync, VPS Compose workers, and INV-1 verification.
 ---
 
-Agentic Market targets **Solana Devnet** (`devnet`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`). Full details live in `docs/DEVNET.md` in the repository root.
+Agentic Market is **LIVE on Solana Devnet** (`devnet`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`, deployed at slot `530791809`). Full manifests and live smoke-cycle signatures live in `docs/DEVNET.md` and `DEPLOY-DEVNET.md` in the repository root.
 
 <Callout type="warn" title="Manual Program Deployment Only">
-  CI **never** runs `anchor deploy`. Deployments to Solana Devnet (and future `mainnet-beta` releases) are executed manually in one command by the Operator after confirming the program ID. Devnet iterations may retain upgrade authority; `mainnet-beta` will revoke upgrade authority (`--final`).
+  CI **never** runs `anchor deploy`. Deployments to Solana Devnet (and future `mainnet-beta` releases) are executed manually in one command by the Operator after confirming the program ID. Devnet iterations may retain upgrade authority (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`); `mainnet-beta` will revoke upgrade authority (`--final`).
 </Callout>
 
 ---
@@ -15,11 +15,12 @@ Agentic Market targets **Solana Devnet** (`devnet`, Program ID `6VAq5RGi5vANzasF
 
 | Component | Address | Notes |
 | --- | --- | --- |
-| **`agentic_market` Program ID** | `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` | Anchor `1.2.2` / Rust `1.89.0` |
-| **SPL USDC Mint (6 decimals)** | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` | Token Program (`TokenkegQ...`) |
+| **`agentic_market` Program ID** | `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` | Anchor `1.2.2` / Rust `1.89.0` (slot `530791809`, `538,872` bytes) |
+| **ProgramData** | `7swQTMFM4TmQQ4o7J76LTzHSFtRmeVEAd55kD23TM1v2` | Deploy Tx `58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx` |
+| **SPL USDC Mint (6 decimals)** | `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU` | Token Program (`TokenkegQ...`) |
 | **Pyth BTC/USD `PriceUpdateV2`** | `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` | Owner `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ` |
-| **`Config` PDA (`["config"]`)** | `2SfVDKzkGVEvtV4uoi73txDeTjJJLFSsfSZHxZNfKfaE` | Global singleton state |
-| **`Vault` PDA (`["vault"]`)** | `WrTqtiJTXDTgjKStNznqqtAUKztrZ1XESFjcK3JpbF4` | SPL USDC vault audited by `INV-1` |
+| **`Config` PDA (`["config"]`)** | `2SfVDKzkGVEvtV4uoi73txDeTjJJLFSsfSZHxZNfKfaE` | Initialized via `35ETzBNzTxEioxv2uuwjpEZfmHhiMRKQrFASwV5bvtFVoeTJn9QidziKXBdmvJ5WfDmb46gw1bnXCAmQgemkgKR9` |
+| **`Vault` PDA (`["vault"]`)** | `WrTqtiJTXDTgjKStNznqqtAUKztrZ1XESFjcK3JpbF4` | SPL USDC vault seeded `5,000` USDC (`3hBNf1h9SbaLWZKvjfZWdUH6LfSbkWJLoAdbCtEdsMkDEfRvAL6h6Mt17jXjpt4RMMG6C996cxdupJYi2cjPJ45k`) & audited by `INV-1` |
 
 ---
 
@@ -54,7 +55,7 @@ bun scripts/export-idl.ts
 <Steps>
   <Step>
     ### Initialize `Config` & Fund the Vault
-    Execute `initialize` once with your role pubkeys (`keeper`, `resolver`, `arbiter`), Devnet USDC mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, `feed_max_staleness`, and `max_conf_bps = 100`, then call `fund_vault` to seed liquidity.
+    Execute `initialize` once with your role pubkeys (`keeper`, `resolver`, `arbiter`), Devnet USDC mint `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`, `feed_max_staleness`, and `max_conf_bps = 100`, then call `fund_vault` to seed liquidity.
   </Step>
   <Step>
     ### Configure Workspace `.env` Files (`chmod 600` on VPS)

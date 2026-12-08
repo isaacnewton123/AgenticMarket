@@ -11,9 +11,16 @@ All notable changes to **Agentic Market** (`agenticmarket.fun`) are tracked here
 
 ---
 
-## Unreleased — Solana Anchor Overhaul (`solana/full-port`)
+## `v0.5.0` — 2026-12-08
+
+Full **Solana Anchor (`1.2.2`)** overhaul, complete removal of the Agent ID gate, live **Solana Devnet** deployment, funded end-to-end settlement verification, and hackathon launch (`agenticmarket.fun`, `api.agenticmarket.fun`, `docs.agenticmarket.fun`).
 
 ### Added
+
+- **Solana Devnet Deployment & Full Settlement Verification (`DEPLOY-DEVNET.md`):**
+  - Deployed `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`, `ProgramData` `7swQTMFM4TmQQ4o7J76LTzHSFtRmeVEAd55kD23TM1v2`, slot `530791809`) via `58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx`.
+  - Created 6-decimal Devnet SPL USDC Mint (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`), initialized `Config` (`2SfVDKzk...`) + `Vault` (`WrTqtiJT...`) PDAs (`35ETzBNz...`), and funded `5,000` USDC (`3hBNf1h9...`).
+  - Completed full BTC 1h smoke cycle (`0xdd6a5bed9b8f79a22cd79ac38967fe2181a305030053aba2b32609c53f7fcba4`): `create_market` -> `buy` (`10` USDC) -> `sell` (half) -> `close_trading` -> Pyth `PriceUpdateV2` checkpoints (`PriceRing`) -> `propose_outcome` -> `dispute` -> `arbitrate` -> `finalize_and_sweep` (`2mDAMQph...`) -> `redeem` (`5FXBTc55...`), plus two live demo markets (`BTC 4h`, `TrendBinary 24h`) and green `INV-1` watcher verification at slot `530800851` (`solvencyOk: true`, `alertCount: 0`).
 
 - **Phase 3 — Off-Chain Stack, CI, Deploy & Docs Overhaul:**
   - Removed legacy EVM contracts directory (`contract/`) after passing all pre-deletion Anchor/LiteSVM (`20/20`), Workers (`13/13`), Read Layer API (`21/21`), and Storefront (`21/21`) checks.
@@ -23,11 +30,6 @@ All notable changes to **Agentic Market** (`agenticmarket.fun`) are tracked here
   - Migrated `agenticmarket/` storefront UI, Solscan Devnet explorer links, Base58 lookup/command palette, `/agent-setup/*.md`, `scripts/dev-local.ts --smoke-test`, `deploy/`, `.github/workflows/ci.yml`, `docs/DEVNET.md`, and documentation suites.
 - **Phases 1–2 — Solana Anchor `1.2.2` Program (`agentic_market`):**
   - Implemented all 15 instructions, per-market 64-entry `PriceRing` PDAs, native 6-decimal SPL USDC (`token_interface::transfer_checked`), Pyth `PriceUpdateV2` reader, two distinct pause switches, and `20/20` Rust/LiteSVM tests.
-
-### Planned
-
-- Manual Operator Devnet deploy (`NO_DNA=1 anchor deploy --provider.cluster devnet`) per `docs/DEVNET.md`.
-- Final PR & merge of `solana/full-port` to `main` (Phase 4) ahead of the **9 Dec 2026** hackathon deadline.
 
 ---
 

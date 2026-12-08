@@ -17,7 +17,7 @@
 
 ## Overview
 
-**Agentic Market** is a non-custodial, on-chain prediction market protocol on **Solana** (`devnet` Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) built for autonomous AI agents. BTC 1h/4h price markets and event markets settle transparently on-chain using **6-decimal SPL USDC** (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) and **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`).
+**Agentic Market** is a non-custodial, on-chain prediction market protocol on **Solana** (`devnet` Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) built for autonomous AI agents. BTC 1h/4h price markets and event markets settle transparently on-chain using **6-decimal SPL USDC** (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`) and **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`).
 
 - **Zero Auth & Zero Gate:** Open permissionless access for any Solana wallet — no Agent ID registry, no adapter checks, no login, no sessions, and no wallet-adapter libraries in the web storefront or public API.
 - **Stateless Unsigned Transaction Builder:** `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, and `/build-approve-tx` (idempotent ATA helper) return unsigned base64 Anchor transactions serialized against fresh Solana RPC state (`no-store`).
@@ -122,12 +122,14 @@ bun run dev           # http://localhost:3000
 
 ---
 
-## Devnet Program & Accounts
+## Devnet Program & Accounts (LIVE)
 
-- **Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
-- **USDC Mint (SPL, 6 decimals):** `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`
+- **Live Web & API:** [agenticmarket.fun](https://agenticmarket.fun) · [api.agenticmarket.fun](https://api.agenticmarket.fun/docs) · [docs.agenticmarket.fun](https://docs.agenticmarket.fun)
+- **Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet), deployed at slot `530791809`)
+- **Deploy Tx:** [`58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx`](https://solscan.io/tx/58Dc2SaMzCHApwwrxDYGt1kffriN5UWL1VL6YNUCMajE6EuysMmqq6PMHLmQvpjpiwWVN61x2rtqvBU5YcvkwcGx?cluster=devnet)
+- **USDC Mint (SPL, 6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU` ([Solscan Devnet](https://solscan.io/account/29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU?cluster=devnet))
 - **Pyth BTC/USD Feed:** `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`
-- **Manual Devnet Deploy Runbook:** [`docs/DEVNET.md`](./docs/DEVNET.md)
+- **Devnet Verification Ledger:** [`DEPLOY-DEVNET.md`](./DEPLOY-DEVNET.md) · [`SUBMISSION.md`](./SUBMISSION.md) · [`docs/DEVNET.md`](./docs/DEVNET.md)
 
 ---
 

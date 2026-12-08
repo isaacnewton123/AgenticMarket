@@ -11,7 +11,7 @@ function parseCliArgs(argv: string[]): {
 } {
   let mode: WorkerMode = "watcher";
   let once = false;
-  let dryRun = false;
+  let dryRun = process.env.WORKER_DRY_RUN?.trim().toLowerCase() === "true";
 
   for (const arg of argv) {
     if (arg.startsWith("--mode=")) {

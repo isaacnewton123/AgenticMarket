@@ -9,7 +9,7 @@ export const SOLANA_PROGRAM_ID =
   process.env.NEXT_PUBLIC_PROGRAM_ID ?? "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP";
 
 export const SOLANA_USDC_MINT =
-  process.env.NEXT_PUBLIC_USDC_MINT ?? "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+  process.env.NEXT_PUBLIC_USDC_MINT ?? "29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU";
 
 export const SOLANA_PYTH_BTC_USD_FEED =
   process.env.NEXT_PUBLIC_PYTH_BTC_USD_FEED ?? "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo";

@@ -50,7 +50,7 @@ Public configuration variables only (zero private keys):
 - `NEXT_PUBLIC_API_URL` — Base URL of the `app/` Agent Read Layer (default `http://localhost:3001`)
 - `NEXT_PUBLIC_CHAIN_ID` — Solana cluster indicator (`devnet`, `localnet`, or `mainnet-beta`)
 - `NEXT_PUBLIC_PROGRAM_ID` — `agentic_market` Program ID (default `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`)
-- `NEXT_PUBLIC_USDC_MINT` — SPL USDC Mint (default `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`)
+- `NEXT_PUBLIC_USDC_MINT` — SPL USDC Mint (default `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`)
 - `NEXT_PUBLIC_PYTH_BTC_USD_FEED` — Pyth BTC/USD Feed (default `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`)
 - `NEXT_PUBLIC_SITE_URL` — Canonical storefront origin (`https://agenticmarket.fun` in production)
 - Optional `NEXT_PUBLIC_SOCIAL_*` overrides for footer community & forum links (`lib/social.ts`).
