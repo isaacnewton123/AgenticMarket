@@ -63,9 +63,9 @@ This guarantees **zero 1-wei drift** (`INV-5`) while enabling aggressive single-
 
 ---
 
-## Solana Program (`agentic_market` — Anchor 1.2.2, Phase 1)
+## Solana Program (`agentic_market` — Anchor 1.2.2, Phases 1–2)
 
-On branch `solana/full-port`, Agentic Market is porting its settlement layer to **Solana** (`program/programs/agentic_market/`), using **native 6-decimal SPL USDC** (`UNIT = 1_000_000`, zero `10^12` scaling), **Pyth Pull Oracle (`PriceUpdateV2`)** BTC/USD feeds, and **open permissionless wallet access** (zero Agent ID gate). Legacy EVM contracts remain temporarily under `contract/` as the mathematical reference until Phase 3.
+On branch `solana/full-port`, Agentic Market is porting its full protocol to **Solana** (`program/programs/agentic_market/`), using **native 6-decimal SPL USDC** (`UNIT = 1_000_000`, zero `10^12` scaling), **Pyth Pull Oracle (`PriceUpdateV2`)** BTC/USD feeds, and **open permissionless wallet access** (zero Agent ID gate). Legacy EVM contracts remain temporarily under `contract/` as the mathematical reference until Phase 3.
 
 - **Program ID (Localnet / Devnet):** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`
 - **Toolchain:** Anchor `1.2.2`, Agave CLI `4.3.2`, Rust `1.89.0`, `anchor-spl` `token_interface`, `LiteSVM` `0.15.0`
@@ -74,19 +74,29 @@ On branch `solana/full-port`, Agentic Market is porting its settlement layer to 
 
 | Account | PDA Seeds | Purpose |
 | --- | --- | --- |
-| **`Config`** | `["config"]` | Global authority, USDC mint, PDA-owned vault token account (`["vault"]`), Pyth BTC/USD feed ID, `vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`, 7-day leaky bucket limits (`max_outflow_per_window`, `max_seed_per_market`), oracle staleness/confidence bounds, `paused` flag, monotonic `event_seq`, canonical bumps. |
-| **`Market`** | `["market", market_id]` | Commit-to-ID market account keyed by `sha256` over immutable spec params (`kind`, timestamps, `seed`, `initial_prob_up_bps`, `rules_hash`), storing complete-set reserves (`reserve_up`, `reserve_down`), Vault inventory (`vault_shares_up`, `vault_shares_down`), `shares_outstanding_*`, `collateral`, `fees_collected`, `volume`, Pyth `start_price`, TWAP accumulators, and `MarketState`. |
-| **`Position`** | `["position", market, trader]` | Non-transferable per-market trader PDA tracking `shares_up`, `shares_down`, and saturating `net_cost_basis` (capped at $\min(1.5 \times \text{seed},\ 500\ \text{USDC})$). |
+| **`Config`** | `["config"]` | Global `authority`, `keeper`, `resolver`, `arbiter`, `usdc_mint`, PDA vault (`["vault"]`), `pyth_btc_feed_id`, `vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`, 7-day leaky bucket limits (`max_outflow_per_window`, `max_seed_per_market`), `feed_max_staleness`, `price_heartbeat_secs`, `max_conf_bps`, `paused` / `paused_at`, `event_seq`, canonical bumps. |
+| **`PriceRing`** | `["price_ring", feed_id]` | Circular buffer of `64` keeper-written Pyth `PriceCheckpoint` (`timestamp`, `price`, `expo`) records supporting bracketing-`end_time` settlement checks. |
+| **`Market`** | `["market", market_id]` | Commit-to-ID market account keyed by `sha256` over immutable spec params, holding FPMM reserves, `vault_shares_*`, `shares_outstanding_*`, `collateral`, `fees_collected`, `volume`, `total_net_cost_basis`, Pyth prices, TWAP accumulators, `MarketState`, proposal/dispute bonds, `evidence_hash` / `counter_evidence_hash`, deadlines, and `arbiter`. |
+| **`Position`** | `["position", market, trader]` | Non-transferable per-market trader PDA tracking `shares_up`, `shares_down`, and saturating `net_cost_basis` (capped at $\min(1.5 \times \text{seed},\ 500\ \text{USDC})$); closed on redemption to return SOL rent. |
 
-### Phase 1 Instructions
+### Instructions (Phases 1 & 2)
 
-| Instruction | Access | Summary |
+| Instruction | Access / Parameters | Summary |
 | --- | --- | --- |
-| `initialize` | Authority | Initializes `Config` PDA and PDA-owned `vault_token_account`; verifies 6-decimal USDC mint and rejects unsafe Token-2022 mint extensions (`TransferFeeConfig`, `PermanentDelegate`, `NonTransferable`, `MintCloseAuthority`, `ConfidentialTransferMint`, `ConfidentialTransferFeeConfig`, `TransferHook`). Emits `ConfigInitialized`. |
-| `fund_vault` | Permissionless | Transfers SPL USDC via `token_interface::transfer_checked`, verifies exact vault balance delta, credits `Config.vault_balance`, and asserts Global Solvency (`INV-1`). Emits `VaultFunded`. |
-| `create_market` | Authority | Verifies `sha256` Commit-to-ID `market_id`; enforces rolling 7-day leaky bucket and `max_seed_per_market`; snapshots verified Pyth `PriceUpdateV2` BTC/USD price (reverting on stale, partial, or wide-conf data) with 50/50 seed for `Price1h`/`Price4h`, or enforces `[15%, 85%]` / `[10%, 90%]` probability + $R_{\min} \ge 5$ bounds for `TrendBinary`. Emits `MarketCreated`. |
-| `buy` | **Any Solana Wallet** | No Agent Gate. Enforces `MIN_TRADE_AMOUNT = 1 USDC`, position cap via `net_cost_basis`, opening (`2.5% -> 1%`) + dynamic (`1% -> 3%`) ceiling-rounded fees, TWAP update, FPMM invariant math, and `transfer_checked` delta check. Emits `TradeExecuted`. |
-| `sell` | **Any Solana Wallet** | Unstoppable exit (never blocked by `Config.paused` or any gate). Supports `FULL_EXIT_SENTINEL = u64::MAX`, exempts full exits from the 1 USDC minimum, settles ceiling-rounded fees, saturates `net_cost_basis`, and transfers USDC via `Config` PDA signer seeds. Emits `TradeExecuted`. |
+| `initialize` | `authority` (`params: InitializeParams`) | Initializes `Config`, vault token account (`token_interface`), and `PriceRing` PDAs; verifies 6-decimal USDC and rejects unsafe Token-2022 mint extensions. |
+| `fund_vault` | Permissionless (`amount: u64`) | Transfers SPL USDC via `transfer_checked`, verifies vault balance delta, credits `Config.vault_balance`, asserts `INV-1` solvency. |
+| `create_market` | `authority` (`params: CreateMarketParams`) | Verifies `sha256` Commit-to-ID `market_id`, enforces leaky bucket, snapshots Pyth `PriceUpdateV2` (`Price1h`/`Price4h`), or validates unbalanced `TrendBinary` probability bounds. |
+| `buy` | **Any Solana Wallet** (`outcome: u8`, `collateral_in: u64`, `min_shares_out: u64`) | No Agent Gate. Enforces `1 USDC` min, position cap, opening + dynamic `ceil` fees, TWAP update, FPMM math, `transfer_checked`. |
+| `sell` | **Any Solana Wallet** (`outcome: u8`, `shares_in: u64`, `min_collateral_out: u64`) | Unstoppable exit (works even under pause). `u64::MAX` full exit exempt from `1 USDC` min; `net_cost_basis` saturatingly decremented. |
+| `post_price_checkpoint` | `Config.keeper` (`no args`) | Reads and validates live Pyth `PriceUpdateV2`, pushing a monotonic checkpoint (~120s cadence) into `PriceRing`. |
+| `close_trading` | Permissionless (`no args`) | Advances TWAP to `cutoff_time` and moves `MarketState` from `Active` to `Closed` once `now >= cutoff_time`. |
+| `propose_outcome` | `Config.resolver` or anyone at `end_time + 12h` (`outcome: u8`, `evidence_hash: String`) | Verifies bracketing `PriceRing` checkpoints (`<= 2x heartbeat`) for price markets, attaches IPFS CID, locks Proposal Bond `clamp(max(10, 1% * vol), 10, 250)` USDC. |
+| `dispute` | Any non-proposer (`counter_evidence_hash: String`) | Single-round challenge before `dispute_deadline` locking equal Dispute Bond (`Proposed -> Disputed`). Second disputes reject `AlreadyDisputed`. |
+| `arbitrate` | `Config.arbiter` (`ruling_outcome: u8`, `refund_both_bonds: bool`) | Resolves disputed bonds: loser bond slashed `50%` to winner and `50%` to `Config.vault_balance` (or both refunded if flag set). |
+| `finalize_and_sweep` | Permissionless (`no args`) | Unlocks `Proposed` past `dispute_deadline`, `Disputed` post-arbitration, `Disputed` past **7-day arbiter timeout** (`Void`), or `Paused` past **72h** (`Void`). Releases bonds, pays fallback `Proposer Reward`, and sweeps Vault proceeds. |
+| `redeem` | Any position holder (`no args`) | Unstoppable claim after `Final`: pays `1:1` USDC per winning share, closes `Position` PDA for SOL rent refund. |
+| `redeem_void` | Any position holder (`no args`) | Unstoppable claim after `Void`: refunds `Position.net_cost_basis` with zero fees, closes `Position` PDA for SOL rent refund. |
+| `pause` / `unpause` | `authority` (`market: Option<Account>`) | Global pause (72h max auto-expiry, `unpause(None)` clears) or one-way per-market pause (`unpause(Some(market))` rejected, 72h auto-expiry -> `Void`). Never blocks `sell`/`redeem`/`redeem_void`. |
 
 ### Market Lifecycle State Machine (`SPEC-v5.md` §3)
 

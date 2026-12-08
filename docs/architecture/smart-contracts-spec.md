@@ -591,25 +591,35 @@ event RoleUpdated(bytes32 indexed role, address indexed account);
 
 ---
 
-## 15. Solana Anchor Implementation — Phase 1 (`program/`)
+## 15. Solana Anchor Implementation — Phases 1 & 2 (`program/`)
 
 On branch `solana/full-port`, the V5.0 protocol is being ported natively to **Solana** (`program/programs/agentic_market/`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) using **Anchor `1.2.2`** while preserving 100% of the mathematical and economic invariants in `SPEC-v5.md` and removing the EVM Agent ID Gate (`AdapterRegistry` / `AgentIdAdapter`).
 
 ### Architecture & Account Layout
 
-- **Collateral & Oracle:** Native **6-decimal SPL USDC** via `anchor_spl::token_interface::transfer_checked` (no `10^12` scaling; Token-2022 fee/delegate/hook/non-transferable/close-authority/confidential extensions rejected in `initialize`, and balance deltas verified on every transfer) and **Pyth Pull Oracle (`PriceUpdateV2`)** BTC/USD reads (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`, feed `0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43`).
+- **Collateral & Oracle:** Native **6-decimal SPL USDC** via `anchor_spl::token_interface::transfer_checked` (no `10^12` scaling; Token-2022 unsafe extensions rejected in `initialize`, and balance deltas verified on every transfer) and **Pyth Pull Oracle (`PriceUpdateV2`)** BTC/USD reads (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`, feed `0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43`).
 - **Accounts (PDAs with canonical bumps & reserved expansion padding):**
-  - `Config` (`seeds = ["config"]`): authority, `usdc_mint`, `vault_token_account` (`seeds = ["vault"]`), `pyth_btc_feed_id`, internal ledgers (`vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`), 7-day rolling leaky bucket (`max_outflow_per_window`, `max_seed_per_market`, `leak_used_outflow`, `leak_last_updated`), Pyth bounds (`feed_max_staleness`, `max_conf_bps`), `paused`, `bump`, `vault_bump`, `event_seq`, `_reserved: [u8; 64]`.
-  - `Market` (`seeds = ["market", market_id]`): Commit-to-ID SHA-256 hash (`solana_sha256_hasher::hashv` over `"agentic_market:v5:market_id"` and immutable params), `MarketKind` (`Price1h`, `Price4h`, `TrendBinary`), `MarketState`, timestamps, `seed`, `max_position`, `reserve_up/down`, `vault_shares_up/down`, `shares_outstanding_up/down`, `collateral`, `fees_collected`, `volume`, `start_price` / `start_price_expo`, TWAP fields, resolution metadata, `bump`, `_reserved: [u8; 64]`.
-  - `Position` (`seeds = ["position", market, trader]`): `market`, `trader`, `shares_up`, `shares_down`, `net_cost_basis`, `bump`, `_reserved: [u8; 32]`. Non-transferable by construction.
+  - `Config` (`seeds = ["config"]`): `authority`, `keeper`, `resolver`, `arbiter`, `usdc_mint`, `vault_token_account` (`seeds = ["vault"]`), `pyth_btc_feed_id`, internal ledgers (`vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`), 7-day rolling leaky bucket (`max_outflow_per_window`, `max_seed_per_market`, `leak_used_outflow`, `leak_last_updated`), Pyth bounds (`feed_max_staleness`, `price_heartbeat_secs`, `max_conf_bps`), `paused` / `paused_at`, `bump`, `vault_bump`, `event_seq`, `_reserved: [u8; 64]`.
+  - `PriceRing` (`seeds = ["price_ring", feed_id]`): circular buffer of `64` keeper-written Pyth `PriceCheckpoint` (`timestamp`, `price`, `expo`) records (`head`, `count`, `last_timestamp`, `bump`, `_reserved`).
+  - `Market` (`seeds = ["market", market_id]`): Commit-to-ID SHA-256 hash (`solana_sha256_hasher::hashv` over `"agentic_market:v5:market_id"` and immutable params), `MarketKind` (`Price1h`, `Price4h`, `TrendBinary`), `MarketState`, timestamps, `seed`, `max_position`, `reserve_up/down`, `vault_shares_up/down`, `shares_outstanding_up/down`, `collateral`, `fees_collected`, `volume`, `total_net_cost_basis`, `void_pool`, `void_total_basis`, `start_price` / `start_price_expo`, `end_price`, TWAP fields (`frozen_twap_up`), resolution metadata (`proposed_outcome`, `resolved_outcome`, `proposer`, `disputer`, `arbiter`, `proposed_at`, `dispute_deadline`, `dispute_time`, `proposal_bond`, `dispute_bond`, `evidence_hash`, `counter_evidence_hash`, `is_fallback_proposal`, `is_rapid_void`, `arbitrated`, `swept`), `bump`, `_reserved: [u8; 64]`.
+  - `Position` (`seeds = ["position", market, trader]`): `market`, `trader`, `shares_up`, `shares_down`, `net_cost_basis`, `bump`, `_reserved: [u8; 32]`. Non-transferable by construction and closed on redemption for rent recovery.
 
-### Phase 1 Instructions & Events
+### Instructions & Events (Phases 1 & 2)
 
-1. `initialize(params: InitializeParams)` -> `ConfigInitialized`
+1. `initialize(params: InitializeParams)` -> `ConfigInitialized` (initializes `Config`, vault token account, and `PriceRing`)
 2. `fund_vault(amount: u64)` -> `VaultFunded`
 3. `create_market(params: CreateMarketParams)` -> `MarketCreated`
-4. `buy(outcome: u8, collateral_in: u64, min_shares_out: u64)` -> `TradeExecuted` (**No Agent Gate** — open to any Solana wallet; enforces `MIN_TRADE_AMOUNT = 1_000_000`, position cap, opening + dynamic `ceil` fees)
-5. `sell(outcome: u8, shares_in: u64, min_collateral_out: u64)` -> `TradeExecuted` (**Unstoppable exit** — never checks `Config.paused` or any gate; `FULL_EXIT_SENTINEL = u64::MAX` exempt from 1 USDC minimum)
+4. `buy(outcome: u8, collateral_in: u64, min_shares_out: u64)` -> `TradeExecuted` (**No Agent Gate**)
+5. `sell(outcome: u8, shares_in: u64, min_collateral_out: u64)` -> `TradeExecuted` (**Unstoppable exit** — never blocked by pause)
+6. `post_price_checkpoint()` -> `PriceCheckpointPosted` (`Config.keeper` only; writes verified Pyth checkpoint)
+7. `close_trading()` -> `TradingClosedEvent` (permissionless `Active -> Closed` once `now >= cutoff_time`)
+8. `propose_outcome(outcome: u8, evidence_hash: String)` -> `OutcomeProposed` (`Config.resolver` or anyone past `end_time + 12h`; validates bracketing `PriceRing` checkpoints for price markets; locks `clamp(max(10, 1% * vol), 10, 250)` USDC bond)
+9. `dispute(counter_evidence_hash: String)` -> `OutcomeDisputed` (single-round equal bond challenge before `dispute_deadline`)
+10. `arbitrate(ruling_outcome: u8, refund_both_bonds: bool)` -> `MarketArbitrated` (`Config.arbiter`; 50/50 loser bond slash or mutual refund)
+11. `finalize_and_sweep()` -> `MarketFinalized` / `MarketVoided` + `MarketSwept` (permissionless past `dispute_deadline`, post-arbitration, 7-day arbiter dead-man switch, or 72h pause expiry; pays fallback `Proposer Reward` from fees only)
+12. `redeem()` -> `PositionRedeemed { is_void: false }` (unstoppable `1:1` winning share payout + `Position` close)
+13. `redeem_void()` -> `PositionRedeemed { is_void: true }` (unstoppable zero-fee cost-basis refund + `Position` close)
+14. `pause()` / `unpause()` -> `MarketPausedEvent` / `ProtocolPausedEvent` / `ProtocolUnpausedEvent` (global pause auto-expires at 72h; per-market pause is one-way and unlocks permissionless `Void` at 72h)
 
 ### Market Lifecycle State Machine (`SPEC-v5.md` §3)
 

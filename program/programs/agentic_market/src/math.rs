@@ -1,10 +1,11 @@
 use anchor_lang::prelude::*;
 
 use crate::constants::{
-    BALANCED_PROB_BPS, BPS, DEEP_PROB_MAX_BPS, DEEP_PROB_MIN_BPS, DEEP_SEED_THRESHOLD,
-    DYNAMIC_RAMP_1H, DYNAMIC_RAMP_4H_AND_TREND, FEE_MAX_BPS, FEE_MIN_BPS, HARD_MAX_POSITION,
-    LEAK_WINDOW, LEAN_PROB_MAX_BPS, LEAN_PROB_MIN_BPS, MAX_POSITION_MULT_BPS, MIN_SEED,
-    OPENING_FEE_DURATION, OPENING_FEE_START_BPS, PRICE_SCALE, R_MIN,
+    BALANCED_PROB_BPS, BOND_BPS, BOND_CAP, BOND_FLOOR, BPS, DEEP_PROB_MAX_BPS, DEEP_PROB_MIN_BPS,
+    DEEP_SEED_THRESHOLD, DYNAMIC_RAMP_1H, DYNAMIC_RAMP_4H_AND_TREND, FALLBACK_REWARD_BPS,
+    FEE_MAX_BPS, FEE_MIN_BPS, HARD_MAX_POSITION, LEAK_WINDOW, LEAN_PROB_MAX_BPS, LEAN_PROB_MIN_BPS,
+    MAX_POSITION_MULT_BPS, MIN_SEED, OPENING_FEE_DURATION, OPENING_FEE_START_BPS, PRICE_SCALE,
+    PROPOSER_REWARD_TARGET, R_MIN,
 };
 use crate::error::ErrorCode;
 use crate::state::{Market, MarketKind};
@@ -68,11 +69,31 @@ pub fn max_position_cap(seed: u64) -> Result<u64> {
     Ok(scaled.min(HARD_MAX_POSITION))
 }
 
+/// Compute Proposal / Dispute Bond: `clamp(max(10 USDC, 1% * total_volume), 10, 250)`.
+pub fn compute_bond(volume: u64) -> Result<u64> {
+    let vol_part = mul_div_down(volume, BOND_BPS, BPS)?;
+    Ok(vol_part.max(BOND_FLOOR).clamp(BOND_FLOOR, BOND_CAP))
+}
+
+/// Compute Fallback Proposer Reward: `min(fees_collected, max(5% * fees_collected, 2 USDC))`.
+/// Returns `0` cleanly when `fees_collected == 0` so low/zero-volume finalizations never revert.
+pub fn compute_proposer_reward(fees_collected: u64) -> Result<u64> {
+    if fees_collected == 0 {
+        return Ok(0);
+    }
+    let pct = mul_div_down(fees_collected, FALLBACK_REWARD_BPS, BPS)?;
+    let target = pct.max(PROPOSER_REWARD_TARGET);
+    Ok(fees_collected.min(target))
+}
+
 /// Compute unbalanced complete-set FPMM reserves and vault residual inventory:
 /// `R_i = S * min(p_0, p_1) / p_i`, `vault_i = S - R_i`.
 pub fn calc_seed(seed: u64, prob_up_bps: u16) -> Result<(u64, u64, u64, u64)> {
     require!(seed >= MIN_SEED, ErrorCode::InvalidSeed);
-    require!(prob_up_bps > 0 && prob_up_bps < BPS as u16, ErrorCode::InvalidInitialProbability);
+    require!(
+        prob_up_bps > 0 && prob_up_bps < BPS as u16,
+        ErrorCode::InvalidInitialProbability
+    );
 
     let prob_up = prob_up_bps as u64;
     let prob_down = BPS.checked_sub(prob_up).ok_or(ErrorCode::MathOverflow)?;
@@ -238,6 +259,24 @@ pub fn compute_fee(amount: u64, fee_bps: u64) -> Result<u64> {
     mul_div_up(amount, fee_bps, BPS)
 }
 
+/// Preview decayed leaky-bucket outflow level without mutating state.
+fn preview_leaky_level(
+    used_outflow: u64,
+    last_updated: i64,
+    max_outflow_per_window: u64,
+    now: i64,
+) -> Result<u64> {
+    if now <= last_updated || last_updated == 0 || used_outflow == 0 {
+        return Ok(used_outflow);
+    }
+    let elapsed = now.checked_sub(last_updated).ok_or(ErrorCode::MathOverflow)?;
+    if elapsed >= LEAK_WINDOW {
+        return Ok(0);
+    }
+    let recovered = mul_div_down(max_outflow_per_window, elapsed as u64, LEAK_WINDOW as u64)?;
+    Ok(used_outflow.saturating_sub(recovered))
+}
+
 /// O(1) rolling 7-day leaky bucket outflow check and state update.
 pub fn leaky_bucket_debit(
     used_outflow: u64,
@@ -246,21 +285,22 @@ pub fn leaky_bucket_debit(
     amount: u64,
     now: i64,
 ) -> Result<(u64, i64)> {
-    let preview = if now <= last_updated || last_updated == 0 || used_outflow == 0 {
-        used_outflow
-    } else {
-        let elapsed = now.checked_sub(last_updated).ok_or(ErrorCode::MathOverflow)?;
-        if elapsed >= LEAK_WINDOW {
-            0
-        } else {
-            let recovered = mul_div_down(max_outflow_per_window, elapsed as u64, LEAK_WINDOW as u64)?;
-            used_outflow.saturating_sub(recovered)
-        }
-    };
-
+    let preview = preview_leaky_level(used_outflow, last_updated, max_outflow_per_window, now)?;
     let new_used = preview.checked_add(amount).ok_or(ErrorCode::MathOverflow)?;
     require!(new_used <= max_outflow_per_window, ErrorCode::LeakyBucketExceeded);
     Ok((new_used, now))
+}
+
+/// O(1) rolling 7-day leaky bucket credit when funds sweep back to the Vault.
+pub fn leaky_bucket_credit(
+    used_outflow: u64,
+    last_updated: i64,
+    max_outflow_per_window: u64,
+    amount: u64,
+    now: i64,
+) -> Result<(u64, i64)> {
+    let preview = preview_leaky_level(used_outflow, last_updated, max_outflow_per_window, now)?;
+    Ok((preview.saturating_sub(amount), now))
 }
 
 /// Advance on-chain TWAP accumulator up to `t_stop = min(now, cutoff_time, pause_time)`
@@ -284,19 +324,34 @@ pub fn advance_twap(market: &mut Market, now: i64) -> Result<()> {
     Ok(())
 }
 
+/// Freeze cumulative TWAP at `t_stop = min(now, cutoff_time, pause_time)` and return
+/// the time-weighted UP probability scaled to `PRICE_SCALE`.
+pub fn compute_frozen_twap_up(market: &mut Market, now: i64) -> Result<u64> {
+    advance_twap(market, now)?;
+    let mut t_stop = now.min(market.cutoff_time);
+    if market.pause_time > 0 {
+        t_stop = t_stop.min(market.pause_time);
+    }
+    if t_stop <= market.start_time {
+        return mul_div_down(market.initial_prob_up_bps as u64, PRICE_SCALE, BPS);
+    }
+    let elapsed = (t_stop - market.start_time) as u128;
+    let avg = market
+        .twap_cum_up
+        .checked_div(elapsed)
+        .ok_or(ErrorCode::MathOverflow)?;
+    u64::try_from(avg).map_err(|_| error!(ErrorCode::MathOverflow))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_compute_fee_ceil_rounding() {
-        // 101 * 100 / 10_000 = 1.01 -> ceil = 2
         assert_eq!(compute_fee(101, 100).unwrap(), 2);
-        // 1_000_001 * 100 / 10_000 = 10_000.01 -> ceil = 10_001
         assert_eq!(compute_fee(1_000_001, 100).unwrap(), 10_001);
-        // Exact multiple rounds cleanly without off-by-one
         assert_eq!(compute_fee(1_000_000, 100).unwrap(), 10_000);
-        // Zero stays zero
         assert_eq!(compute_fee(0, 250).unwrap(), 0);
     }
 
@@ -304,17 +359,11 @@ mod tests {
     fn test_opening_and_dynamic_fee_curves() {
         let start = 3_600;
         let cutoff = 7_200 - 300;
-        // Price1h at start_time: opening fee = 250 bps
         assert_eq!(effective_fee_bps(MarketKind::Price1h, start, cutoff, start).unwrap(), 250);
-        // Price1h at start_time + 60s (midpoint): opening fee = 175 bps
         assert_eq!(effective_fee_bps(MarketKind::Price1h, start, cutoff, start + 60).unwrap(), 175);
-        // Price1h at start_time + 120s: decayed to base 100 bps
         assert_eq!(effective_fee_bps(MarketKind::Price1h, start, cutoff, start + 120).unwrap(), 100);
-        // Price1h halfway through 15m dynamic ramp (450s left): 200 bps
         assert_eq!(effective_fee_bps(MarketKind::Price1h, start, cutoff, cutoff - 450).unwrap(), 200);
-        // TrendBinary never charges opening fee
         assert_eq!(effective_fee_bps(MarketKind::TrendBinary, start, cutoff, start).unwrap(), 100);
-        // TrendBinary halfway through 30m dynamic ramp (900s left): 200 bps
         assert_eq!(effective_fee_bps(MarketKind::TrendBinary, start, cutoff, cutoff - 900).unwrap(), 200);
     }
 
@@ -333,5 +382,20 @@ mod tests {
         let (gross_back, sru, srd) = calc_sell(nru, nrd, out).unwrap();
         assert!(gross_back <= 5_000_000);
         assert!((sru as u128) * (srd as u128) >= (nru as u128) * (nrd as u128));
+    }
+
+    #[test]
+    fn test_bond_and_proposer_reward_math() {
+        // clamp(max(10, 1% * vol), 10, 250)
+        assert_eq!(compute_bond(0).unwrap(), 10_000_000);
+        assert_eq!(compute_bond(500_000_000).unwrap(), 10_000_000);
+        assert_eq!(compute_bond(5_000_000_000).unwrap(), 50_000_000);
+        assert_eq!(compute_bond(50_000_000_000).unwrap(), 250_000_000);
+
+        // min(fee_acc, max(5% * fee_acc, 2 USDC))
+        assert_eq!(compute_proposer_reward(0).unwrap(), 0);
+        assert_eq!(compute_proposer_reward(1_000_000).unwrap(), 1_000_000);
+        assert_eq!(compute_proposer_reward(10_000_000).unwrap(), 2_000_000);
+        assert_eq!(compute_proposer_reward(100_000_000).unwrap(), 5_000_000);
     }
 }

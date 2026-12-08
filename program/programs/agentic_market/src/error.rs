@@ -87,7 +87,10 @@ pub enum ErrorCode {
     #[msg("Market trading cutoff has passed")]
     TradingClosed,
 
-    #[msg("Outcome index must be 0 (UP) or 1 (DOWN)")]
+    #[msg("Trading cutoff timestamp has not been reached yet")]
+    CutoffNotReached,
+
+    #[msg("Outcome index is invalid for this instruction")]
     InvalidOutcome,
 
     #[msg("Trade amount is below the 1 USDC minimum")]
@@ -113,4 +116,61 @@ pub enum ErrorCode {
 
     #[msg("Market share conservation invariant violated")]
     MarketConservationViolated,
+
+    #[msg("Evidence CID string must be non-empty and at most 64 bytes")]
+    InvalidEvidenceHash,
+
+    #[msg("Price checkpoint timestamp must be strictly newer than the last recorded checkpoint")]
+    CheckpointNotNewer,
+
+    #[msg("PriceRing feed_id does not match the configured Pyth feed")]
+    PriceRingFeedMismatch,
+
+    #[msg("No adjacent Pyth checkpoints in PriceRing bracket market.end_time")]
+    PriceCheckpointNotBracketing,
+
+    #[msg("Proposed outcome contradicts bracketing Pyth price comparison")]
+    OutcomeMismatchWithOracle,
+
+    #[msg("Market has not reached resolution time yet")]
+    NotYetResolvable,
+
+    #[msg("Market is not in Proposed state")]
+    MarketNotProposed,
+
+    #[msg("Market has already been disputed (only 1 dispute round permitted)")]
+    AlreadyDisputed,
+
+    #[msg("Market is not in Disputed state")]
+    MarketNotDisputed,
+
+    #[msg("Proposer cannot dispute their own proposal")]
+    CannotDisputeOwnProposal,
+
+    #[msg("Dispute window has already closed")]
+    DisputeWindowClosed,
+
+    #[msg("Dispute window is still open")]
+    DisputeWindowOpen,
+
+    #[msg("Disputed market has already been arbitrated")]
+    AlreadyArbitrated,
+
+    #[msg("Required permissionless timeout has not been reached yet")]
+    TimeoutNotReached,
+
+    #[msg("Market has not settled into expected Final or Void state")]
+    MarketNotSettled,
+
+    #[msg("Market proceeds have already been finalized and swept")]
+    MarketAlreadySwept,
+
+    #[msg("Required account for settlement payout was not provided")]
+    MissingAccount,
+
+    #[msg("Per-market pause is strictly one-way and cannot be unpaused")]
+    PauseIsOneWay,
+
+    #[msg("Protocol is not currently paused")]
+    NotPaused,
 }

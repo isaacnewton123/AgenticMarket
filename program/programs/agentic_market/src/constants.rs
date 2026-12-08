@@ -6,11 +6,17 @@ pub const CONFIG_SEED: &[u8] = b"config";
 /// PDA seed prefix for the protocol USDC vault token account.
 pub const VAULT_SEED: &[u8] = b"vault";
 
+/// PDA seed prefix for the Pyth 64-checkpoint price ring buffer.
+pub const PRICE_RING_SEED: &[u8] = b"price_ring";
+
 /// PDA seed prefix for per-market state accounts (paired with the 32-byte market_id).
 pub const MARKET_SEED: &[u8] = b"market";
 
 /// PDA seed prefix for non-transferable per-market trader position accounts.
 pub const POSITION_SEED: &[u8] = b"position";
+
+/// Number of price checkpoints held in `PriceRing`.
+pub const PRICE_RING_SIZE: usize = 64;
 
 /// Native decimals for Solana SPL USDC (1 USDC = 10^6 base units).
 pub const USDC_DECIMALS: u8 = 6;
@@ -84,13 +90,36 @@ pub const MAX_TWAP_WINDOW: i64 = 7_200;
 /// Allowed single-round trend dispute window bounds (6 hours .. 72 hours).
 pub const MIN_DISPUTE_WINDOW: i64 = 21_600;
 pub const MAX_DISPUTE_WINDOW: i64 = 259_200;
+pub const DEFAULT_DISPUTE_WINDOW: i64 = 86_400;
+pub const RAPID_VOID_WINDOW: i64 = 21_600;
 
 /// Allowed resolution source timeout bounds (12 hours .. 7 days).
 pub const MIN_SOURCE_TIMEOUT: i64 = 43_200;
 pub const MAX_SOURCE_TIMEOUT: i64 = 604_800;
 
+/// Permissionless fallback proposal delay after end_time (or pause_time for rapid VOID): 12h.
+pub const FALLBACK_PROPOSE_DELAY: i64 = 43_200;
+
+/// Pause maximum lifetime / auto-expiry duration (72 hours).
+pub const PAUSE_EXPIRY: i64 = 259_200;
+
+/// Arbiter dead-man switch timeout from dispute_time (7 days).
+pub const ARBITER_TIMEOUT: i64 = 604_800;
+
 /// Rolling leaky-bucket window for Vault market seed outflows (7 days).
 pub const LEAK_WINDOW: i64 = 604_800;
+
+/// Proposal & Dispute bond formula constants: clamp(max(10 USDC, 1% * volume), 10, 250).
+pub const BOND_BPS: u64 = 100;
+pub const BOND_FLOOR: u64 = 10_000_000;
+pub const BOND_CAP: u64 = 250_000_000;
+
+/// Fallback proposer reward formula: min(fees, max(5% * fees, 2 USDC)).
+pub const FALLBACK_REWARD_BPS: u64 = 500;
+pub const PROPOSER_REWARD_TARGET: u64 = 2_000_000;
+
+/// Maximum UTF-8 byte length for IPFS CID / evidence hash strings.
+pub const MAX_EVIDENCE_LEN: usize = 64;
 
 /// Maximum allowed clock skew for Pyth publish_time slightly ahead of validator Clock.
 pub const MAX_FUTURE_PUBLISH_SKEW: i64 = 5;
@@ -101,9 +130,10 @@ pub const MAX_ALLOWED_CONF_BPS: u16 = 1_000;
 /// Sentinel amount for `sell` meaning exit 100% of the trader's held shares on that side.
 pub const FULL_EXIT_SENTINEL: u64 = u64::MAX;
 
-/// Binary outcome index constants (0 = UP / Yes, 1 = DOWN / No, 255 = Unset).
+/// Binary outcome index constants (0 = UP / Yes, 1 = DOWN / No, 2 = VOID, 255 = Unset).
 pub const OUTCOME_UP: u8 = 0;
 pub const OUTCOME_DOWN: u8 = 1;
+pub const OUTCOME_VOID: u8 = 2;
 pub const OUTCOME_NONE: u8 = 255;
 
 /// Official Pyth Solana Receiver program ID (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`).

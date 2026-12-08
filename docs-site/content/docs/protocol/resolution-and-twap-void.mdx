@@ -1,63 +1,66 @@
 ---
-title: Resolution, Disputes & TWAP Void
-description: Chainlink 2-call historical bracketing, symmetric 1% bonds, single-round disputes, N-1 packed TWAP Void, and permissionless liveness timeouts.
+title: Resolution, Disputes & Void Settlement
+description: Pyth 64-checkpoint PriceRing bracketing, symmetric 1% volume bonds, single-round disputes, 50/50 arbiter slashes, fallback proposer rewards, 7-day dead-man switch, and cost-basis Void refunds on Solana.
 ---
 
-Every market on Agentic Market has a deterministic settlement path and permissionless timeout backstops so user funds can never be permanently locked (`INV-11`).
-
----
-
-## Price Market Resolution (Chainlink Bracketing)
-
-BTC 1h and 4h markets settle without human or AI judgment after `estimatedEndTime`:
-
-1. **Exact Bracketing Check:** `resolvePriceMarketAndSweep(key, endRoundId, isPhaseRollover)` performs 2 historical Chainlink calls confirming:
-
-$$
-\text{updatedAt}(r) \le \text{estimatedEndTime} < \text{updatedAt}(r_{\text{next}})
-$$
-
-2. **Phase Rollover Support:** When `endRoundId` is the final round of a Chainlink aggregator phase, `isPhaseRollover = true` verifies the first round of the next phase `((phaseId + 1) << 64) | 1`.
-3. **Deterministic Tie Rule (`OD-4`):** `endPrice >= startPrice` resolves **UP (`0`)**; `endPrice < startPrice` resolves **DOWN (`1`)**.
-4. **Stale Feed Backstop:** If Chainlink remains unavailable past `sourceTimeout` (`24h`), anyone can call `voidIfStale()` permissionlessly.
+Every market on Agentic Market (`agentic_market`, Anchor `1.2.2`) has a deterministic settlement path and permissionless timeout backstops so user funds can never be permanently locked (`INV-11`). On Solana, Chainlink aggregators are replaced by **Pyth Pull Oracle (`PriceUpdateV2`)** reads stored in the `PriceRing` PDA.
 
 ---
 
-## Trend Market Resolution & Single-Round Disputes
+## Price Market Resolution (`PriceRing` Bracketing)
 
-1. **Bonded Proposal:** After `cutoffTime`, the Resolver submits `propose(key, outcome, evidenceHash)` posting a symmetric bond (`OD-7`):
+BTC `1h` and `4h` markets settle deterministically after `end_time` using keeper-posted **Pyth BTC/USD** observations:
+
+1. **Keeper `PriceRing` Checkpoints (~120s Cadence):** `post_price_checkpoint` is restricted to `Config.keeper` and writes validated Pyth `PriceUpdateV2` observations (`(timestamp, price, expo)`) into the 64-entry circular `PriceRing` PDA (`seeds = ["price_ring", feed_id]`). Stale, partially verified, non-positive, non-monotonic, or overly wide confidence updates revert automatically.
+2. **Bracketing Checkpoints Around `end_time`:** `propose_outcome` scans `PriceRing` chronologically to verify an adjacent pair `(prev, next)` bracketing `market.end_time`:
 
 $$
-\text{bond} = \text{clamp}\!\left(\max(1\% \times \text{collateral},\ \text{feeAcc}),\ 10\ \text{USDT},\ 250\ \text{USDT}\right)
+t(\text{prev}) \le \text{end\_time} < t(\text{next})
 $$
 
-2. **Permissionless Fallback Proposer:** If the primary Resolver fails to propose within `FALLBACK_PROPOSE_DELAY` (`sourceTimeout / 2`), any external address may propose and earn a solvency-capped reward paid strictly from `feeAcc` (never touching user `collateral`).
-3. **Single-Round Dispute:** Within `disputeWindow` (`24h` default; `6h` for Rapid `VOID` on `Paused` markets), any third party (`msg.sender != proposer`) may post an equal bond to enter `Disputed`. A second dispute always reverts (`AlreadyDisputed`).
-4. **Arbitration & Timeouts:** The Arbiter resolves `Disputed` markets and slashes the losing bond. If the Arbiter stalls past `ARBITER_TIMEOUT` (`7d`), anyone can call `voidIfArbiterTimeout()` to refund bonds and settle at TWAP Void.
+3. **2x Heartbeat Staleness Bound:** `propose_outcome` reverts (`PythPriceStale`) if `end_time - t(prev) > 2 * Config.price_heartbeat_secs`, or if `prev.price <= 0` / exponent mismatch.
+4. **Deterministic Tie Rule (`OD-4`):** `prev.price >= market.start_price` settles **UP (`0`)**; `prev.price < market.start_price` settles **DOWN (`1`)**. Contradicting outcomes revert with `OutcomeMismatchWithOracle`.
 
 ---
 
-## $N-1$ Packed TWAP & Anti-Front-Run Void Settlement
+## Propose, Single-Round Dispute, Arbitrate & Finalize
 
-When a market settles to `Void`, payouts use the frozen historical TWAP rather than last-second spot prices.
-
-- **Virtual Stop Time (`INV-3`):** TWAP accumulation halts strictly at:
+1. **Trading Close (`close_trading`):** Permissionless after `cutoff_time`, advancing TWAP strictly to `cutoff_time` and moving `Active -> Closed` (buys already revert once `now >= cutoff_time`).
+2. **Bonded Proposal (`propose_outcome`):** After `end_time` (or immediately on `Paused` markets when proposing `OUTCOME_VOID = 2`), `Config.resolver` attaches an IPFS CID `evidence_hash` (`<= 64` bytes) and locks an SPL USDC **Proposal Bond**:
 
 $$
-t_{\text{stop}} = \min(\text{block.timestamp},\ \text{key.cutoffTime},\ \text{pauseTime})
+\text{bond} = \operatorname{clamp}\!\left(\max(10\ \text{USDC},\ 1\% \times \text{total\_volume}),\ 10\ \text{USDC},\ 250\ \text{USDC}\right)
 $$
 
-- **64-Checkpoint Lazy Ring Buffer:** Stores only $N-1$ cumulative price accumulators (`1` for binary, `4` for multi-5) at `120s` minimum checkpoint intervals (32 slots binary / 64 slots multi-5).
-- **Anti-Void Front-Running (`INV-4`):** A trader who buys immediately prior to an emergency `pause()` cannot extract positive net arbitrage profit from TWAP Void redemption because payouts use the `30m`–`120m` historical average price and are bounded cleanly.
+3. **Permissionless Fallback Proposer (`end_time + 12h`):** If no proposal arrives by `end_time + 43_200` seconds (or `pause_time + 12h` for `VOID` on paused markets), **any Solana wallet** may call `propose_outcome` posting the same bond and earning a **Proposer Reward** in `finalize_and_sweep`:
+
+$$
+\text{proposer\_reward} = \min\!\left(\text{fees\_collected},\ \max(5\% \times \text{fees\_collected},\ 2\ \text{USDC})\right)
+$$
+
+   Zero/low-fee markets pay `0` or `fees_collected` without ever reverting or touching user collateral.
+4. **Single-Round Dispute (`dispute`):** Before `dispute_deadline` (`24h` default for unresolved windows, or `6h` for rapid `VOID` on paused markets), any third party (`disputer != proposer`) may post an equal **Dispute Bond** and `counter_evidence_hash`, moving `Proposed -> Disputed`. A second dispute always reverts (`AlreadyDisputed`).
+5. **Arbitration (`arbitrate`):** Only `Config.arbiter` may rule a `Disputed` market. When `refund_both_bonds = false`, the losing bond is slashed **50% to the winner** (returning `1.5x` bond to winner) and **50% to `Config.vault_balance`**.
+6. **Permissionless Finalization & Sweep (`finalize_and_sweep`):** Runnable once `now > dispute_deadline`, immediately after `arbitrate`, at the **7-day arbiter dead-man switch** (`dispute_time + 604_800` -> `Void`, returning both bonds with zero slash), or at **72-hour pause expiry** (`pause_time + 259_200` -> `Void`). Locks `Final` or `Void`, credits `Config.vault_balance`, credits the leaky bucket, and leaves exact user obligations in `Market.collateral`.
+
+---
+
+## Redemption, Cost-Basis Void & Pause Rules
+
+- **`redeem` (`Final`):** Unstoppable claim paying winning shares **1:1 in SPL USDC** from the vault and closing `Position` (refunding SOL rent to the trader); losers receive `0` and reclaim rent.
+- **`redeem_void` (`Void`):** Unstoppable exit refunding every trader's `Position.net_cost_basis` with **zero fee** (`full exit`, closing `Position` for rent). If fallback rewards reduce available fees below total cost basis, payouts scale cleanly pro-rata via floor division so `INV-1` never breaks.
+- **`pause` / `unpause` (`72h` Max Auto-Expiry):** Authority-only.
+  - **Per-market `pause(Some(market))`:** Strictly one-way for trading (`unpause` rejects with `PauseIsOneWay`). Blocks `buy`, leaves `sell` and `redeem`/`redeem_void` unblocked, allows rapid `VOID` proposals (`6h` dispute window), and auto-expires to permissionless `Void` after **72 hours**.
+  - **Global `pause(None)`:** Halts new `create_market` and `buy` calls while never blocking `sell`, `redeem`, or `redeem_void`; can be cleared explicitly via `unpause(None)` and **auto-expires after 72 hours**.
 
 ---
 
 ## Hard Liveness Timeouts Summary
 
-| Timeout | Value | Permissionless Unlock |
+| Timeout | Value | Trigger / Unlock |
 | --- | --- | --- |
-| `RAPID_VOID_WINDOW` | `6h` | Fast `VOID` finalization from `Paused` |
-| `disputeWindow` (Trend) | `[6h, 72h]` (`24h` default) | `finalizeAndSweep()` |
-| `sourceTimeout` | `24h` (price) / `72h` (trend) | `voidIfStale()` / `voidIfSourceTimeout()` |
-| `PAUSE_EXPIRY` | `72h` | `voidIfPauseExpired()` |
-| `ARBITER_TIMEOUT` | `7 days` | `voidIfArbiterTimeout()` |
+| `FALLBACK_PROPOSE_DELAY` | `12h` (`43,200s`) | Any wallet can call `propose_outcome` and earn `Proposer Reward` |
+| `RAPID_VOID_WINDOW` | `6h` (`21,600s`) | Fast `VOID` finalization from a `Paused` market |
+| `DEFAULT_DISPUTE_WINDOW` | `24h` (`86,400s`) | Permissionless `finalize_and_sweep` if unchallenged |
+| `PAUSE_EXPIRY` | `72h` (`259,200s`) | Auto-expires global pause; unlocks permissionless `Void` on `Paused` markets |
+| `ARBITER_TIMEOUT` | `7 days` (`604,800s`) | Dead-man switch: permissionless `finalize_and_sweep` to `Void` (bonds refunded) |

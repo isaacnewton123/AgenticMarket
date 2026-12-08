@@ -6,14 +6,15 @@ use anchor_spl::token_2022::spl_token_2022::state::Mint as SplMint2022;
 use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
 use crate::constants::{
-    CONFIG_SEED, MAX_ALLOWED_CONF_BPS, MIN_SEED, PYTH_BTC_USD_FEED_ID, USDC_DECIMALS, VAULT_SEED,
+    CONFIG_SEED, MAX_ALLOWED_CONF_BPS, MIN_SEED, PRICE_RING_SEED, USDC_DECIMALS, VAULT_SEED,
 };
 use crate::error::ErrorCode;
 use crate::events::ConfigInitialized;
-use crate::state::{Config, InitializeParams};
+use crate::state::{Config, InitializeParams, PriceCheckpoint, PriceRing};
 
-/// Initialize the singleton protocol Config PDA and PDA-owned SPL USDC vault.
+/// Initialize the singleton protocol Config PDA, PDA-owned SPL USDC vault, and PriceRing.
 #[derive(Accounts)]
+#[instruction(params: InitializeParams)]
 pub struct Initialize<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
@@ -43,13 +44,24 @@ pub struct Initialize<'info> {
     )]
     pub vault_token_account: Box<InterfaceAccount<'info, TokenAccount>>,
 
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + PriceRing::INIT_SPACE,
+        seeds = [PRICE_RING_SEED, params.pyth_btc_feed_id.as_ref()],
+        bump,
+    )]
+    pub price_ring: Box<Account<'info, PriceRing>>,
+
     pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
 }
 
-/// Validate USDC mint/extension constraints and persist initial Config state.
+/// Validate USDC mint/extension constraints and persist initial Config & PriceRing state.
 pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> Result<()> {
     require!(params.feed_max_staleness > 0, ErrorCode::InvalidMarketParams);
+    require!(params.price_heartbeat_secs > 0, ErrorCode::InvalidMarketParams);
+    require!(params.pyth_btc_feed_id != [0u8; 32], ErrorCode::InvalidMarketParams);
     require!(
         params.max_conf_bps > 0 && params.max_conf_bps <= MAX_ALLOWED_CONF_BPS,
         ErrorCode::InvalidMarketParams
@@ -88,17 +100,31 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> 
     }
 
     let now = Clock::get()?.unix_timestamp;
-    let feed_id = if params.pyth_btc_feed_id == [0u8; 32] {
-        PYTH_BTC_USD_FEED_ID
+    let authority_key = ctx.accounts.authority.key();
+    let keeper = if params.keeper == Pubkey::default() {
+        authority_key
     } else {
-        params.pyth_btc_feed_id
+        params.keeper
+    };
+    let resolver = if params.resolver == Pubkey::default() {
+        authority_key
+    } else {
+        params.resolver
+    };
+    let arbiter = if params.arbiter == Pubkey::default() {
+        authority_key
+    } else {
+        params.arbiter
     };
 
     let config = &mut ctx.accounts.config;
-    config.authority = ctx.accounts.authority.key();
+    config.authority = authority_key;
+    config.keeper = keeper;
+    config.resolver = resolver;
+    config.arbiter = arbiter;
     config.usdc_mint = ctx.accounts.usdc_mint.key();
     config.vault_token_account = ctx.accounts.vault_token_account.key();
-    config.pyth_btc_feed_id = feed_id;
+    config.pyth_btc_feed_id = params.pyth_btc_feed_id;
     config.vault_balance = 0;
     config.bond_balance = 0;
     config.total_fees_collected = 0;
@@ -108,12 +134,26 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> 
     config.leak_used_outflow = 0;
     config.leak_last_updated = now;
     config.feed_max_staleness = params.feed_max_staleness;
+    config.price_heartbeat_secs = params.price_heartbeat_secs;
     config.max_conf_bps = params.max_conf_bps;
     config.paused = false;
+    config.paused_at = 0;
     config.bump = ctx.bumps.config;
     config.vault_bump = ctx.bumps.vault_token_account;
     config.event_seq = 0;
     config._reserved = [0u8; 64];
+
+    let price_ring = &mut ctx.accounts.price_ring;
+    price_ring.config = config.key();
+    price_ring.feed_id = params.pyth_btc_feed_id;
+    price_ring.head = 0;
+    price_ring.count = 0;
+    price_ring.last_timestamp = 0;
+    price_ring.bump = ctx.bumps.price_ring;
+    for cp in price_ring.checkpoints.iter_mut() {
+        *cp = PriceCheckpoint::default();
+    }
+    price_ring._reserved = [0u8; 32];
 
     let seq = config.next_seq()?;
     config.assert_solvency(ctx.accounts.vault_token_account.amount)?;
@@ -122,10 +162,15 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> 
         seq,
         config: config.key(),
         authority: config.authority,
+        keeper: config.keeper,
+        resolver: config.resolver,
+        arbiter: config.arbiter,
         usdc_mint: config.usdc_mint,
         vault_token_account: config.vault_token_account,
+        price_ring: price_ring.key(),
         max_outflow_per_window: config.max_outflow_per_window,
         max_seed_per_market: config.max_seed_per_market,
+        price_heartbeat_secs: config.price_heartbeat_secs,
         timestamp: now,
     });
 

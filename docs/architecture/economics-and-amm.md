@@ -348,3 +348,14 @@ The Foundry suite must include a pure-Solidity reference model and a TypeScript 
 4. Seeding edge cases from §4.
 
 These vectors live in `contract/test/vectors/*.json` and are consumed by both `forge test` and `bun test` in `app/`.
+
+---
+
+## 10. Solana Phase 2 Settlement & Bond Accounting (`program/`)
+
+On branch `solana/full-port`, `agentic_market` (`Anchor 1.2.2`, native 6-decimal SPL USDC, Pyth Pull Oracle) mirrors the V5.0 settlement economics cleanly while replacing EVM Chainlink calls and internal `bondFree` balances with SPL token CPIs and `PriceRing` checkpoints:
+
+- **`PriceRing` Oracle Ring Buffer:** `Config.keeper` calls `post_price_checkpoint` (~120s cadence) storing `(timestamp, price, expo)` in a 64-entry circular PDA (`seeds = ["price_ring", feed_id]`). `propose_outcome` on `Price1h`/`Price4h` locates adjacent checkpoints bracketing `market.end_time` (`prev.timestamp <= end_time < next.timestamp`), enforces `end_time - prev.timestamp <= 2 * price_heartbeat_secs`, and enforces `prev.price >= start_price ? UP : DOWN`.
+- **Bonds & Arbiter Slashing:** Both Proposal and Dispute bonds compute identically as `clamp(max(10 USDC, 1% * total_volume), 10, 250)` USDC via `transfer_checked` into the PDA vault (`Config.bond_balance`). In `arbitrate`, unless `refund_both_bonds = true`, the loser bond splits `50%` to the winner and `50%` to `Config.vault_balance`.
+- **Fallback Reward & Cost-Basis Void:** Past `end_time + 12h` (or `pause_time + 12h` for paused `VOID`), any signer may propose and earn `min(fees_collected, max(5% * fees_collected, 2 USDC))` on `finalize_and_sweep` (paying `0` cleanly when `fees_collected == 0`). `redeem` pays `Final` winners `1:1` and `redeem_void` refunds `Position.net_cost_basis` with zero fees (`void_pool = min(total_net_cost_basis, collateral + net_fees)`).
+- **Liveness Timeouts:** `finalize_and_sweep` unlocks permissionless `Void` (refunding both bonds cleanly) at `dispute_time + 7 days` (Arbiter dead-man switch) and at `pause_time + 72h` (per-market pause expiry), while `Config::is_globally_paused(now)` auto-expires global pause after `72h`.

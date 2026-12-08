@@ -140,3 +140,21 @@ When authoring `contract/test/invariants/EngineHandler.sol`:
 - [ ] Chainlink proxy address, decimals, and heartbeat verified against `https://docs.chain.link/data-feeds/price-feeds/addresses.md`; `answeredInRound` never used.
 - [ ] `Slither` and `Aderyn` report zero unresolved High/Medium findings.
 - [ ] `differential-review` completed on final diff before BSC Testnet (`97`) and BSC Mainnet (`56`) deployments.
+
+---
+
+## 6. Solana Anchor LiteSVM Test Matrix (`program/`, Phases 1–2)
+
+All 19 Rust tests (`4` pure math unit tests + `15` LiteSVM integration suites in `program/programs/agentic_market/tests/agentic_market.rs`) run without Agent ID gates against SPL `token_interface` and mock Pyth `PriceUpdateV2` accounts:
+
+| Test Case | Invariants & Failure Modes Verified |
+| --- | --- |
+| **Phase 1 Core (7 tests + 4 unit)** | FPMM $k$-invariant, `ceil` fees, opening/dynamic curves, cutoff enforcement, `PriceUpdateV2` validation, Trend `[15%, 85%]` / `[10%, 90%]` depth bounds, `min(1.5*seed, 500)` cap & sell relief, `1 USDC` min trade + `u64::MAX` full exit, leaky bucket recovery, unstoppable `sell`. |
+| `test_phase2_full_lifecycle_price_and_redeem` | `close_trading`, keeper `post_price_checkpoint`, bracketing `propose_outcome`, oracle mismatch revert, `finalize_and_sweep`, `1:1` `redeem`, loser zero payout & rent close, `INV-1` solvency. |
+| `test_phase2_void_path_cost_basis_refund` | `OUTCOME_VOID` proposal -> `finalize_and_sweep` -> `redeem_void` exact cost-basis refund (zero fees), `redeem` rejected on `Void` market. |
+| `test_phase2_dispute_win_lose_50_50_split` | Both proposal-upheld and dispute-upheld arbitration; exact `50/50` loser bond split (`1.5x` winner payout, `0.5x` `vault_balance`), immediate post-arbitration `finalize_and_sweep`. |
+| `test_phase2_second_dispute_and_late_dispute_rejected` | Rejects self-disputes, second-round disputes (`AlreadyDisputed`), non-arbiter rulings (`Unauthorized`), and post-deadline disputes (`DisputeWindowClosed`). |
+| `test_phase2_fallback_proposal_and_proposer_reward` | Rejects non-resolver before `end_time + 12h`, awards `min(fees, max(5%*fees, 2 USDC))` at/after `12h`, and handles zero-volume markets (`0` reward) without reverting or touching collateral. |
+| `test_phase2_arbiter_dead_man_switch_7_days` | Rejects before `dispute_time + 7d`; settles `Void` with mutual bond refunds (zero slash) and full `redeem_void` refund at `>= 7d`. |
+| `test_phase2_pause_unpause_and_72h_auto_expiry` | Global & per-market `pause`: blocks `buy`, leaves `sell`/`redeem_void` unblocked, enforces one-way per-market pause (`PauseIsOneWay`), verifies `6h` rapid `VOID` and `72h` auto-expiry. |
+| `test_phase2_stale_pyth_checkpoint_at_resolution_reverts` | Non-keeper checkpoint rejection; rejects bracketing checkpoint older than `2 * price_heartbeat_secs` (`PythPriceStale`). |

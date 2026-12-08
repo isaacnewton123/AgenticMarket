@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Solana Anchor Port — Phase 2 (`solana/full-port`):**
+  - Added `PriceRing` PDA (`64` Pyth `PriceCheckpoint` circular buffer) and extended `Config` / `Market` with settlement, bond, keeper/resolver/arbiter, IPFS CID evidence, and pause auto-expiry metadata.
+  - Implemented all Phase 2 settlement instructions in `agentic_market`: `post_price_checkpoint`, `close_trading`, `propose_outcome` (bracketing `PriceRing` + `2x heartbeat` staleness + `12h` fallback), `dispute` (single-round equal bond), `arbitrate` (`50/50` loser bond split), `finalize_and_sweep` (post-deadline, post-arbitration, 7-day arbiter dead-man switch -> `Void`, 72h pause expiry -> `Void`, fallback `Proposer Reward`), `redeem` (`1:1` + rent close), `redeem_void` (zero-fee cost-basis refund + rent close), and `pause` / `unpause`.
+  - Expanded LiteSVM test suite to **19 total passing tests** (`4` unit + `15` LiteSVM integration tests) and verified zero unresolved issues via `solana-mcp` `program_autofixer`.
+  - Updated [`resolution-and-twap-void.mdx`](docs-site/content/docs/protocol/resolution-and-twap-void.mdx), [`smart-contracts.mdx`](docs-site/content/docs/protocol/smart-contracts.mdx), [`invariants-and-testing.mdx`](docs-site/content/docs/security/invariants-and-testing.mdx), [`smart-contracts-spec.md`](docs/architecture/smart-contracts-spec.md), [`economics-and-amm.md`](docs/architecture/economics-and-amm.md), [`invariants-and-audit-matrix.md`](docs/security/invariants-and-audit-matrix.md), and [`PORTING-NOTES.md`](PORTING-NOTES.md).
+
 - **Solana Anchor Port — Phase 1 (`solana/full-port`, [`docs/adr/0004-solana-port.md`](docs/adr/0004-solana-port.md)):**
   - Scaffolded `program/` on Anchor `1.2.2` / Agave `4.3.2` / Rust `1.89.0` with `LiteSVM` (`0.15.0`).
   - Implemented `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) with PDAs (`Config`, `Market`, `Position`), `initialize`, `fund_vault`, `create_market`, `buy`, and `sell` preserving V5.0 economics from `SPEC-v5.md` (`calc_seed`, `calc_buy`, `calc_sell`, ceil fees, opening & dynamic fee curves, $O(1)$ leaky bucket, native 6-decimal SPL USDC via `token_interface::transfer_checked`, zero-dep Pyth `PriceUpdateV2` oracle validation) and removing the Agent ID gate completely.

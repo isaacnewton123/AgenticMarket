@@ -95,7 +95,7 @@ pub fn handle_sell(
     let market = &mut ctx.accounts.market;
     market
         .state
-        .require_tradable(now, market.start_time, market.cutoff_time)?;
+        .require_tradable_for_sell(now, market.start_time, market.cutoff_time)?;
 
     let position = &mut ctx.accounts.position;
     let held = if outcome == OUTCOME_UP {
@@ -168,7 +168,9 @@ pub fn handle_sell(
             .checked_sub(shares_in)
             .ok_or(ErrorCode::MathOverflow)?;
     }
-    position.net_cost_basis = position.net_cost_basis.saturating_sub(collateral_out);
+    let basis_reduction = position.net_cost_basis.min(collateral_out);
+    position.net_cost_basis = position.net_cost_basis.saturating_sub(basis_reduction);
+    market.total_net_cost_basis = market.total_net_cost_basis.saturating_sub(basis_reduction);
 
     market.assert_invariants()?;
 

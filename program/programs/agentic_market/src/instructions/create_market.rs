@@ -27,7 +27,6 @@ pub struct CreateMarket<'info> {
         bump = config.bump,
         has_one = authority @ ErrorCode::Unauthorized,
         has_one = vault_token_account @ ErrorCode::InvalidMarketParams,
-        constraint = !config.paused @ ErrorCode::ProtocolPaused,
     )]
     pub config: Box<Account<'info, Config>>,
 
@@ -59,6 +58,10 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
     require!(params.market_id == expected_id, ErrorCode::InvalidMarketId);
 
     let now = Clock::get()?.unix_timestamp;
+    require!(
+        !ctx.accounts.config.is_globally_paused(now),
+        ErrorCode::ProtocolPaused
+    );
     require!(
         params.cutoff_time > params.start_time && params.end_time > params.cutoff_time,
         ErrorCode::InvalidTimestamps
@@ -179,23 +182,34 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
     market.collateral = params.seed;
     market.fees_collected = 0;
     market.volume = 0;
+    market.total_net_cost_basis = 0;
+    market.void_pool = 0;
+    market.void_total_basis = 0;
     market.start_price = start_price;
     market.start_price_expo = start_price_expo;
     market.end_price = 0;
     market.twap_cum_up = 0;
     market.twap_last_ts = params.start_time;
+    market.frozen_twap_up = 0;
     market.pause_time = 0;
     market.proposed_outcome = OUTCOME_NONE;
     market.resolved_outcome = OUTCOME_NONE;
     market.proposer = Pubkey::default();
     market.disputer = Pubkey::default();
-    market.propose_time = 0;
+    market.arbiter = config.arbiter;
+    market.proposed_at = 0;
+    market.dispute_deadline = 0;
     market.dispute_time = 0;
-    market.proposer_bond = 0;
-    market.disputer_bond = 0;
-    market.evidence_hash = [0u8; 32];
+    market.proposal_bond = 0;
+    market.dispute_bond = 0;
+    market.is_fallback_proposal = false;
+    market.is_rapid_void = false;
+    market.arbitrated = false;
+    market.swept = false;
     market.bump = ctx.bumps.market;
     market._reserved = [0u8; 64];
+    market.evidence_hash = String::new();
+    market.counter_evidence_hash = String::new();
 
     market.assert_invariants()?;
 

@@ -24,7 +24,6 @@ pub struct Buy<'info> {
         bump = config.bump,
         has_one = usdc_mint @ ErrorCode::InvalidMintDecimals,
         has_one = vault_token_account @ ErrorCode::InvalidMarketParams,
-        constraint = !config.paused @ ErrorCode::ProtocolPaused,
     )]
     pub config: Box<Account<'info, Config>>,
 
@@ -95,6 +94,10 @@ pub fn handle_buy(
     );
 
     let now = Clock::get()?.unix_timestamp;
+    require!(
+        !ctx.accounts.config.is_globally_paused(now),
+        ErrorCode::ProtocolPaused
+    );
     let market_key = ctx.accounts.market.key();
     let trader_key = ctx.accounts.trader.key();
 
@@ -200,6 +203,10 @@ pub fn handle_buy(
             .ok_or(ErrorCode::MathOverflow)?;
     }
     position.net_cost_basis = next_cost_basis;
+    market.total_net_cost_basis = market
+        .total_net_cost_basis
+        .checked_add(collateral_in)
+        .ok_or(ErrorCode::MathOverflow)?;
 
     let config = &mut ctx.accounts.config;
     config.total_market_collateral = config
