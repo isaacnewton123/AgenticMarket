@@ -96,7 +96,7 @@ export function QuoteAndPromptPanel({ market }: { market: MarketDetail }) {
   }
 
   return (
-    <aside className="sticky top-20 space-y-5 rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow sm:p-6">
+    <aside className="space-y-5 rounded-base border-2 border-border bg-secondary-background p-4 shadow-shadow sm:p-6 lg:sticky lg:top-20">
       {/* Buy / Sell Tabs */}
       <div className="grid grid-cols-2 gap-1.5 rounded-base border-2 border-border bg-background p-1">
         <button

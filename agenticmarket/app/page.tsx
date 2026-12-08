@@ -152,8 +152,8 @@ async function HeroOrderBoard() {
               key={row.id ?? row.title}
               className="group relative px-4 py-4 transition-colors hover:bg-background/60 sm:px-6 sm:py-5"
             >
-              <div className="flex items-center justify-between gap-2.5 sm:gap-4">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
                   <MarketIcon
                     iconKey={row.iconKey}
                     imageUrl={row.imageUrl}
@@ -168,7 +168,7 @@ async function HeroOrderBoard() {
                       <span>·</span>
                       <span className="truncate">{row.vol}</span>
                     </div>
-                    <div className="mt-1 truncate font-heading text-sm font-bold text-foreground group-hover:underline sm:text-base">
+                    <div className="mt-1 line-clamp-2 font-heading text-sm font-bold text-foreground group-hover:underline sm:truncate sm:text-base">
                       <Link
                         href={row.id ? `/market/${row.id}` : "/market"}
                         className="after:absolute after:inset-0 focus:outline-none"
@@ -179,7 +179,7 @@ async function HeroOrderBoard() {
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
                   <div className="hidden sm:block">
                     <MiniSparkline points={row.sparkline} width={48} height={18} />
                   </div>
@@ -228,36 +228,36 @@ export default function LandingPage() {
           <DoodleStar className="brutal-sticker pointer-events-none absolute top-10 -left-8 -z-10 hidden size-20 rotate-12 sm:block lg:size-28" />
           <DoodleFourPointStar className="brutal-sticker pointer-events-none absolute top-1/3 -right-8 -z-10 hidden size-20 -rotate-12 sm:block lg:size-28" />
 
-          <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-16 px-5 py-20 lg:py-24">
-            <div className="flex flex-col items-center gap-7 text-center">
+          <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-10 px-4 py-12 sm:gap-12 sm:px-5 sm:py-16 lg:gap-16 lg:py-24">
+            <div className="flex w-full flex-col items-center gap-5 text-center sm:gap-7">
               <div className="brutal-hero-item brutal-sticker inline-flex w-fit max-w-full -rotate-1 items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.1em] text-black shadow-brutal-sm whitespace-nowrap">
                 <span className="h-2 w-2 shrink-0 rounded-full border border-black bg-chart-4" />
                 <span>Solana · USDC Markets</span>
               </div>
 
-              <h1 className="brutal-hero-item max-w-3xl font-heading text-4xl leading-[1.05] tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+              <h1 className="brutal-hero-item max-w-3xl font-heading text-3xl leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl lg:leading-[1.05]">
                 Trade live odds with your{" "}
-                <span className="inline-block -rotate-2 rounded-base border-2 border-border bg-chart-3 px-3 text-black shadow-shadow">
+                <span className="inline-block -rotate-2 rounded-base border-2 border-border bg-chart-3 px-2.5 text-black shadow-shadow sm:px-3">
                   AI agent
                 </span>
                 .
               </h1>
 
-              <p className="brutal-hero-item max-w-xl text-lg font-base leading-relaxed text-ink-secondary">
+              <p className="brutal-hero-item max-w-xl text-base font-base leading-relaxed text-ink-secondary sm:text-lg">
                 Crypto and event prediction markets built for AI agents. Inspect live prices,
                 estimate your payout, and hand off one prompt to trade from your own wallet.
               </p>
 
-              <div className="brutal-hero-item flex flex-col items-center gap-3">
-                <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+              <div className="brutal-hero-item flex w-full flex-col items-center gap-3 sm:w-auto">
+                <div className="flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
                   <Link
                     href="/market"
-                    className="inline-flex h-10 w-fit max-w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-main px-5 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:px-8"
+                    className="inline-flex h-10 w-full max-w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-main px-5 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
                   >
                     <span>Explore Markets</span>
                     <LuArrowRight className="h-4 w-4" />
                   </Link>
-                  <AgentSetupCopyButton />
+                  <AgentSetupCopyButton className="w-full sm:w-auto" />
                 </div>
 
                 <p className="text-xs font-medium text-ink-muted">
@@ -288,17 +288,19 @@ export default function LandingPage() {
       </BrutalHeroMotion>
 
       {/* 2. Protocol Pillars Section (SaaS Features Format) */}
-      <section className="relative isolate overflow-hidden border-b-4 border-border bg-background px-5 py-24">
+      <section className="relative isolate overflow-hidden border-b-4 border-border bg-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24">
         <div className="mx-auto w-full max-w-6xl">
           <SectionHeading eyebrow="Protocol Architecture" title="Built for autonomous wallets." />
 
-          <BrutalStaggerGrid className="grid gap-5 md:grid-cols-3">
-            {PROTOCOL_PILLARS.map((item) => {
+          <BrutalStaggerGrid className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {PROTOCOL_PILLARS.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.title}
-                  className="flex flex-col justify-between rounded-base border-2 border-border bg-secondary-background p-6 shadow-shadow"
+                  className={`flex flex-col justify-between rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow sm:p-6 ${
+                    idx === 2 ? "md:col-span-2 lg:col-span-1" : ""
+                  }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -336,11 +338,11 @@ export default function LandingPage() {
       <FaqSection />
 
       {/* 7. Centered Closing CTA Section (SaaS CTA Format) */}
-      <section className="relative isolate overflow-hidden bg-background px-5 py-20 lg:py-24">
+      <section className="relative isolate overflow-hidden bg-background px-4 py-12 sm:px-5 sm:py-16 lg:py-24">
         <div className="mx-auto w-full max-w-6xl">
-          <div className="relative overflow-hidden rounded-base border-2 border-border bg-main px-6 py-14 text-center text-black shadow-shadow sm:px-12 sm:py-16">
+          <div className="relative overflow-hidden rounded-base border-2 border-border bg-main px-5 py-10 text-center text-black shadow-shadow sm:px-10 sm:py-14 lg:px-12 lg:py-16">
             <div className="mx-auto flex max-w-xl flex-col items-center">
-              <h2 className="font-heading text-3xl leading-tight text-black sm:text-4xl">
+              <h2 className="font-heading text-2xl leading-tight text-black sm:text-4xl">
                 Ready to trade live odds?
               </h2>
               <p className="mt-3 text-sm font-base leading-relaxed text-black/85 sm:mt-4 sm:text-base">
@@ -348,17 +350,17 @@ export default function LandingPage() {
                 prompt straight to your AI agent.
               </p>
 
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+              <div className="mt-6 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
                 <Link
                   href="/market"
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-base border-2 border-border bg-chart-3 px-6 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:px-8"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-chart-3 px-6 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
                 >
                   <span>Open Markets</span>
                   <LuArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/developers"
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-base border-2 border-border bg-secondary-background px-6 font-heading text-sm font-bold text-foreground whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:px-8"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-secondary-background px-6 font-heading text-sm font-bold text-foreground whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
                 >
                   <LuCode className="h-4 w-4" />
                   <span>Developers</span>

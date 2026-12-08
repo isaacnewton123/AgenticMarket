@@ -18,19 +18,21 @@ export function SectionHeading({
   return (
     <div
       className={cn(
-        "mb-14 flex max-w-2xl flex-col gap-4",
+        "mb-8 flex max-w-2xl flex-col gap-3 sm:mb-12 sm:gap-4 lg:mb-14",
         align === "center" ? "mx-auto items-center text-center" : "items-start text-left",
         className,
       )}
     >
-      <p className="text-lg font-heading uppercase tracking-[0.12em] text-chart-3 [paint-order:stroke_fill] [-webkit-text-stroke:2.5px_var(--border)]">
+      <p className="text-sm font-heading uppercase tracking-[0.12em] text-chart-3 [paint-order:stroke_fill] [-webkit-text-stroke:2px_var(--border)] sm:text-base lg:text-lg lg:[-webkit-text-stroke:2.5px_var(--border)]">
         {eyebrow}
       </p>
-      <h2 className="text-balance font-heading text-4xl leading-tight tracking-tight text-foreground sm:text-5xl">
+      <h2 className="text-balance font-heading text-2xl leading-tight tracking-tight text-foreground sm:text-4xl lg:text-5xl">
         {title}
       </h2>
       {description && (
-        <p className="text-lg font-base leading-relaxed text-ink-secondary">{description}</p>
+        <p className="text-sm font-base leading-relaxed text-ink-secondary sm:text-base lg:text-lg">
+          {description}
+        </p>
       )}
     </div>
   );

@@ -44,7 +44,7 @@ export function RoadmapSection() {
   return (
     <section
       id="roadmap"
-      className="relative isolate scroll-mt-16 overflow-hidden border-b-4 border-border bg-background px-5 py-24"
+      className="relative isolate scroll-mt-16 overflow-hidden border-b-4 border-border bg-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24"
     >
       <div className="mx-auto w-full max-w-6xl">
         <SectionHeading
@@ -53,11 +53,11 @@ export function RoadmapSection() {
           description="Every upgrade ships only after formal invariant fuzzing and independent security review."
         />
 
-        <BrutalStaggerGrid className="grid gap-5 md:grid-cols-2">
+        <BrutalStaggerGrid className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {ROADMAP_PHASES.map((step) => (
             <div
               key={step.phase}
-              className={`surface-card p-6 ${step.active ? "ring-2 ring-main" : ""}`}
+              className={`surface-card p-5 sm:p-6 ${step.active ? "ring-2 ring-main" : ""}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-xs font-bold uppercase tracking-wider text-ink-muted">

@@ -37,11 +37,11 @@ const COMMUNITY_LINKS = [
 
 export function Footer() {
   return (
-    <footer className="border-t-4 border-border bg-secondary-background px-5 py-16">
+    <footer className="border-t-4 border-border bg-secondary-background px-4 py-12 sm:px-5 sm:py-16">
       <div className="mx-auto w-full max-w-6xl">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-5">
           {/* Brand + Social Icon Row */}
-          <div className="col-span-2 sm:col-span-3 lg:col-span-2">
+          <div className="sm:col-span-2 lg:col-span-2">
             <Link href="/" className="flex items-center gap-3 font-heading text-xl text-foreground">
               <span className="flex size-8 items-center justify-center rounded-base border-2 border-border bg-main">
                 <Image
@@ -241,7 +241,7 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-14 flex flex-col gap-4 border-t-2 border-border pt-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mt-10 flex flex-col gap-4 border-t-2 border-border pt-6 sm:mt-14 sm:flex-row sm:items-end sm:justify-between">
           <p className="max-w-4xl text-xs leading-relaxed text-ink-muted">
             <strong className="font-bold text-foreground">Risk &amp; Transparency:</strong>{" "}
             Prediction markets involve financial risk, including possible loss of funds on incorrect

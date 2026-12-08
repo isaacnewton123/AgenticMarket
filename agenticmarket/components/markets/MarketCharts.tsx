@@ -465,7 +465,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
   return (
     <section className="surface-card overflow-hidden">
       {/* Top Toolbar: View Switcher + Sub-Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border bg-background/70 px-5 py-3.5 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border bg-background/70 px-4 py-3 sm:px-6 sm:py-3.5">
         <div className="flex items-center gap-2">
           {isPriceMarket ? (
             <div className="inline-flex rounded-base border-2 border-border bg-secondary-background p-0.5 text-xs shadow-brutal-sm">
@@ -582,11 +582,11 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
       </div>
 
       {/* Live Metric Ticker Row */}
-      <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pt-4 pb-2 tabular-nums sm:px-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-3 px-4 pt-3.5 pb-2 tabular-nums sm:px-6 sm:pt-4">
         {activeTab === "price" && isPriceMarket ? (
           <>
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-2xl font-bold tracking-tight text-foreground">
+              <span className="font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
                 {formatUsdPrice(displayPrice)}
               </span>
               <span
@@ -642,7 +642,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
 
       {/* TradingView Lightweight Charts Canvas */}
       <div className="px-2 pb-4 sm:px-3">
-        <div ref={containerRef} className="h-[310px] w-full" />
+        <div ref={containerRef} className="h-[250px] w-full sm:h-[310px]" />
       </div>
     </section>
   );

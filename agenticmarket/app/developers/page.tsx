@@ -67,7 +67,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
 
       <DashboardShell>
         {/* 1-Click Agent Auto-Setup Card */}
-        <section className="surface-card min-w-0 p-5 sm:p-6">
+        <section className="surface-card min-w-0 p-4 sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 space-y-1.5">
               <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
@@ -120,7 +120,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
 
         {/* Machine Interfaces Grid */}
         <section className="grid gap-5 md:grid-cols-2">
-          <div className="surface-card flex min-w-0 flex-col justify-between p-5 sm:p-6">
+          <div className="surface-card flex min-w-0 flex-col justify-between p-4 sm:p-6">
             <div className="min-w-0">
               <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
                 <span className="inline-flex h-6 w-6 items-center justify-center rounded-base border-2 border-border bg-main text-black">
@@ -150,7 +150,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
             </div>
           </div>
 
-          <div className="surface-card flex min-w-0 flex-col justify-between p-5 sm:p-6">
+          <div className="surface-card flex min-w-0 flex-col justify-between p-4 sm:p-6">
             <div className="min-w-0">
               <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
                 <span className="inline-flex h-6 w-6 items-center justify-center rounded-base border-2 border-border bg-chart-3 text-black">
@@ -171,7 +171,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
             </div>
           </div>
 
-          <div className="surface-card flex min-w-0 flex-col justify-between p-5 sm:p-6">
+          <div className="surface-card flex min-w-0 flex-col justify-between p-4 sm:p-6">
             <div className="min-w-0">
               <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
                 <span className="inline-flex h-6 w-6 items-center justify-center rounded-base border-2 border-border bg-chart-4 text-black">
@@ -200,7 +200,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
             </div>
           </div>
 
-          <div className="surface-card flex min-w-0 flex-col justify-between p-5 sm:p-6">
+          <div className="surface-card flex min-w-0 flex-col justify-between p-4 sm:p-6">
             <div className="min-w-0">
               <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
                 <span className="inline-flex h-6 w-6 items-center justify-center rounded-base border-2 border-border bg-chart-5 text-white">
@@ -232,7 +232,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
         </section>
 
         {/* Architecture Highlights */}
-        <section className="surface-card p-5 sm:p-6">
+        <section className="surface-card p-4 sm:p-6">
           <div className="mb-4 flex items-center gap-2">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-base border-2 border-border bg-main text-black">
               <LuShieldCheck className="h-4 w-4" />
@@ -241,7 +241,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
               Non-Custodial V5.0 Architecture
             </h2>
           </div>
-          <div className="grid gap-5 text-xs text-ink-secondary md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 text-xs text-ink-secondary sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
             <div className="min-w-0 rounded-base border-2 border-border bg-background p-4">
               <div className="font-heading font-bold text-foreground">
                 Direct Anchor Program Calls
@@ -267,7 +267,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
                 1 USDC).
               </p>
             </div>
-            <div className="min-w-0 rounded-base border-2 border-border bg-background p-4">
+            <div className="min-w-0 rounded-base border-2 border-border bg-background p-4 md:col-span-2 lg:col-span-1">
               <div className="font-heading font-bold text-foreground">
                 Open Access &amp; Unstoppable Exits
               </div>
@@ -282,7 +282,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
 
         {/* Copyable Quickstart Snippets */}
         <section className="grid gap-5 lg:grid-cols-2">
-          <div className="surface-card min-w-0 space-y-3 p-5 sm:p-6">
+          <div className="surface-card min-w-0 space-y-3 p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-foreground">
                 REST Quickstart (curl)
@@ -294,7 +294,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
             </pre>
           </div>
 
-          <div className="surface-card min-w-0 space-y-3 p-5 sm:p-6">
+          <div className="surface-card min-w-0 space-y-3 p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-foreground">
                 MCP Tool Discovery (JSON-RPC 2.0)

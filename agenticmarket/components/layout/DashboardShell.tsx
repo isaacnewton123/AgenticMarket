@@ -12,7 +12,7 @@ export function DashboardShell({
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-6xl flex-col gap-5 px-5 py-6 pb-20 sm:py-8 sm:pb-24",
+        "mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 pb-20 sm:px-5 sm:py-8 sm:pb-24",
         className,
       )}
     >

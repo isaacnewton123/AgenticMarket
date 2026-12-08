@@ -204,7 +204,7 @@ export function MarketDirectory({
     <section className="flex flex-col gap-5">
       {/* Dashboard 4-Card StatGrid */}
       {!apiOffline && (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4">
           <Card size="sm" className="min-w-0 bg-secondary-background">
             <CardContent className="flex flex-col gap-2">
               <div className="flex min-h-6 items-center justify-between gap-2">
@@ -213,7 +213,7 @@ export function MarketDirectory({
                   <LuTrendingUp className="h-4 w-4" />
                 </span>
               </div>
-              <p className="font-heading text-3xl text-foreground tabular-nums">
+              <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
                 {stats.activeCount}
               </p>
             </CardContent>
@@ -227,7 +227,7 @@ export function MarketDirectory({
                   <LuChartNoAxesColumnIncreasing className="h-4 w-4" />
                 </span>
               </div>
-              <p className="font-heading text-3xl text-foreground tabular-nums">
+              <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
                 {formatCompactUsdt(stats.totalVolumeUnits)}
               </p>
             </CardContent>
@@ -241,7 +241,7 @@ export function MarketDirectory({
                   <LuLayers className="h-4 w-4" />
                 </span>
               </div>
-              <p className="font-heading text-3xl text-foreground tabular-nums">
+              <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
                 {formatCompactUsdt(stats.totalLiquidityUnits)}
               </p>
             </CardContent>
@@ -265,7 +265,7 @@ export function MarketDirectory({
 
       {/* Search, Category Sticker Pills & Sort Panel */}
       <div className="surface-card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {CATEGORIES.map((cat) => {
             const active = category === cat.id;
             return (
@@ -273,7 +273,7 @@ export function MarketDirectory({
                 key={cat.id}
                 type="button"
                 onClick={() => setCategory(cat.id)}
-                className={`inline-flex h-9 w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-3 text-xs font-bold whitespace-nowrap transition-all ${
+                className={`inline-flex h-8 w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-2.5 text-xs font-bold whitespace-nowrap transition-all sm:h-9 sm:px-3 ${
                   active
                     ? "bg-main text-black shadow-brutal-sm"
                     : "bg-background text-foreground hover:bg-chart-3 hover:text-black"
@@ -293,8 +293,8 @@ export function MarketDirectory({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+        <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center lg:w-auto">
+          <div className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
             <LuSearch className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-foreground" />
             <Input
               type="search"
@@ -309,7 +309,7 @@ export function MarketDirectory({
             value={sortMode}
             onChange={(e) => setSortMode(e.target.value as SortMode)}
             aria-label="Sort markets"
-            className="h-9 cursor-pointer rounded-base border-2 border-border bg-secondary-background px-3 text-sm font-base text-foreground focus:ring-2 focus:ring-border focus:outline-none"
+            className="h-9 w-full cursor-pointer rounded-base border-2 border-border bg-secondary-background px-3 text-sm font-base text-foreground focus:ring-2 focus:ring-border focus:outline-none sm:w-auto"
           >
             <option value="live">Live Now</option>
             <option value="endingSoon">Ending Soon</option>

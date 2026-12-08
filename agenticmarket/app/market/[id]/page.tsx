@@ -106,7 +106,7 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
     <div>
       {/* Dashboard Top Toolbar: Breadcrumb, Status, Watch & Share */}
       <div className="border-b-2 border-border bg-secondary-background">
-        <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+        <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
           <nav
             className="flex items-center gap-1.5 rounded-base border-2 border-border bg-background px-3 py-1 text-xs font-bold text-foreground"
             aria-label="Breadcrumb"
@@ -133,12 +133,12 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
       </div>
 
       <DashboardShell className="pb-24 lg:pb-20">
-        {/* Main 2-Column Dashboard Layout */}
-        <div className="grid gap-5 lg:grid-cols-12">
-          {/* Left Column: Header + KPI Stat Row + Interactive Charts + Recent Activity + Rules */}
+        {/* Responsive 2-Column Dashboard Grid: chart -> trade panel -> activity on mobile/tablet; 2-col sticky sidebar on lg+ */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:items-start">
+          {/* 1. Header + KPI Stat Row + Interactive Charts */}
           <div className="flex min-w-0 flex-col gap-5 lg:col-span-7 xl:col-span-8">
-            <section className="surface-card space-y-5 p-5 sm:p-6">
-              <div className="flex items-start gap-4">
+            <section className="surface-card space-y-5 p-4 sm:p-6">
+              <div className="flex items-start gap-3 sm:gap-4">
                 <MarketIcon
                   iconKey={market.iconKey}
                   imageUrl={market.imageUrl}
@@ -148,7 +148,7 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
                   size="lg"
                 />
                 <div className="min-w-0 flex-1">
-                  <h1 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                  <h1 className="font-heading text-lg font-bold tracking-tight text-foreground sm:text-2xl">
                     {market.title}
                   </h1>
                 </div>
@@ -156,8 +156,8 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
 
               {/* Dashboard Key Stats Strip */}
               <div
-                className={`grid grid-cols-2 gap-3 border-t-2 border-border pt-5 text-xs tabular-nums ${
-                  hasTargetPrice ? "sm:grid-cols-4" : "sm:grid-cols-3"
+                className={`grid grid-cols-2 gap-3 border-t-2 border-border pt-4 text-xs tabular-nums sm:pt-5 ${
+                  hasTargetPrice ? "md:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"
                 }`}
               >
                 <div className="min-w-0 rounded-base border-2 border-border bg-background p-3">
@@ -204,8 +204,18 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
               initialHistory={initialHistory}
               initialPriceFeed={initialPriceFeed}
             />
+          </div>
 
-            {/* Live Recent Activity / Trade Tape */}
+          {/* 2. Trade Preview & Agent Prompt Handoff (appears directly under charts on <lg, sticky right column on lg+) */}
+          <div
+            id="trade-panel"
+            className="min-w-0 scroll-mt-20 lg:sticky lg:top-20 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 xl:col-span-4 xl:col-start-9"
+          >
+            <QuoteAndPromptPanel market={market} />
+          </div>
+
+          {/* 3. Live Recent Activity + Resolution Rules + On-Chain Proof */}
+          <div className="flex min-w-0 flex-col gap-5 lg:col-span-7 xl:col-span-8">
             <RecentActivity
               marketId={market.marketId}
               outcomes={market.outcomes}
@@ -215,11 +225,6 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
             <ResolutionRulesCard market={market} />
 
             <TechnicalProofDrawer market={market} />
-          </div>
-
-          {/* Right Column: Sticky Trade Preview & Agent Prompt Handoff */}
-          <div id="trade-panel" className="min-w-0 scroll-mt-20 lg:col-span-5 xl:col-span-4">
-            <QuoteAndPromptPanel market={market} />
           </div>
         </div>
       </DashboardShell>

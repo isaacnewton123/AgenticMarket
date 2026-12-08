@@ -50,11 +50,11 @@ export function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 border-b-4 border-border bg-secondary-background">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-5">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-5">
           <Link
             href="/"
             onClick={() => setMobileMenuOpen(false)}
-            className="group flex shrink-0 items-center gap-3 font-heading text-xl font-bold text-foreground whitespace-nowrap"
+            className="group flex shrink-0 items-center gap-2 font-heading text-base font-bold text-foreground whitespace-nowrap sm:gap-2.5 sm:text-lg lg:gap-3 lg:text-xl"
           >
             <span className="flex size-8 shrink-0 items-center justify-center rounded-base border-2 border-border bg-main transition-transform group-hover:-rotate-3">
               <Image
@@ -78,7 +78,7 @@ export function Navbar() {
           </Link>
 
           <nav
-            className="hidden items-center gap-6 text-sm font-base md:flex lg:gap-8"
+            className="hidden items-center gap-4 text-sm font-base md:flex lg:gap-8"
             aria-label="Primary"
           >
             {NAV_ITEMS.map(({ href, label }) => {
@@ -97,27 +97,27 @@ export function Navbar() {
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 lg:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:gap-3">
             {/* Desktop Command Palette Trigger */}
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Search markets, pages, or agent addresses"
-              className="hidden h-9 cursor-pointer items-center gap-2 rounded-base border-2 border-border bg-background px-3 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm sm:inline-flex"
+              className="hidden h-9 cursor-pointer items-center gap-2 rounded-base border-2 border-border bg-background px-3 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm lg:inline-flex"
             >
               <LuSearch className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Search markets…</span>
+              <span>Search markets…</span>
               <kbd className="rounded border-2 border-border bg-secondary-background px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground">
                 ⌘K
               </kbd>
             </button>
 
-            {/* Mobile Search Icon */}
+            {/* Mobile & Tablet Search Icon */}
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open search"
-              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-background text-foreground shadow-brutal-sm brutal-press-sm sm:hidden"
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-base border-2 border-border bg-background text-foreground shadow-brutal-sm brutal-press-sm lg:hidden"
             >
               <LuSearch className="h-4 w-4" />
             </button>
@@ -126,7 +126,7 @@ export function Navbar() {
 
             <Link
               href="/developers"
-              className={`hidden h-9 items-center gap-1.5 rounded-base border-2 border-border px-3 text-sm font-heading whitespace-nowrap shadow-shadow brutal-press md:inline-flex ${
+              className={`hidden h-9 items-center gap-1.5 rounded-base border-2 border-border px-2.5 text-xs font-heading whitespace-nowrap shadow-shadow brutal-press md:inline-flex lg:px-3 lg:text-sm ${
                 pathname === "/developers"
                   ? "bg-chart-3 text-black"
                   : "bg-main text-main-foreground"
@@ -162,7 +162,7 @@ export function Navbar() {
         {mobileMenuOpen && (
           <div className="border-t-4 border-border bg-secondary-background md:hidden">
             <nav
-              className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-5 py-4"
+              className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-4 sm:px-5"
               aria-label="Mobile navigation"
             >
               {NAV_ITEMS.map(({ href, label, icon: Icon }) => {

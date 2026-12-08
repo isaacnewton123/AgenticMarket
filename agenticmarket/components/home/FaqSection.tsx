@@ -36,7 +36,7 @@ export function FaqSection() {
     <BrutalReveal>
       <section
         id="faq"
-        className="bg-brutal-grid scroll-mt-16 border-b-4 border-border bg-secondary-background px-5 py-24"
+        className="bg-brutal-grid scroll-mt-16 border-b-4 border-border bg-secondary-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24"
       >
         <div className="mx-auto grid w-full max-w-6xl gap-8 lg:grid-cols-[1fr_1.5fr] lg:gap-12">
           <div className="contents lg:flex lg:flex-col">
@@ -47,10 +47,10 @@ export function FaqSection() {
               align="left"
               className="mb-4 lg:mb-8"
             />
-            <div className="order-last rounded-base border-2 border-border bg-background p-6 shadow-shadow lg:order-0">
+            <div className="order-last rounded-base border-2 border-border bg-background p-5 shadow-shadow sm:p-6 lg:order-0">
               <Link
                 href="/developers"
-                className="inline-flex h-10 items-center justify-center rounded-base border-2 border-border bg-secondary-background px-4 font-heading text-sm font-bold text-foreground shadow-shadow brutal-press"
+                className="inline-flex h-10 w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background px-4 font-heading text-sm font-bold text-foreground shadow-shadow brutal-press sm:w-auto"
               >
                 Explore Developer Hub →
               </Link>
@@ -63,11 +63,11 @@ export function FaqSection() {
                 key={item.question}
                 className="group overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow"
               >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-main p-4 text-left font-heading text-base font-bold text-black transition-colors group-open:border-b-2 group-open:border-border">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-main p-3.5 text-left font-heading text-sm font-bold text-black transition-colors group-open:border-b-2 group-open:border-border sm:p-4 sm:text-base">
                   <span>{item.question}</span>
                   <LuChevronDown className="size-5 shrink-0 transition-transform duration-200 group-open:rotate-180" />
                 </summary>
-                <div className="bg-secondary-background p-4 text-base font-base leading-relaxed text-ink-secondary">
+                <div className="bg-secondary-background p-3.5 text-sm font-base leading-relaxed text-ink-secondary sm:p-4 sm:text-base">
                   {item.answer}
                 </div>
               </details>

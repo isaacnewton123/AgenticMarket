@@ -14,12 +14,12 @@ export function MobileTradeBar({ market }: { market: MarketDetail }) {
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-border bg-secondary-background px-4 py-3 shadow-[0_-4px_0_0_var(--border)] lg:hidden">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5 font-mono text-xs font-bold tabular-nums">
-          <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-4 px-2 py-1 text-black whitespace-nowrap">
+          <span className="inline-flex w-fit max-w-[108px] truncate items-center rounded-base border-2 border-border bg-chart-4 px-2 py-1 text-black whitespace-nowrap sm:max-w-none">
             {market.outcomes[0]} {formatCents(market.spotPrices[0])}
           </span>
-          <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-2 px-2 py-1 text-white whitespace-nowrap">
+          <span className="inline-flex w-fit max-w-[108px] truncate items-center rounded-base border-2 border-border bg-chart-2 px-2 py-1 text-white whitespace-nowrap sm:max-w-none">
             {market.outcomes[1]} {formatCents(market.spotPrices[1])}
           </span>
         </div>

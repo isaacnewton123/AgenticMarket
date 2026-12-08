@@ -85,7 +85,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay px-4 pt-[12vh] backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay px-3 pt-[8vh] backdrop-blur-xs sm:px-4 sm:pt-[12vh]"
       role="dialog"
       aria-modal="true"
       aria-label="Search markets, pages, or agent addresses"
@@ -191,7 +191,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         </div>
 
         {/* Keyboard Hints Footer */}
-        <div className="flex items-center justify-between border-t-2 border-border bg-background px-4 py-2 text-[11px] font-bold text-ink-secondary">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-border bg-background px-3 py-2 text-[11px] font-bold text-ink-secondary sm:px-4">
           <div className="flex items-center gap-3">
             <span>
               <kbd className="rounded border-2 border-border bg-secondary-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">

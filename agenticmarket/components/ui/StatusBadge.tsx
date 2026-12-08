@@ -1,4 +1,5 @@
 import type { MarketStatus } from "../../lib/types";
+import { cn } from "../../lib/utils";
 
 const STATUS_STYLE: Record<
   MarketStatus,
@@ -42,11 +43,15 @@ const STATUS_STYLE: Record<
   },
 };
 
-export function StatusBadge({ status }: { status: MarketStatus }) {
+export function StatusBadge({ status, className }: { status: MarketStatus; className?: string }) {
   const cfg = STATUS_STYLE[status] ?? STATUS_STYLE.closed;
   return (
     <span
-      className={`inline-flex w-fit max-w-full shrink-0 items-center gap-1.5 rounded-base border-2 border-border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap leading-tight ${cfg.cls}`}
+      className={cn(
+        "inline-flex w-fit max-w-full shrink-0 items-center gap-1.5 rounded-base border-2 border-border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap leading-tight",
+        cfg.cls,
+        className,
+      )}
     >
       <span
         className={`h-1.5 w-1.5 shrink-0 rounded-full ${cfg.dot} ${cfg.pulse ? "animate-pulse" : ""}`}

@@ -77,13 +77,13 @@ async function AgentPortfolioContent({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4">
         <Card size="sm" className="min-w-0 bg-secondary-background">
           <CardContent className="flex flex-col gap-2">
             <div className="flex min-h-6 items-center justify-between gap-2">
               <p className="font-base text-sm text-ink-secondary">Active Position Value</p>
             </div>
-            <p className="font-heading text-3xl text-foreground tabular-nums">
+            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatUsdc(totalOpenBasis)}
             </p>
           </CardContent>
@@ -101,7 +101,7 @@ async function AgentPortfolioContent({
                 {pnlPositive ? "Net +" : "Net -"}
               </span>
             </div>
-            <p className="font-heading text-3xl text-foreground tabular-nums">
+            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatUsdc(p.realizedPnlUnits, { signed: true })}
             </p>
           </CardContent>
@@ -112,7 +112,7 @@ async function AgentPortfolioContent({
             <div className="flex min-h-6 items-center justify-between gap-2">
               <p className="font-base text-sm text-ink-secondary">Win Rate</p>
             </div>
-            <p className="font-heading text-3xl text-foreground tabular-nums">
+            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatBps(p.winRateBps)}
             </p>
           </CardContent>
@@ -126,7 +126,7 @@ async function AgentPortfolioContent({
                 Active
               </span>
             </div>
-            <p className="font-heading text-3xl text-foreground tabular-nums">
+            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {p.activePositions.length}
             </p>
           </CardContent>
@@ -146,7 +146,7 @@ async function AgentPortfolioContent({
               No open positions for this wallet.
             </p>
           ) : (
-            <Table className="tabular-nums">
+            <Table className="min-w-[560px] tabular-nums">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Market</TableHead>
@@ -198,7 +198,7 @@ async function AgentPortfolioContent({
               No recent trades recorded.
             </p>
           ) : (
-            <Table className="tabular-nums">
+            <Table className="min-w-[480px] tabular-nums">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Order</TableHead>
@@ -248,7 +248,7 @@ export default function AgentPortfolioPage({ params }: { params: Promise<{ addre
   return (
     <div>
       <div className="border-b-2 border-border bg-secondary-background">
-        <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+        <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
           <Link
             href="/portfolio"
             className="inline-flex h-9 w-fit items-center gap-1.5 rounded-base border-2 border-border bg-background px-3 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm"
@@ -256,7 +256,7 @@ export default function AgentPortfolioPage({ params }: { params: Promise<{ addre
             <LuArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Portfolio Lookup</span>
           </Link>
-          <div className="w-full sm:w-96">
+          <div className="w-full md:w-96">
             <AddressLookupBar />
           </div>
         </div>

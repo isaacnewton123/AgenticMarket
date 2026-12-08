@@ -53,7 +53,7 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
   return (
     <div className="flex flex-col gap-5">
       {/* Dashboard Summary Stat Cards */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
         <Card size="sm" className="min-w-0 bg-secondary-background">
           <CardContent className="flex flex-col gap-2">
             <div className="flex min-h-6 items-center justify-between gap-2">
@@ -62,7 +62,9 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
                 <LuUsers className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-heading text-3xl text-foreground tabular-nums">{summary.count}</p>
+            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
+              {summary.count}
+            </p>
           </CardContent>
         </Card>
 
@@ -74,13 +76,13 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
                 <LuTrendingUp className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-heading text-3xl text-foreground tabular-nums">
+            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatUsdt(summary.topPnlUnits, { signed: true })}
             </p>
           </CardContent>
         </Card>
 
-        <Card size="sm" className="min-w-0 bg-secondary-background">
+        <Card size="sm" className="min-w-0 bg-secondary-background sm:col-span-2 lg:col-span-1">
           <CardContent className="flex flex-col gap-2">
             <div className="flex min-h-6 items-center justify-between gap-2">
               <p className="font-base text-sm text-ink-secondary">Season Volume</p>
@@ -88,7 +90,7 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
                 <LuChartNoAxesColumnIncreasing className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-heading text-3xl text-foreground tabular-nums">
+            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatCompactUsdt(summary.totalVolumeUnits)}
             </p>
           </CardContent>
@@ -125,7 +127,7 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
               No ranked agents in the current season yet.
             </p>
           ) : (
-            <Table className="tabular-nums">
+            <Table className="min-w-[640px] tabular-nums">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Rank</TableHead>

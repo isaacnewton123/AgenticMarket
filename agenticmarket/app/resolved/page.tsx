@@ -34,9 +34,9 @@ async function ResolvedList() {
   return (
     <div className="flex flex-col gap-5">
       {res.data.items.map((item) => (
-        <div key={item.marketId} className="surface-card brutal-press p-5 sm:p-6">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-start gap-3">
+        <div key={item.marketId} className="surface-card brutal-press p-4 sm:p-6">
+          <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+            <div className="flex min-w-0 items-start gap-3">
               <MarketIcon
                 iconKey={item.iconKey}
                 imageUrl={item.imageUrl}
@@ -45,8 +45,8 @@ async function ResolvedList() {
                 title={item.title}
                 size="sm"
               />
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={item.status} />
                   {item.settledAt && (
                     <span className="font-mono text-[11px] text-ink-muted">
@@ -56,15 +56,15 @@ async function ResolvedList() {
                 </div>
                 <Link
                   href={`/market/${item.marketId}`}
-                  className="block text-[15px] font-semibold tracking-[-0.01em] text-ink transition-colors hover:text-accent"
+                  className="block break-words text-sm font-semibold tracking-[-0.01em] text-ink transition-colors hover:text-accent sm:text-[15px]"
                 >
                   {item.title}
                 </Link>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-5 text-xs tabular-nums">
-              <div className="text-right">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t-2 border-border pt-3 text-xs tabular-nums md:justify-end md:border-t-0 md:pt-0">
+              <div className="text-left md:text-right">
                 <div className="text-[11px] font-bold uppercase text-ink-muted">Result</div>
                 {item.status === "final" && item.outcome !== null ? (
                   <span className="mt-0.5 inline-flex w-fit items-center rounded-base border border-border bg-chart-4 px-2 py-0.5 font-bold text-black whitespace-nowrap">
@@ -81,7 +81,7 @@ async function ResolvedList() {
               </div>
 
               {item.endPrice && item.endPrice !== "0" && (
-                <div className="text-right">
+                <div className="text-left md:text-right">
                   <div className="text-[11px] font-bold uppercase text-ink-muted">Final Price</div>
                   <div className="font-mono font-bold text-foreground">
                     {formatOraclePrice8(item.endPrice)}

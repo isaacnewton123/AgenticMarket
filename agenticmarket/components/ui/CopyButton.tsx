@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LuCheck, LuCopy } from "react-icons/lu";
+import { cn } from "../../lib/utils";
 import { useToast } from "./ToastProvider";
 
 export interface CopyButtonProps {
@@ -27,7 +28,7 @@ export function CopyButton({
   copiedLabel = "Copied",
   toastMessage = "Copied to clipboard",
   variant = "default",
-  className = "",
+  className,
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
@@ -47,7 +48,11 @@ export function CopyButton({
     <button
       type="button"
       onClick={handleCopy}
-      className={`inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${VARIANT_CLASSES[variant]} ${className}`}
+      className={cn(
+        "inline-flex w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all",
+        VARIANT_CLASSES[variant],
+        className,
+      )}
       aria-label={copied ? copiedLabel : label}
     >
       {copied ? (

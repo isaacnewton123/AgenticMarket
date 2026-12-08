@@ -29,7 +29,7 @@ export function MarketCard({ market, nowSec }: { market: MarketSummary; nowSec: 
   const categoryLabel = CATEGORY_LABEL[market.category] ?? "Market";
 
   return (
-    <div className="surface-card brutal-press group relative flex min-w-0 flex-col justify-between p-5">
+    <div className="surface-card brutal-press group relative flex min-w-0 flex-col justify-between p-4 sm:p-5">
       <div className="min-w-0 space-y-4">
         {/* Top Row: Category Badge + Status + Countdown + Watch/Share */}
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -41,7 +41,7 @@ export function AddressLookupBar({ initialAddress = "" }: { initialAddress?: str
         </div>
         <button
           type="submit"
-          className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-base border-2 border-border bg-main px-5 font-heading text-xs font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press-sm"
+          className="inline-flex h-10 w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-base border-2 border-border bg-main px-5 font-heading text-xs font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press-sm sm:w-auto"
         >
           Track Wallet
         </button>
