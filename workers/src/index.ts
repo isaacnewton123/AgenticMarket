@@ -1,7 +1,9 @@
 import { loadWorkerConfig, type WorkerMode } from "./config/env.ts";
 import { createWorkerRpcPool, parseSolanaKeypair } from "./lib/rpc-pool.ts";
 import { runArbiterTick } from "./services/arbiter.ts";
-import { DraftVetoQueue, runCuratorTick, runResolverTick } from "./services/curator-resolver.ts";
+import { runCuratorDraftTick } from "./services/curator-drafter.ts";
+import { runResolverTick } from "./services/curator-resolver.ts";
+import { PersistentCuratorDraftStore } from "./services/curator-store.ts";
 import {
   createRpcFaucetChainAdapter,
   DemoFaucetService,
@@ -190,36 +192,29 @@ async function run() {
   }
 
   if (mode === "curator") {
-    const authorityKeypair = config.authorityKeypairRaw
-      ? parseSolanaKeypair(config.authorityKeypairRaw)
-      : null;
-    const resolverKeypair = config.resolverKeypairRaw
-      ? parseSolanaKeypair(config.resolverKeypairRaw)
-      : authorityKeypair;
-    if (!dryRun && !authorityKeypair && !resolverKeypair) {
-      throw new Error(
-        "AUTHORITY_KEYPAIR or RESOLVER_KEYPAIR is required in --mode=curator (unless --dry-run).",
-      );
-    }
-    const queue = new DraftVetoQueue();
+    // Security invariant (P3): --mode=curator NEVER loads private keys, NEVER signs,
+    // and NEVER auto-launches markets. Approved drafts are launched manually via operator CLI.
+    const store = new PersistentCuratorDraftStore(config.curatorDraftsPath);
     console.log(
       JSON.stringify({
         type: "CURATOR_READY",
         mode,
-        metadataPath: config.marketMetadataPath,
-        specsPath: config.curatorSpecsPath,
+        draftsPath: config.curatorDraftsPath || "(in-memory)",
+        draftIntervalSec: config.curatorDraftIntervalSec,
+        maxPendingDrafts: config.curatorMaxPendingDrafts,
+        maxLlmCallsPerTick: config.curatorMaxLlmCallsPerTick,
         llmTiersConfigured: config.llmTiers.map((t) => t.name),
-        queuedDrafts: queue.list().length,
+        pendingDrafts: store.countPending(),
+        totalDrafts: store.list().length,
+        autoLaunch: false,
       }),
     );
 
     const tick = async () => {
-      const res = await runCuratorTick({
+      const res = await runCuratorDraftTick({
         rpcPool,
         config,
-        authorityKeypair,
-        resolverKeypair,
-        queue,
+        store,
         dryRun,
       });
       console.log(JSON.stringify({ type: "CURATOR_TICK", ...res }));
