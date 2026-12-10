@@ -46,6 +46,7 @@ export interface WorkerConfig {
   minKeeperSolLamports: bigint;
   activeFloatUnits: bigint;
   alertWebhookUrl: string | null;
+  apiBaseUrl: string | null;
   llmTiers: LlmTierConfig[];
   llmTimeoutMs: number;
   faucetHost: string;
@@ -224,6 +225,7 @@ export function loadWorkerConfig(
     minKeeperSolLamports: parseBigIntEnv(env.MIN_KEEPER_SOL_LAMPORTS, 50_000_000n),
     activeFloatUnits: parseBigIntEnv(env.ACTIVE_FLOAT_UNITS, 1_120_000_000n),
     alertWebhookUrl: env.ALERT_WEBHOOK_URL?.trim() || null,
+    apiBaseUrl: env.API_BASE_URL?.trim() || null,
     llmTiers,
     llmTimeoutMs: parseIntEnv(env.LLM_TIMEOUT_MS, 30_000, 1000),
     faucetHost: env.FAUCET_HOST?.trim() || "127.0.0.1",

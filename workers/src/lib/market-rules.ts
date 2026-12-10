@@ -59,16 +59,22 @@ export function computeSolanaMarketId(params: CreateMarketParamsInput): `0x${str
 export function buildPriceMarketParams(params: {
   horizon: "1h" | "4h";
   startTime: number;
+  cutoffTime?: number;
+  endTime?: number;
   seedUnits?: bigint;
   rules: CanonicalMarketRules;
 }): CreateMarketParamsInput {
   const is1h = params.horizon === "1h";
+  const period = is1h ? 3600 : 14_400;
+  const cutoffLead = is1h ? 1200 : 3600;
+  const endTime = params.endTime ?? params.startTime + period;
+  const cutoffTime = params.cutoffTime ?? endTime - cutoffLead;
   const seedUnits = params.seedUnits ?? 30n * UNIT;
   return {
     kind: is1h ? "Price1h" : "Price4h",
     startTime: params.startTime,
-    cutoffTime: params.startTime + (is1h ? 2400 : 10_800),
-    endTime: params.startTime + (is1h ? 3600 : 14_400),
+    cutoffTime,
+    endTime,
     disputeWindow: 0,
     sourceTimeout: 86_400,
     twapWindow: is1h ? 1800 : 3600,

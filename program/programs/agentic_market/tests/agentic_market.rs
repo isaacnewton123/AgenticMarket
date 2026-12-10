@@ -2,9 +2,9 @@ use agentic_market::{
     constants::{
         ARBITER_TIMEOUT, BALANCED_PROB_BPS, CONFIG_SEED, FALLBACK_PROPOSE_DELAY,
         FULL_EXIT_SENTINEL, MARKET_SEED, MIN_DISPUTE_WINDOW, MIN_SOURCE_TIMEOUT, OUTCOME_DOWN,
-        OUTCOME_UP, OUTCOME_VOID, PAUSE_EXPIRY, PERIOD_1H, POSITION_SEED, PRICE_RING_SEED,
-        PYTH_BTC_USD_FEED_ID, PYTH_PRICE_UPDATE_V2_DISCRIMINATOR, PYTH_RECEIVER_PROGRAM_ID,
-        RAPID_VOID_WINDOW, UNIT, USDC_DECIMALS, VAULT_SEED,
+        OUTCOME_UP, OUTCOME_VOID, PAUSE_EXPIRY, PERIOD_1H, PERIOD_4H, POSITION_SEED,
+        PRICE_RING_SEED, PYTH_BTC_USD_FEED_ID, PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+        PYTH_RECEIVER_PROGRAM_ID, RAPID_VOID_WINDOW, UNIT, USDC_DECIMALS, VAULT_SEED,
     },
     events::{
         ConfigInitialized, MarketArbitrated, MarketCreated, MarketFinalized, MarketSwept,
@@ -1997,6 +1997,107 @@ fn test_oracle_sniper_guard_litesvm() {
     .unwrap();
     env.sell(mkt, &trader, ata, OUTCOME_UP, 2 * ONE_USDC, 1)
         .unwrap();
+
+    env.assert_global_solvency();
+}
+
+#[test]
+fn test_early_open_price_markets_tradable_at_cutoff() {
+    let mut env = TestEnv::new(2_000 * ONE_USDC, 500 * ONE_USDC, 1_000 * ONE_USDC);
+    let pyth = env.pyth_feed;
+    let (trader, ata) = env.new_trader(500 * ONE_USDC);
+
+    // 1. Price1h opened 20m early (at :40 for the slot ending at next canonical +1h)
+    let end_1h = BASE_TS + 2 * PERIOD_1H;
+    let start_1h_early = end_1h - PERIOD_1H - 1_200; // canonical_start - 20m
+    let cutoff_1h = end_1h - 1_200;
+    set_clock(&mut env.svm, start_1h_early);
+    env.update_pyth(9_500_000_000_000, 50_000_000, -8, start_1h_early - 2);
+
+    let mut p1h = CreateMarketParams {
+        market_id: [0u8; 32],
+        kind: MarketKind::Price1h,
+        start_time: start_1h_early,
+        cutoff_time: cutoff_1h,
+        end_time: end_1h,
+        dispute_window: 0,
+        source_timeout: 0,
+        twap_window: 1_800,
+        seed: 30 * ONE_USDC,
+        initial_prob_up_bps: BALANCED_PROB_BPS,
+        rules_hash: [241; 32],
+    };
+    p1h.market_id = compute_market_id(&p1h);
+    let (mkt_1h, _) = market_pda(&p1h.market_id);
+    env.create_market(p1h, Some(pyth)).unwrap();
+
+    // Immediately tradable at :40 (no wait until :00)
+    env.buy_with_pyth(
+        mkt_1h,
+        &trader,
+        ata,
+        OUTCOME_UP,
+        5 * ONE_USDC,
+        1,
+        Some(pyth),
+    )
+    .unwrap();
+
+    // 2. Price4h opened 60m early (at +3h for the 4h slot ending at next boundary +4h)
+    let base_4h = ((BASE_TS / PERIOD_4H) + 1) * PERIOD_4H;
+    let end_4h = base_4h + 2 * PERIOD_4H;
+    let start_4h_early = end_4h - PERIOD_4H - 3_600;
+    let cutoff_4h = end_4h - 3_600;
+    set_clock(&mut env.svm, start_4h_early);
+    env.update_pyth(9_510_000_000_000, 50_000_000, -8, start_4h_early - 2);
+
+    let mut p4h = CreateMarketParams {
+        market_id: [0u8; 32],
+        kind: MarketKind::Price4h,
+        start_time: start_4h_early,
+        cutoff_time: cutoff_4h,
+        end_time: end_4h,
+        dispute_window: 0,
+        source_timeout: 0,
+        twap_window: 3_600,
+        seed: 30 * ONE_USDC,
+        initial_prob_up_bps: BALANCED_PROB_BPS,
+        rules_hash: [242; 32],
+    };
+    p4h.market_id = compute_market_id(&p4h);
+    let (mkt_4h, _) = market_pda(&p4h.market_id);
+    env.create_market(p4h, Some(pyth)).unwrap();
+
+    env.buy_with_pyth(
+        mkt_4h,
+        &trader,
+        ata,
+        OUTCOME_DOWN,
+        5 * ONE_USDC,
+        1,
+        Some(pyth),
+    )
+    .unwrap();
+
+    // 3. Creating Price1h 20m+1s early must be rejected with InvalidTimestamps
+    let too_early = end_1h - PERIOD_1H - 1_201;
+    set_clock(&mut env.svm, too_early);
+    env.update_pyth(9_500_000_000_000, 50_000_000, -8, too_early - 2);
+    let mut p_bad = CreateMarketParams {
+        market_id: [0u8; 32],
+        kind: MarketKind::Price1h,
+        start_time: too_early,
+        cutoff_time: cutoff_1h,
+        end_time: end_1h,
+        dispute_window: 0,
+        source_timeout: 0,
+        twap_window: 1_800,
+        seed: 30 * ONE_USDC,
+        initial_prob_up_bps: BALANCED_PROB_BPS,
+        rules_hash: [243; 32],
+    };
+    p_bad.market_id = compute_market_id(&p_bad);
+    assert!(env.create_market(p_bad, Some(pyth)).is_err());
 
     env.assert_global_solvency();
 }

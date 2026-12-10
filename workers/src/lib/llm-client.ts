@@ -1,6 +1,11 @@
 import type { LlmTierConfig } from "../config/env.ts";
 import { sanitizeUntrustedText } from "./validator.ts";
 
+export type FetchFn = (
+  input: Parameters<typeof fetch>[0],
+  init?: Parameters<typeof fetch>[1],
+) => Promise<Response>;
+
 export interface LlmJsonRequest {
   role: "curator" | "resolver";
   systemPrompt: string;
@@ -52,7 +57,7 @@ export async function invokeLlmJson<T>(
   tiers: readonly LlmTierConfig[],
   req: LlmJsonRequest,
   timeoutMs = 30_000,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchFn = (input, init) => fetch(input, init),
 ): Promise<LlmJsonResponse<T>> {
   if (tiers.length === 0) {
     throw new Error("No LLM failover tiers configured in worker environment.");
@@ -102,7 +107,12 @@ export async function invokeLlmJson<T>(
         continue;
       }
 
-      const parsed = JSON.parse(rawContent) as T;
+      const cleanedJson = rawContent
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+      const parsed = JSON.parse(cleanedJson) as T;
       return {
         tier: tier.name,
         model: tier.model,

@@ -27,6 +27,7 @@ import {
   PAUSE_EXPIRY_SEC,
 } from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
+import type { FetchFn } from "../lib/llm-client.ts";
 import {
   buildTrendMarketParams,
   type CanonicalMarketRules,
@@ -42,6 +43,12 @@ import {
   validateTrendDraft,
   type WorkerMarketCategory,
 } from "../lib/validator.ts";
+import {
+  fetchMarketMetadataFromApi,
+  loadEventMarketMetadataCatalog,
+  loadSpecsResolutionOverrides,
+  resolveEventMarketEvidence,
+} from "./event-evidence.ts";
 
 export interface QueuedTrendDraft {
   id: `0x${string}`;
@@ -581,6 +588,10 @@ export async function runResolverTick(params: {
   config: WorkerConfig;
   resolverKeypair: Keypair | null;
   trendResolutions?: Record<string, TrendResolutionInput>;
+  metadataPath?: string | null;
+  specsPath?: string | null;
+  fetchImpl?: FetchFn;
+  llmFetchImpl?: FetchFn;
   dryRun?: boolean;
   nowSec?: number;
 }): Promise<ResolverTickResult> {
@@ -590,6 +601,17 @@ export async function runResolverTick(params: {
   const finalizedMarketIds: `0x${string}`[] = [];
   const skipped: Array<{ marketId: `0x${string}`; reason: string }> = [];
   const signatures: string[] = [];
+
+  const targetMetaPath = params.metadataPath ?? params.config.marketMetadataPath;
+  const targetSpecsPath = params.specsPath ?? params.config.curatorSpecsPath;
+  const metadataCatalog = loadEventMarketMetadataCatalog({
+    metadataPath: targetMetaPath,
+    specsPath: targetSpecsPath,
+  });
+  const manualOverrides: Record<string, TrendResolutionInput> = {
+    ...loadSpecsResolutionOverrides(targetSpecsPath),
+    ...(params.trendResolutions ?? {}),
+  };
 
   const configPda = deriveConfigPda(params.config.programId).toBase58();
   const configInfo = await params.rpcPool.getAccountInfo(configPda);
@@ -663,55 +685,78 @@ export async function runResolverTick(params: {
       }
 
       if (nowSec >= m.endTime) {
-        const resolutionSpec =
-          params.trendResolutions?.[m.marketId.toLowerCase()] ??
-          params.trendResolutions?.[m.rulesHash.toLowerCase()];
+        let metadata = metadataCatalog.get(m.rulesHash.toLowerCase()) ?? null;
+        if (!metadata && params.config.apiBaseUrl) {
+          metadata = await fetchMarketMetadataFromApi(
+            params.config.apiBaseUrl,
+            m.marketId,
+            params.fetchImpl,
+          );
+        }
 
-        if (resolutionSpec) {
-          const verdict = validateResolutionEvidence({
-            category: resolutionSpec.category,
-            allowedSources: resolutionSpec.allowedSources,
-            attestations: resolutionSpec.attestations,
-            minQuorum: resolutionSpec.minQuorum ?? 2,
+        const evidenceRes = await resolveEventMarketEvidence({
+          marketId: m.marketId,
+          rulesHash: m.rulesHash,
+          endTime: m.endTime,
+          nowSec,
+          metadata,
+          manualOverrides,
+          llmTiers: params.config.llmTiers,
+          llmTimeoutMs: params.config.llmTimeoutMs,
+          sourceFetchImpl: params.fetchImpl,
+          llmFetchImpl: params.llmFetchImpl,
+        });
+
+        if (evidenceRes.status === "resolved") {
+          const { spec } = buildProposeOutcomeInstruction({
+            programId: params.config.programId,
+            proposer: resolverPubkey,
+            marketIdHex: m.marketId,
+            usdcMint: params.config.usdcMint,
+            includePriceRing: false,
+            outcome: evidenceRes.outcome,
+            evidenceHash: evidenceRes.evidenceHash,
           });
-          if (
-            verdict.ok &&
-            (verdict.agreedOutcome === OUTCOME_UP ||
-              verdict.agreedOutcome === OUTCOME_DOWN ||
-              verdict.agreedOutcome === OUTCOME_VOID)
-          ) {
-            const evidenceHash = computeCompactEvidenceHash({
-              version: "1.0",
-              marketId: m.marketId,
-              outcome: verdict.agreedOutcome,
-              verifiedDomains: verdict.verifiedDomains,
-              attestations: resolutionSpec.attestations,
-            });
-            const { spec } = buildProposeOutcomeInstruction({
-              programId: params.config.programId,
-              proposer: resolverPubkey,
-              marketIdHex: m.marketId,
-              usdcMint: params.config.usdcMint,
-              includePriceRing: false,
-              outcome: verdict.agreedOutcome as 0 | 1 | 2,
-              evidenceHash,
-            });
-            if (dryRun) {
+          if (dryRun) {
+            proposedMarketIds.push(m.marketId);
+            console.log(
+              JSON.stringify({
+                type: "RESOLVER_DRY_RUN_EVENT_PROPOSE",
+                marketId: m.marketId,
+                marketPda: m.address,
+                source: evidenceRes.source,
+                outcome: evidenceRes.outcome,
+                evidenceHash: evidenceRes.evidenceHash,
+                verifiedDomains: evidenceRes.verifiedDomains,
+                llmTiersUsed: evidenceRes.llmTiersUsed,
+              }),
+            );
+          } else if (params.resolverKeypair) {
+            try {
+              const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
               proposedMarketIds.push(m.marketId);
-            } else if (params.resolverKeypair) {
-              try {
-                const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
-                proposedMarketIds.push(m.marketId);
-                signatures.push(txRes.signature);
-              } catch (err) {
-                skipped.push({
+              signatures.push(txRes.signature);
+              console.log(
+                JSON.stringify({
+                  type: "RESOLVER_EVENT_PROPOSED",
                   marketId: m.marketId,
-                  reason: err instanceof Error ? err.message : String(err),
-                });
-              }
+                  marketPda: m.address,
+                  source: evidenceRes.source,
+                  outcome: evidenceRes.outcome,
+                  evidenceHash: evidenceRes.evidenceHash,
+                  verifiedDomains: evidenceRes.verifiedDomains,
+                  llmTiersUsed: evidenceRes.llmTiersUsed,
+                  signature: txRes.signature,
+                }),
+              );
+            } catch (err) {
+              skipped.push({
+                marketId: m.marketId,
+                reason: err instanceof Error ? err.message : String(err),
+              });
             }
-            continue;
           }
+          continue;
         }
 
         // Automatic sourceTimeout VOID fallback so ended TrendBinary markets never stay stuck in Closed forever
@@ -742,6 +787,9 @@ export async function runResolverTick(params: {
           }
           continue;
         }
+
+        skipped.push({ marketId: m.marketId, reason: evidenceRes.reason });
+        continue;
       }
     }
 

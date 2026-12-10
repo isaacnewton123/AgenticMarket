@@ -37,6 +37,7 @@ export const WIKI_ONLY_DOMAINS = new Set([
 export const CATEGORY_DOMAIN_WHITELIST: Record<WorkerMarketCategory, ReadonlySet<string>> = {
   crypto: new Set([
     "pyth.network",
+    "pyth.com",
     "hermes.pyth.network",
     "solscan.io",
     "solana.com",
@@ -44,6 +45,14 @@ export const CATEGORY_DOMAIN_WHITELIST: Record<WorkerMarketCategory, ReadonlySet
     "coinmarketcap.com",
     "defillama.com",
     "sec.gov",
+    "farside.co.uk",
+    "sosovalue.com",
+    "theblock.co",
+    "bloomberg.com",
+    "reuters.com",
+    "apnews.com",
+    "coinbase.com",
+    "kraken.com",
   ]),
   sports: new Set([
     "premierleague.com",
@@ -135,6 +144,22 @@ function isWikiDomain(host: string): boolean {
     if (host.endsWith(`.${wiki}`)) return true;
   }
   return false;
+}
+
+export function isDomainAllowedForCategory(
+  rawUrl: string,
+  category: WorkerMarketCategory,
+): { ok: boolean; host: string | null; isWiki: boolean } {
+  const host = extractRegistrableHost(rawUrl);
+  if (!host) {
+    return { ok: false, host: null, isWiki: false };
+  }
+  const allowlist = CATEGORY_DOMAIN_WHITELIST[category];
+  return {
+    ok: isDomainAllowed(host, allowlist),
+    host,
+    isWiki: isWikiDomain(host),
+  };
 }
 
 /**

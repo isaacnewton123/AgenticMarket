@@ -168,6 +168,9 @@ async function run() {
       JSON.stringify({
         type: "RESOLVER_READY",
         mode,
+        metadataPath: config.marketMetadataPath,
+        specsPath: config.curatorSpecsPath,
+        llmReady: config.llmTiers.length > 0,
         llmTiersConfigured: config.llmTiers.map((t) => t.name),
       }),
     );

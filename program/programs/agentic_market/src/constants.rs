@@ -83,6 +83,10 @@ pub const PERIOD_1H: i64 = 3_600;
 /// Period duration for 4h BTC price markets (seconds).
 pub const PERIOD_4H: i64 = 14_400;
 
+/// Maximum early-open lead before a price slot's canonical start (matches cutoff lead: 20m on 1h, 60m on 4h).
+pub const MAX_EARLY_OPEN_1H: i64 = 1_200;
+pub const MAX_EARLY_OPEN_4H: i64 = 3_600;
+
 /// Allowed TWAP window bounds (10 min .. 2 hours).
 pub const MIN_TWAP_WINDOW: i64 = 600;
 pub const MAX_TWAP_WINDOW: i64 = 7_200;

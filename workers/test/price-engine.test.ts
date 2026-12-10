@@ -170,11 +170,11 @@ describe("Solana Keeper Price Engine (Slot Idempotency & Title Format)", () => {
           const decoded = BORSH_CODER.instruction.decode(Buffer.from(spec.dataBase64, "base64"));
           if (decoded?.name === "create_market") {
             launchTxs.push(spec);
-            const marketPda = spec.accounts[1]?.pubkey;
+            const marketPda = spec.accounts[3]?.pubkey;
             const p = (decoded.data as { params: Record<string, unknown> }).params;
             if (marketPda) {
               const kindObj = p.kind as Record<string, unknown>;
-              const kind = "price4h" in kindObj ? "Price4h" : "Price1h";
+              const kind = "Price4h" in kindObj || "price4h" in kindObj ? "Price4h" : "Price1h";
               onChainMarkets.set(
                 marketPda,
                 await encodeMockMarketAccount({
@@ -198,7 +198,8 @@ describe("Solana Keeper Price Engine (Slot Idempotency & Title Format)", () => {
     const keeper = Keypair.generate();
     const config = makeWorkerConfig();
 
-    // Tick 1: First tick in 15:00-16:00 UTC slot -> launches 1 market at $46,543.97
+    // Tick 1: First tick at 15:00:10 UTC opens both the 1h (15:00-16:00) AND early 4h (15:00-20:00)
+    // slots -> launches 2 markets at $46,543.97
     const tick1 = await runKeeperTick({
       rpcPool,
       config,
@@ -207,11 +208,11 @@ describe("Solana Keeper Price Engine (Slot Idempotency & Title Format)", () => {
       dryRun: false,
       nowSec: currentNowSec,
     });
-    expect(tick1.launchedMarketIds).toHaveLength(1);
-    expect(launchTxs).toHaveLength(1);
+    expect(tick1.launchedMarketIds).toHaveLength(2);
+    expect(launchTxs).toHaveLength(2);
 
-    // Tick 2: 2 minutes later in the SAME slot, fresh invocation (simulating worker restart)
-    // with a moved Pyth price ($46,812.40) -> MUST NOT launch a duplicate market
+    // Tick 2: 2 minutes later in the SAME slots, fresh invocation (simulating worker restart)
+    // with a moved Pyth price ($46,812.40) -> MUST NOT launch duplicate markets
     currentNowSec = slotStart + 130;
     currentPythPrice8 = 46_812_4000_0000n;
     const tick2 = await runKeeperTick({
@@ -224,10 +225,62 @@ describe("Solana Keeper Price Engine (Slot Idempotency & Title Format)", () => {
     });
 
     expect(tick2.launchedMarketIds).toHaveLength(0);
-    expect(launchTxs).toHaveLength(1);
+    expect(launchTxs).toHaveLength(2);
     expect(
       tick2.skipped.some((s) => s.reason.toLowerCase().includes("slot already has a market")),
     ).toBe(true);
+  });
+
+  test("eliminates dead windows: launches next Price1h at :40 and next Price4h at +3h with zero duplicates across hour boundary", async () => {
+    // 2026-12-08 12:00:00 UTC (divisible by 4h -> 12:00..16:00)
+    const base4h = 1_796_731_200;
+    // At 15:40:00 UTC (+3h40m): 1h current (15:00-16:00) is past :40 cutoff, AND 4h current (12:00-16:00) is past 15:00 cutoff.
+    // Both NEXT slots (1h ending 17:00, 4h ending 20:00) must launch immediately at 15:40 and remain covered across 16:05!
+    const tAt40 = base4h + 3 * 3600 + 2400; // 15:40:00 UTC
+    const slotsAt40 = computeAlignedPriceSlots(tAt40);
+    const s1h = slotsAt40.find((s) => s.horizon === "1h");
+    const s4h = slotsAt40.find((s) => s.horizon === "4h");
+
+    expect(s1h).toEqual({
+      horizon: "1h",
+      startTime: base4h + 3 * 3600 + 2400, // 15:40
+      cutoffTime: base4h + 4 * 3600 + 2400, // 16:40
+      estimatedEndTime: base4h + 5 * 3600, // 17:00
+    });
+    expect(s4h).toEqual({
+      horizon: "4h",
+      startTime: base4h + 3 * 3600, // 15:00
+      cutoffTime: base4h + 7 * 3600, // 19:00
+      estimatedEndTime: base4h + 8 * 3600, // 20:00
+    });
+
+    // At 16:05:00 UTC (after boundary): computeAlignedPriceSlots STILL targets the exact same endTime (17:00 & 20:00),
+    // so slot key dedup prevents duplicates!
+    const slotsAfterBoundary = computeAlignedPriceSlots(base4h + 4 * 3600 + 300);
+    expect(slotsAfterBoundary.find((s) => s.horizon === "1h")?.estimatedEndTime).toBe(
+      s1h?.estimatedEndTime,
+    );
+    expect(slotsAfterBoundary.find((s) => s.horizon === "4h")?.estimatedEndTime).toBe(
+      s4h?.estimatedEndTime,
+    );
+
+    // 24-hour continuous coverage sweep (every 5 minutes across 24 hours): ZERO dead windows on 1h or 4h!
+    for (let offset = 0; offset < 86_400; offset += 300) {
+      const t = base4h + offset;
+      const slots = computeAlignedPriceSlots(t);
+      const h1 = slots.find((s) => s.horizon === "1h");
+      const h4 = slots.find((s) => s.horizon === "4h");
+      expect(h1).toBeDefined();
+      expect(h4).toBeDefined();
+      if (h1 && h4) {
+        expect(t).toBeGreaterThanOrEqual(h1.startTime);
+        expect(t).toBeLessThan(h1.cutoffTime);
+        expect(h1.estimatedEndTime % 3600).toBe(0);
+        expect(t).toBeGreaterThanOrEqual(h4.startTime);
+        expect(t).toBeLessThan(h4.cutoffTime);
+        expect(h4.estimatedEndTime % 14_400).toBe(0);
+      }
+    }
   });
 
   test("formats price-market titles cleanly as 'Will BTC be above $... at HH:MM UTC?'", () => {

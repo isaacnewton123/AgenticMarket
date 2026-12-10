@@ -28,32 +28,56 @@ export interface ScheduledPriceSlot {
   estimatedEndTime: number;
 }
 
+const PERIOD_1H_SEC = 3600;
+const CUTOFF_LEAD_1H_SEC = 1200; // 20m before end
+const PERIOD_4H_SEC = 14_400;
+const CUTOFF_LEAD_4H_SEC = 3600; // 60m before end
+
 /**
- * Computes deterministic UTC-aligned BTC 1h and 4h launch slots for a given unix timestamp.
- * - 1h markets align to HH:00:00 UTC (cutoff +40m [20m before end], end +60m)
- * - 4h markets align to 00/04/08/12/16/20:00 UTC (cutoff +3h [60m before end], end +4h)
+ * Computes deterministic UTC-aligned BTC 1h and 4h launch slots for a given unix timestamp,
+ * opening the NEXT slot early once the current slot enters its anti-sniper cutoff window so
+ * there is zero dead trading window on either horizon:
+ * - 1h markets end at HH:00:00 UTC (cutoff 20m prior at :40). Once now >= :40, emits the next hour's
+ *   market starting immediately at :40 (ending at HH+2:00:00 UTC, cutoff HH+1:40:00 UTC).
+ * - 4h markets end at 00/04/08/12/16/20:00 UTC (cutoff 60m prior at +3h). Once now >= +3h, emits
+ *   the next 4h slot starting immediately at +3h.
  */
 export function computeAlignedPriceSlots(nowSec: number): ScheduledPriceSlot[] {
-  const hourFloor = Math.floor(nowSec / 3600) * 3600;
-  const slots: ScheduledPriceSlot[] = [
-    {
-      horizon: "1h",
-      startTime: hourFloor,
-      cutoffTime: hourFloor + 2400,
-      estimatedEndTime: hourFloor + 3600,
-    },
-  ];
+  const hourFloor = Math.floor(nowSec / PERIOD_1H_SEC) * PERIOD_1H_SEC;
+  const currentCutoff1h = hourFloor + PERIOD_1H_SEC - CUTOFF_LEAD_1H_SEC;
+  const slot1h: ScheduledPriceSlot =
+    nowSec < currentCutoff1h
+      ? {
+          horizon: "1h",
+          startTime: hourFloor,
+          cutoffTime: currentCutoff1h,
+          estimatedEndTime: hourFloor + PERIOD_1H_SEC,
+        }
+      : {
+          horizon: "1h",
+          startTime: currentCutoff1h,
+          cutoffTime: hourFloor + 2 * PERIOD_1H_SEC - CUTOFF_LEAD_1H_SEC,
+          estimatedEndTime: hourFloor + 2 * PERIOD_1H_SEC,
+        };
 
-  const utcHour = new Date(hourFloor * 1000).getUTCHours();
-  if (utcHour % 4 === 0) {
-    slots.push({
-      horizon: "4h",
-      startTime: hourFloor,
-      cutoffTime: hourFloor + 10_800,
-      estimatedEndTime: hourFloor + 14_400,
-    });
-  }
-  return slots;
+  const fourHourFloor = Math.floor(nowSec / PERIOD_4H_SEC) * PERIOD_4H_SEC;
+  const currentCutoff4h = fourHourFloor + PERIOD_4H_SEC - CUTOFF_LEAD_4H_SEC;
+  const slot4h: ScheduledPriceSlot =
+    nowSec < currentCutoff4h
+      ? {
+          horizon: "4h",
+          startTime: fourHourFloor,
+          cutoffTime: currentCutoff4h,
+          estimatedEndTime: fourHourFloor + PERIOD_4H_SEC,
+        }
+      : {
+          horizon: "4h",
+          startTime: currentCutoff4h,
+          cutoffTime: fourHourFloor + 2 * PERIOD_4H_SEC - CUTOFF_LEAD_4H_SEC,
+          estimatedEndTime: fourHourFloor + 2 * PERIOD_4H_SEC,
+        };
+
+  return [slot1h, slot4h];
 }
 
 function formatPrice8(price8: bigint): string {
@@ -193,6 +217,8 @@ export async function runKeeperTick(params: {
       const input = buildPriceMarketParams({
         horizon: slot.horizon,
         startTime: slot.startTime,
+        cutoffTime: slot.cutoffTime,
+        endTime: slot.estimatedEndTime,
         rules,
       });
       const { marketIdBytes, marketIdHex } = computeMarketId(input);
