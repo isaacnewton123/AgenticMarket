@@ -1,0 +1,64 @@
+---
+title: Whitepaper
+description: Architecture, Complete-Set FPMM math, early-open Pyth and curated event settlement, formal solvency invariants, role separation, and zero-custody AI execution.
+---
+
+> **Status:** Live on **Solana Devnet** (`devnet`, Mock SPL USDC) · **Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`
+
+Agentic Market lets anyone trade Bitcoin price movements and real-world event outcomes by talking to their AI assistant — while keeping custody, signing, and wallet ownership strictly with the user.
+
+This document mirrors [`docs/whitepaper.md`](https://github.com/isaacnewton123/AgenticMarket/blob/main/docs/whitepaper.md) and summarizes the complete live system design.
+
+---
+
+## 1. Core Principles
+
+- **Zero Custody & Zero Logins:** `agenticmarket.fun` is a read-only showcase and REST/MCP API endpoints build **unsigned transactions only**. Every trade is signed by the user's or AI's own Solana wallet (Phantom, Coinbase Agentic Accounts, Muse, or Grok-managed Devnet keys).
+- **LLM Never Holds Keys:** Language models never access private keys, never sign transactions, and never auto-launch markets. Even off-chain curators only write drafts to a human-approved queue.
+- **Unstoppable Exits:** Entry requires zero allowlists or token approvals. Under an emergency pause, `sell`, `redeem`, and `redeem_void` always remain open, and global pause expires after `72h`.
+- **Honest Stage Separation:** Operational role keys (`keeper`, `resolver`, `arbiter`, `guardian`) are already separated on Devnet via `update_roles`. Devnet retains upgrade authority during testing until third-party audit, multisig authority transfer, and permanent lock (`--final`) before `mainnet-beta`.
+
+---
+
+## 2. Market Design & Commit-to-ID PDAs
+
+Every market hashes its immutable configuration (`kind`, `outcome_count`, `start_time`, `cutoff_time`, `end_time`, `dispute_window`, `source_timeout`, `twap_window`, `seed`, `max_position`, `initial_prob_up_bps`, `start_price`, `rules_hash`) into:
+
+$$
+\text{market\_id} = \operatorname{sha256}(\text{"agentic\_market:v5:market\_id"} \parallel \operatorname{LE}(\text{CreateMarketParams}))
+$$
+
+- **Hourly & 4-Hour Price Markets (`Price1h` / `Price4h`):** Close trading early (`20m` before `end_time` on 1h, `60m` before `end_time` on 4h) to block oracle latency sniping, while opening the next slot ahead of cutoff (`+20m` / `+60m`) so at least one Bitcoin market stays tradeable continuously.
+- **Curated Event Markets (`TrendBinary`):** Generated via a key-less `--mode=curator` queue, checked against allowlisted fetchable domains, and launched only upon explicit operator review (`scripts/curator-queue.ts`).
+
+---
+
+## 3. Complete-Set FPMM & Fee Curves
+
+For pool reserves $r_0, r_1$, Vault seed shares $v_0, v_1$, trader shares $u_0, u_1$, and collateral $C$:
+
+$$
+r_i + v_i + u_i = C \quad (i \in \{0, 1\}), \qquad P_0 = \frac{r_1}{r_0 + r_1}
+$$
+
+- **Exact `u128` / `BigInt` Parity:** Rust on-chain math and TypeScript quotes match identically with ceiling fee rounding in favor of the pool/Vault.
+- **Opening Fee Decay:** `250 bps -> 100 bps` over the first `120s` on BTC price markets.
+- **Dynamic End-of-Market Ramp:** `100 bps -> 300 bps` over the final `15m` (`Price1h`) or `30m` (`Price4h` / `TrendBinary`) on both buys and sells.
+- **Guards:** `MIN_SEED = 30 USDC`, `R_MIN >= 5 USDC`, `MIN_TRADE = 1 USDC` (full position exit exempt), `max_position = min(1.5 * seed, 500 USDC)`.
+
+---
+
+## 4. Settlement, Evidence Quorum & Cost-Basis `Void`
+
+1. **Price Settlement:** Uses recorded per-market `PriceRing` PDAs (up to `64` Pyth `PriceUpdateV2` checkpoints). Disputed price markets settle automatically via `--mode=arbiter` from the recorded checkpoints.
+2. **Event Settlement:** `--mode=resolver` fetches all spec truth URLs in parallel, extracts verdicts with `invokeLlmJson`, requires `>= 2` agreeing verified domains (`>= 1` non-wiki) with a hashed `evidence_hash`, applies `15m` failure backoff, and falls back to `Void` past `source_timeout`. Disputed event markets use operator CLI adjudication (`scripts/arbitrate.ts`) with a `7d` permissionless `Void` unlock.
+3. **`redeem_void` Conservation:** If voided, traders reclaim tracked `net_cost_basis` at `0%` fee from `void_pool = min(total_net_cost_basis, collateral + net_fees)`.
+
+---
+
+## 5. Security, Role Separation & Agent API
+
+- **Separated On-Chain Roles:** Dedicated `keeper`, `resolver`, `arbiter`, and `guardian` signers (`update_roles`), isolated from `Config.authority` and a key-less `watcher` monitoring `INV-1` solvency and `6` operational health signals.
+- **Deterministic Guardian:** Calls `pause` via private RPC exclusively on solvency deficits or ledger drift.
+- **7-Day Vault Leaky Bucket:** Bounds net seed exposure over rolling `604,800s` windows without touching collateral or bonds.
+- **Zero-Custody Integration (`11` MCP Tools):** `list_markets`, `get_market`, `get_quote`, `build_trade_tx`, `build_create_ata_tx`, `build_redeem_tx`, `build_redeem_batch_tx`, `build_dispute_tx`, `get_agent_portfolio`, `get_leaderboard`, and `get_resolved_markets` alongside `/openapi.json`, `/llms.txt`, `/rules/:rulesHash`, and SSE feeds.

@@ -9,7 +9,7 @@ import { fetchFaucetStatus, fetchMarkets } from "../../lib/api";
 export const metadata: Metadata = {
   title: "Devnet Faucet",
   description:
-    "Claim free Solana Devnet demo USDC + SOL fees for testing autonomous AI trading agents on Agentic Market.",
+    "Claim Solana Devnet USDC and SOL so your AI wallet can place trades on Agentic Market.",
 };
 
 async function FaucetContent() {

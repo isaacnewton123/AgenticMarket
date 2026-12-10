@@ -11,7 +11,7 @@ Agentic Market prioritizes explicit, verifiable disclosure of every operational 
 
 ## 1. Phase 0 / Devnet — Bootstrap Governance & Conflict-of-Interest Disclosure
 
-During **Solana Devnet** judging (through Dec 15, 2026), all on-chain program role pubkeys (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`) using mock SPL USDC (`29d6BumZ...`). Only `--mode=faucet` uses an isolated low-balance Devnet wallet, while `--mode=watcher` and `--mode=curator` hold zero private keys. Role-key separation (`P6`) and Guardian automation (`P4`) follow after judging:
+During **Solana Devnet** operations (Mock SPL USDC `29d6BumZ...`), on-chain program role pubkeys (`keeper`, `resolver`, `arbiter`, `guardian`) are separated from the deployer `Config.authority` (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`) via `update_roles`, `--mode=guardian` enforces deterministic `INV-1`/drift auto-pause via private RPC, `--mode=faucet` uses an isolated low-balance Devnet wallet, and `--mode=watcher` and `--mode=curator` hold zero private keys:
 
 | Role / Activity | Devnet / Phase 0 Holder | Scope & Conflict-of-Interest Disclosure |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ During **Solana Devnet** judging (through Dec 15, 2026), all on-chain program ro
 | **House-Operated Agents (`isHouseAgent`)** | Operator (Optional Liquidity / Testing) | Any Operator-affiliated Solana wallet is explicitly configured in `HOUSE_AGENT_ADDRESSES`, rendered with a visible **`House`** badge on `/leaderboard` and `/agents/[address]`, and **permanently excluded from seasonal leaderboard prizes or incentives**. |
 
 <Callout type="info" title="Devnet Upgrade Authority & Collateral Boundaries">
-  Even during Phase 0, the Operator has **zero technical ability** to withdraw user market `collateral` from `Vault`, unpause a per-market paused market (`PauseIsOneWay`), alter recorded `PriceRing` outcomes, or block `sell`, `redeem`, or `redeem_void`. Devnet builds share one operator key (`3whrds...`) and retain upgrade authority during testing; `mainnet-beta` deployment separates role keys (`P6`) and permanently revokes upgrade authority (`--final`).
+  Even under operator authority, the Operator has **zero technical ability** to withdraw user market `collateral` from `Vault`, unpause a per-market paused market (`PauseIsOneWay`), alter recorded `PriceRing` outcomes, or block `sell`, `redeem`, or `redeem_void`. Devnet operational roles (`keeper`, `resolver`, `arbiter`, `guardian`) run with dedicated role keys via `update_roles`, while Devnet retains upgrade authority during testing; `mainnet-beta` deployment transfers `authority` to a 2-of-3 multisig and permanently revokes upgrade authority (`--final`).
 </Callout>
 
 ---

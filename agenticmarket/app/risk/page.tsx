@@ -6,7 +6,7 @@ import { PageHeader } from "../../components/ui/PageHeader";
 export const metadata: Metadata = {
   title: "Risk & Transparency",
   description:
-    "How Agentic Market odds, settlement, canceled market refunds, and Phase 0 governance work.",
+    "How Agentic Market settles Bitcoin and event markets, refunds canceled markets, and separates operational role keys.",
 };
 
 export default function RiskPage() {
@@ -15,7 +15,7 @@ export default function RiskPage() {
       <PageHeader
         eyebrow="Transparency"
         title="Risk &amp; Resolution Guide"
-        description="Plain-English overview of financial risk, market settlement, fair average-price refunds, and Phase 0 governance."
+        description="Plain-English overview of financial risk, market settlement, canceled market refunds, and operational safeguards."
       />
 
       <DashboardShell>
@@ -69,13 +69,13 @@ export default function RiskPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-ink">5. Phase 0 Governance Disclosure</h2>
+            <h2 className="text-base font-bold text-ink">5. Role Separation &amp; Governance</h2>
             <p>
-              During Devnet beta and our Phase 0 launch, the Operator approves curated event market
-              drafts manually (the AI curator never holds keys or auto-launches) and oversees
-              initial event dispute arbitration while all Devnet program roles share a single
-              operator key prior to post-judging key separation and transitioning governance to an
-              independent 2-of-3 Multisig with a 48-hour timelock. Any house-operated agents
+              The Operator approves curated event market drafts manually (the AI curator never holds
+              keys or auto-launches). On Solana Devnet, operational duties (`authority`, `keeper`,
+              `resolver`, `arbiter`, and `guardian`) are separated across dedicated role keys via{" "}
+              <code className="font-mono text-xs">update_roles</code>, prior to transitioning
+              authority to an independent 2-of-3 Multisig for mainnet. Any house-operated agents
               participating in markets are explicitly labeled with a{" "}
               <strong className="text-ink">House</strong> badge on the{" "}
               <Link

@@ -23,11 +23,9 @@ export function InteractiveOrderDemo() {
   const promptText = useMemo(
     () =>
       [
-        `Buy $${amount.toFixed(2)} of "${side}" on Agentic Market:`,
-        `- Question: "Will BTC be above $48,500.00 at 16:00 UTC?"`,
-        `- Max slippage: 1.0%`,
-        `- Fetch fresh live quote & unsigned transaction from api.agenticmarket.fun`,
-        `- Verify destination contract, minimum payout, and expiry before signing.`,
+        `Buy $${amount.toFixed(2)} of "${side}" for me on Agentic Market:`,
+        `- Question: "Will Bitcoin be above $48,500.00 at 16:00 UTC?"`,
+        `- Check the latest price first and confirm the payout with me before signing.`,
       ].join("\n"),
     [amount, side],
   );
@@ -37,12 +35,15 @@ export function InteractiveOrderDemo() {
       <section className="bg-brutal-grid relative isolate overflow-hidden border-b-4 border-border bg-secondary-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24">
         <div className="mx-auto w-full max-w-6xl">
           <SectionHeading
-            eyebrow="How It Works"
-            title="Pick a side. Copy one prompt."
-            description="Choose an outcome, preview your payout, and copy a ready-to-run prompt into your AI agent wallet."
+            eyebrow="See How Talking Works"
+            title="Pick a side. Ask your AI."
+            description="Choose UP or DOWN, see what your trade could pay out, and copy a plain sentence straight into your AI assistant."
           />
 
-          <div className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
+          <div
+            data-brutal-card
+            className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow"
+          >
             <div className="flex items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5">
               <div className="flex items-center gap-1.5">
                 <span className="size-3 rounded-full border-2 border-border bg-chart-2" />
@@ -129,11 +130,11 @@ export function InteractiveOrderDemo() {
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded-base border-2 border-border bg-main text-black">
                       <LuBot className="h-4 w-4" />
                     </span>
-                    <span>Generated Agent Prompt</span>
+                    <span>Message to Your AI</span>
                   </span>
                   <CopyButton
                     text={promptText}
-                    label="Copy Prompt"
+                    label="Copy Message"
                     copiedLabel="Copied!"
                     variant="accent"
                   />
@@ -145,10 +146,10 @@ export function InteractiveOrderDemo() {
 
                 <div className="mt-5 flex items-center justify-end">
                   <Link
-                    href="/market"
+                    href="/how-it-work"
                     className="inline-flex items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3.5 py-1.5 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm"
                   >
-                    <span>Try on a live market</span>
+                    <span>Connect your AI in 5 steps</span>
                     <LuArrowRight className="h-4 w-4" />
                   </Link>
                 </div>

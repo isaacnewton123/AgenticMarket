@@ -47,7 +47,7 @@ bun scripts/export-idl.ts
 ```
 
 > [!IMPORTANT]
-> **Upgrade Authority Notice:** Devnet iterations retain the deployer's upgrade authority (`3whrds...`) while testing. Prior to any future `mainnet-beta` launch, role keys (`P6`) will be separated and upgrade authority will be revoked (`solana program set-upgrade-authority --final`).
+> **Upgrade Authority Notice:** Devnet operational roles (`keeper`, `resolver`, `arbiter`, `guardian`) are separated via `update_roles`, while Devnet iterations retain the deployer's upgrade authority (`3whrds...`) during testing. Prior to any future `mainnet-beta` launch, `authority` transitions to a 2-of-3 multisig and upgrade authority is permanently revoked (`solana program set-upgrade-authority --final`).
 
 ---
 
