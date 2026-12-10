@@ -1,79 +1,176 @@
-import { buildPauseInstruction, decodeMarketAccount } from "../../../app/src/solana/program.ts";
+import type { Keypair } from "@solana/web3.js";
+import {
+  buildPauseInstruction,
+  decodeConfigAccount,
+  deriveConfigPda,
+  PAUSE_EXPIRY_SEC,
+} from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
-import { createGuardianPrivatePool, parseSolanaKeypair } from "../lib/rpc-pool.ts";
+import type { FetchFn } from "../lib/llm-client.ts";
+import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
+import { checkGlobalSolvency, dispatchAlerts } from "./solvency-watcher.ts";
 
-export interface PauseExecutionResult {
-  scope: "market" | "global";
-  marketPda: string | null;
-  marketId: `0x${string}` | null;
-  signature: string;
-  routedVia: string[];
-  reason: string;
+export type GuardianActionStatus =
+  | "healthy"
+  | "paused_tx_sent"
+  | "dry_run_would_pause"
+  | "already_paused"
+  | "not_initialized";
+
+export interface GuardianTickResult {
+  status: GuardianActionStatus;
+  dryRun: boolean;
+  triggerCodes: string[];
+  allAlertCodes: string[];
+  signature: string | null;
+  slot: number;
 }
 
+const GUARDIAN_PAUSE_TRIGGERS = new Set(["INV1_SOLVENCY_DEFICIT", "MARKET_LEDGER_DRIFT"]);
+
 /**
- * Isolated Guardian pause executor for `agentic_market::pause`.
- * - Passing `marketPda` executes the strictly one-way per-market 72h pause (`MarketState::Paused`).
- * - Omitting `marketPda` executes the 72h global `Config` circuit breaker (blocks create_market/buy only).
- * Routes strictly over PRIVATE_RPC_URL to prevent public mempool front-running.
+ * P4 Automated Guardian Loop:
+ * Inspects global solvency over `publicRpcPool`. Issues global `pause(None)` exclusively
+ * through `privateRpcPool` ONLY when `INV1_SOLVENCY_DEFICIT` or `MARKET_LEDGER_DRIFT` occurs.
+ * Exits (`sell`, `redeem`, `redeem_void`) remain permanently open on-chain.
  */
-export async function executeEmergencyPause(params: {
+export async function runGuardianTick(params: {
+  publicRpcPool: SolanaRpcPool;
+  privateRpcPool: SolanaRpcPool | null;
   config: WorkerConfig;
-  marketPda?: string | null;
-  reason: string;
+  guardianKeypair: Keypair | null;
+  nowSec?: number;
   dryRun?: boolean;
-}): Promise<PauseExecutionResult> {
-  const secretRaw = params.config.guardianKeypairRaw ?? params.config.authorityKeypairRaw;
-  if (!secretRaw) {
-    throw new Error("GUARDIAN_KEYPAIR (or AUTHORITY_KEYPAIR) is required in guardian worker mode.");
-  }
-  const signer = parseSolanaKeypair(secretRaw);
-  const rpcPool = createGuardianPrivatePool(params.config);
+  overrideVaultTokenUnits?: bigint;
+  fetchImpl?: FetchFn;
+}): Promise<GuardianTickResult> {
+  const dryRun = Boolean(params.dryRun);
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
 
-  let marketId: `0x${string}` | null = null;
-  if (params.marketPda) {
-    const info = await rpcPool.getAccountInfo(params.marketPda);
-    if (!info) throw new Error(`Target Market PDA not found: ${params.marketPda}`);
-    const decoded = decodeMarketAccount(params.marketPda, info.data);
-    marketId = decoded.marketId;
-  }
-
-  const { spec } = buildPauseInstruction({
+  const report = await checkGlobalSolvency({
+    rpcPool: params.publicRpcPool,
     programId: params.config.programId,
-    authority: signer.publicKey.toBase58(),
-    marketPda: params.marketPda ?? null,
+    usdcMint: params.config.usdcMint,
+    minKeeperSolLamports: params.config.minKeeperSolLamports,
+    minResolverSolLamports: params.config.minResolverSolLamports,
+    minResolverUsdcUnits: params.config.minResolverUsdcUnits,
+    activeFloatUnits: params.config.activeFloatUnits,
+    overrideVaultTokenUnits: params.overrideVaultTokenUnits,
+    fetchImpl: params.fetchImpl,
   });
 
-  if (params.dryRun) {
+  if (!report.configInitialized) {
     return {
-      scope: params.marketPda ? "market" : "global",
-      marketPda: params.marketPda ?? null,
-      marketId,
-      signature: "DRY_RUN",
-      routedVia: rpcPool.endpoints,
-      reason: params.reason,
+      status: "not_initialized",
+      dryRun,
+      triggerCodes: [],
+      allAlertCodes: [],
+      signature: null,
+      slot: report.slot,
     };
   }
 
-  const txRes = await rpcPool.sendSpecs([spec], [signer]);
-  console.log(
+  const allAlertCodes = report.alerts.map((a) => a.code);
+  const triggerAlerts = report.alerts.filter((a) => GUARDIAN_PAUSE_TRIGGERS.has(a.code));
+  const triggerCodes = triggerAlerts.map((a) => a.code);
+
+  if (triggerAlerts.length === 0) {
+    return {
+      status: "healthy",
+      dryRun,
+      triggerCodes,
+      allAlertCodes,
+      signature: null,
+      slot: report.slot,
+    };
+  }
+
+  const configPda = deriveConfigPda(params.config.programId).toBase58();
+  const cfgInfo = await params.publicRpcPool.getAccountInfo(configPda);
+  if (!cfgInfo) {
+    return {
+      status: "not_initialized",
+      dryRun,
+      triggerCodes,
+      allAlertCodes,
+      signature: null,
+      slot: report.slot,
+    };
+  }
+
+  const decodedCfg = decodeConfigAccount(configPda, cfgInfo.data);
+  const alreadyPaused = decodedCfg.paused && nowSec < decodedCfg.pausedAt + PAUSE_EXPIRY_SEC;
+  if (alreadyPaused) {
+    console.log(
+      JSON.stringify({
+        type: "GUARDIAN_ALREADY_PAUSED",
+        pausedAt: decodedCfg.pausedAt,
+        triggerCodes,
+      }),
+    );
+    return {
+      status: "already_paused",
+      dryRun,
+      triggerCodes,
+      allAlertCodes,
+      signature: null,
+      slot: report.slot,
+    };
+  }
+
+  await dispatchAlerts(triggerAlerts, params.config.alertWebhookUrl, params.fetchImpl);
+
+  const signerPubkey =
+    params.guardianKeypair?.publicKey.toBase58() ?? decodedCfg.guardian ?? decodedCfg.authority;
+  const { spec } = buildPauseInstruction({
+    programId: params.config.programId,
+    authority: signerPubkey,
+    marketPda: null,
+  });
+
+  if (dryRun) {
+    console.log(
+      JSON.stringify({
+        type: "GUARDIAN_DRY_RUN_PAUSE",
+        signerPubkey,
+        triggerCodes,
+        slot: report.slot,
+      }),
+    );
+    return {
+      status: "dry_run_would_pause",
+      dryRun: true,
+      triggerCodes,
+      allAlertCodes,
+      signature: null,
+      slot: report.slot,
+    };
+  }
+
+  if (!params.guardianKeypair) {
+    throw new Error("GUARDIAN_KEYPAIR (or AUTHORITY_KEYPAIR) is required to submit pause().");
+  }
+  if (!params.privateRpcPool) {
+    throw new Error("Guardian refuses to broadcast pause() without PRIVATE_RPC_URL.");
+  }
+
+  const res = await params.privateRpcPool.sendSpecs([spec], [params.guardianKeypair]);
+  console.error(
     JSON.stringify({
-      type: "GUARDIAN_PAUSE_SENT",
-      scope: params.marketPda ? "market" : "global",
-      marketPda: params.marketPda ?? null,
-      marketId,
-      signature: txRes.signature,
-      reason: params.reason,
-      privateRpcEndpoints: rpcPool.endpoints.length,
+      type: "GUARDIAN_PAUSE_EXECUTED",
+      signature: res.signature,
+      signerPubkey,
+      triggerCodes,
+      slot: report.slot,
     }),
   );
 
   return {
-    scope: params.marketPda ? "market" : "global",
-    marketPda: params.marketPda ?? null,
-    marketId,
-    signature: txRes.signature,
-    routedVia: rpcPool.endpoints,
-    reason: params.reason,
+    status: "paused_tx_sent",
+    dryRun: false,
+    triggerCodes,
+    allAlertCodes,
+    signature: res.signature,
+    slot: report.slot,
   };
 }

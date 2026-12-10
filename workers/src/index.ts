@@ -1,5 +1,10 @@
 import { loadWorkerConfig, type WorkerMode } from "./config/env.ts";
-import { createWorkerRpcPool, parseSolanaKeypair } from "./lib/rpc-pool.ts";
+import { startWorkerHealthServer, writeWorkerHeartbeat } from "./lib/heartbeat.ts";
+import {
+  createGuardianPrivatePool,
+  createWorkerRpcPool,
+  parseSolanaKeypair,
+} from "./lib/rpc-pool.ts";
 import { runArbiterTick } from "./services/arbiter.ts";
 import { runCuratorDraftTick } from "./services/curator-drafter.ts";
 import { runResolverTick } from "./services/curator-resolver.ts";
@@ -9,6 +14,7 @@ import {
   DemoFaucetService,
   startFaucetHttpServer,
 } from "./services/faucet.ts";
+import { runGuardianTick } from "./services/guardian.ts";
 import { runKeeperTick } from "./services/price-engine.ts";
 import { checkGlobalSolvency, dispatchAlerts } from "./services/solvency-watcher.ts";
 
@@ -50,12 +56,71 @@ function parseCliArgs(argv: string[]): {
 
 async function startPollingLoop(params: {
   mode: WorkerMode;
+  gitSha: string;
+  heartbeatDir: string | null;
+  healthPort: number | null;
   once: boolean;
   pollIntervalMs: number;
   tick: () => Promise<void>;
 }): Promise<void> {
+  const startedAtMs = Date.now();
+  const startedAtIso = new Date(startedAtMs).toISOString();
+  let lastTickAtSec: number | null = null;
+  let lastStatus: "ok" | "error" | "starting" = "starting";
+  let lastError: string | null = null;
+
+  const healthServer =
+    !params.once && params.healthPort
+      ? startWorkerHealthServer({
+          port: params.healthPort,
+          mode: params.mode,
+          gitSha: params.gitSha,
+          startedAtMs,
+          getState: () => ({ lastTickAtSec, status: lastStatus, lastError }),
+        })
+      : null;
+
+  const executeTick = async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    try {
+      await params.tick();
+      lastTickAtSec = nowSec;
+      lastStatus = "ok";
+      lastError = null;
+      writeWorkerHeartbeat(params.heartbeatDir, {
+        mode: params.mode,
+        pid: process.pid,
+        gitSha: params.gitSha,
+        startedAtIso,
+        lastTickAtSec: nowSec,
+        lastTickAtIso: new Date(nowSec * 1000).toISOString(),
+        status: "ok",
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      lastTickAtSec = nowSec;
+      lastStatus = "error";
+      lastError = msg;
+      writeWorkerHeartbeat(params.heartbeatDir, {
+        mode: params.mode,
+        pid: process.pid,
+        gitSha: params.gitSha,
+        startedAtIso,
+        lastTickAtSec: nowSec,
+        lastTickAtIso: new Date(nowSec * 1000).toISOString(),
+        status: "error",
+        error: msg,
+      });
+      throw err;
+    }
+  };
+
   if (params.once) {
-    await params.tick();
+    try {
+      await executeTick();
+    } finally {
+      healthServer?.stop(true);
+    }
     return;
   }
 
@@ -64,7 +129,7 @@ async function startPollingLoop(params: {
     if (inFlight) return;
     inFlight = true;
     try {
-      await params.tick();
+      await executeTick();
     } catch (err) {
       console.error(
         JSON.stringify({
@@ -93,6 +158,7 @@ async function run() {
     JSON.stringify({
       type: "WORKER_BOOT",
       mode,
+      gitSha: config.gitSha,
       chainId: config.chainId,
       rpcUrl: config.rpcUrl,
       programId: config.programId,
@@ -108,12 +174,22 @@ async function run() {
       const report = await checkGlobalSolvency({
         rpcPool,
         programId: config.programId,
+        usdcMint: config.usdcMint,
         activeFloatUnits: config.activeFloatUnits,
         minKeeperSolLamports: config.minKeeperSolLamports,
+        minResolverSolLamports: config.minResolverSolLamports,
+        minResolverUsdcUnits: config.minResolverUsdcUnits,
+        faucetServiceUrl: config.faucetServiceUrl,
+        faucetMinClaimsAlert: config.faucetMinClaimsAlert,
+        stuckMarketGraceSec: config.stuckMarketGraceSec,
+        workerHeartbeatDir: config.workerHeartbeatDir,
+        expectedWorkers: config.watcherExpectedWorkers,
+        workerHeartbeatStaleSec: config.workerHeartbeatStaleSec,
       });
       console.log(
         JSON.stringify({
           type: "SOLVENCY_CHECK",
+          gitSha: config.gitSha,
           slot: report.slot,
           configInitialized: report.configInitialized,
           solvencyOk: report.solvencyOk,
@@ -129,7 +205,15 @@ async function run() {
       if (!report.solvencyOk && once && !dryRun) process.exit(1);
     };
 
-    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
+    await startPollingLoop({
+      mode,
+      gitSha: config.gitSha,
+      heartbeatDir: config.workerHeartbeatDir,
+      healthPort: config.workerHealthPort,
+      once,
+      pollIntervalMs: config.pollIntervalMs,
+      tick,
+    });
     return;
   }
 
@@ -155,7 +239,15 @@ async function run() {
       console.log(JSON.stringify({ type: "KEEPER_TICK", ...res }));
     };
 
-    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
+    await startPollingLoop({
+      mode,
+      gitSha: config.gitSha,
+      heartbeatDir: config.workerHeartbeatDir,
+      healthPort: config.workerHealthPort,
+      once,
+      pollIntervalMs: config.pollIntervalMs,
+      tick,
+    });
     return;
   }
 
@@ -187,7 +279,15 @@ async function run() {
       console.log(JSON.stringify({ type: "RESOLVER_TICK", ...res }));
     };
 
-    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
+    await startPollingLoop({
+      mode,
+      gitSha: config.gitSha,
+      heartbeatDir: config.workerHeartbeatDir,
+      healthPort: config.workerHealthPort,
+      once,
+      pollIntervalMs: config.pollIntervalMs,
+      tick,
+    });
     return;
   }
 
@@ -220,7 +320,15 @@ async function run() {
       console.log(JSON.stringify({ type: "CURATOR_TICK", ...res }));
     };
 
-    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
+    await startPollingLoop({
+      mode,
+      gitSha: config.gitSha,
+      heartbeatDir: config.workerHeartbeatDir,
+      healthPort: config.workerHealthPort,
+      once,
+      pollIntervalMs: config.pollIntervalMs,
+      tick,
+    });
     return;
   }
 
@@ -250,28 +358,59 @@ async function run() {
       console.log(JSON.stringify({ type: "ARBITER_TICK", ...res }));
     };
 
-    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
+    await startPollingLoop({
+      mode,
+      gitSha: config.gitSha,
+      heartbeatDir: config.workerHeartbeatDir,
+      healthPort: config.workerHealthPort,
+      once,
+      pollIntervalMs: config.pollIntervalMs,
+      tick,
+    });
     return;
   }
 
   if (mode === "guardian") {
     const raw = config.guardianKeypairRaw ?? config.authorityKeypairRaw;
     if (!dryRun && !raw) {
-      throw new Error("GUARDIAN_KEYPAIR is required in --mode=guardian.");
+      throw new Error("GUARDIAN_KEYPAIR is required in --mode=guardian (unless --dry-run).");
     }
     if (!dryRun && !config.privateRpcUrl) {
-      throw new Error("PRIVATE_RPC_URL is required in --mode=guardian.");
+      throw new Error("PRIVATE_RPC_URL is required in --mode=guardian (unless --dry-run).");
     }
-    const guardianPubkey = raw ? parseSolanaKeypair(raw).publicKey.toBase58() : "DRY_RUN";
+    const guardianKeypair = raw ? parseSolanaKeypair(raw) : null;
+    const privateRpcPool = config.privateRpcUrl ? createGuardianPrivatePool(config) : null;
     console.log(
       JSON.stringify({
         type: "GUARDIAN_READY",
-        guardianPubkey,
+        gitSha: config.gitSha,
+        guardianPubkey: guardianKeypair?.publicKey.toBase58() ?? "DRY_RUN",
         privateRpcConfigured: Boolean(config.privateRpcUrl),
         fallbackConfigured: Boolean(config.privateRpcFallbackUrl),
         dryRun,
       }),
     );
+
+    const tick = async () => {
+      const res = await runGuardianTick({
+        publicRpcPool: rpcPool,
+        privateRpcPool,
+        config,
+        guardianKeypair,
+        dryRun,
+      });
+      console.log(JSON.stringify({ type: "GUARDIAN_TICK", gitSha: config.gitSha, ...res }));
+    };
+
+    await startPollingLoop({
+      mode,
+      gitSha: config.gitSha,
+      heartbeatDir: config.workerHeartbeatDir,
+      healthPort: config.workerHealthPort,
+      once,
+      pollIntervalMs: config.pollIntervalMs,
+      tick,
+    });
     return;
   }
 
@@ -304,8 +443,33 @@ async function run() {
       host: config.faucetHost,
       port: config.faucetPort,
     });
+    const nowSec = Math.floor(Date.now() / 1000);
+    writeWorkerHeartbeat(config.workerHeartbeatDir, {
+      mode,
+      pid: process.pid,
+      gitSha: config.gitSha,
+      startedAtIso: new Date(nowSec * 1000).toISOString(),
+      lastTickAtSec: nowSec,
+      lastTickAtIso: new Date(nowSec * 1000).toISOString(),
+      status: "ok",
+    });
+    setInterval(
+      () => {
+        const tickSec = Math.floor(Date.now() / 1000);
+        writeWorkerHeartbeat(config.workerHeartbeatDir, {
+          mode,
+          pid: process.pid,
+          gitSha: config.gitSha,
+          startedAtIso: new Date(nowSec * 1000).toISOString(),
+          lastTickAtSec: tickSec,
+          lastTickAtIso: new Date(tickSec * 1000).toISOString(),
+          status: "ok",
+        });
+      },
+      Math.max(15_000, config.pollIntervalMs),
+    );
     console.log(
-      `Agentic Market Devnet Faucet worker listening on http://${server.hostname}:${server.port}`,
+      `Agentic Market Devnet Faucet worker listening on http://${server.hostname}:${server.port} (gitSha=${config.gitSha})`,
     );
   }
 }

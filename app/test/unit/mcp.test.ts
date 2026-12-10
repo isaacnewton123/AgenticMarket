@@ -65,7 +65,7 @@ describe("Solana Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
       "get_market",
       "get_quote",
       "build_trade_tx",
-      "build_approve_tx",
+      "build_create_ata_tx",
       "build_redeem_tx",
       "build_redeem_batch_tx",
       "build_dispute_tx",
@@ -95,7 +95,7 @@ describe("Solana Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
       id: 3,
       method: "tools/call",
       params: {
-        name: "build_approve_tx",
+        name: "build_create_ata_tx",
         arguments: { engine: "binary", amount: "25000000", address: TEST_USER },
       },
     });

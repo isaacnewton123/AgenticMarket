@@ -88,9 +88,9 @@ const MCP_TOOLS = [
     },
   },
   {
-    name: "build_approve_tx",
+    name: "build_create_ata_tx",
     description:
-      "Read-only: Build UNSIGNED idempotent SPL USDC ATA creation transaction if needed (Solana SPL tokens do not require ERC-20 approve()). Never signs or broadcasts.",
+      "Read-only: Build UNSIGNED idempotent SPL USDC ATA creation transaction if needed (Solana requires zero token approvals). Never signs or broadcasts.",
     inputSchema: {
       type: "object",
       required: ["amount"],
@@ -331,6 +331,7 @@ async function dispatchMcpTool(
       });
     }
 
+    case "build_create_ata_tx":
     case "build_approve_tx":
       return service.buildApproveTx({
         engine: optionalEnumArg(args, "engine", ["binary", "multi"]),

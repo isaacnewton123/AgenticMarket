@@ -42,6 +42,8 @@ describe("Solana API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limi
     expect(text).toContain("/docs");
     expect(text).toContain("/openapi.json");
     expect(text).toContain("/mcp");
+    expect(text).toContain("/api/v1/rules/");
+    expect(text).toContain("build_create_ata_tx");
     expect(text).toContain("/agent-setup/prompt.md");
     expect(text).toContain("/agent-setup/skill.md");
     expect(text).toContain("/history");
@@ -50,6 +52,7 @@ describe("Solana API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limi
     expect(text).not.toContain("AdapterRegistry");
     expect(text).not.toContain("Binance");
     expect(text).not.toContain("BscScan");
+    expect(text).not.toContain("Multi-Outcome Engine");
   });
 
   test("GET /docs serves Scalar API Reference HTML and GET /openapi.json serves OpenAPI 3.1 schema", async () => {
@@ -71,6 +74,7 @@ describe("Solana API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limi
     expect(spec.openapi.startsWith("3.1")).toBe(true);
     expect(spec.info.title).toContain("Agentic Market");
     expect(spec.paths["/api/v1/markets"]).toBeDefined();
+    expect(spec.paths["/api/v1/rules/{rulesHash}"]).toBeDefined();
     expect(spec.paths["/api/v1/markets/{id}/history"]).toBeDefined();
     expect(spec.paths["/api/v1/markets/{id}/price-feed"]).toBeDefined();
     expect(spec.paths["/api/v1/markets/{id}/quote"]).toBeDefined();
@@ -143,6 +147,22 @@ describe("Solana API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limi
     expect(portfolioRes.status).toBe(200);
     const portfolioJson = (await portfolioRes.json()) as { address: string };
     expect(portfolioJson.address).toBe(TEST_USER);
+
+    // /api/v1/rules/:rulesHash serves canonical catalog rules and rejects unknown hash with 404
+    const etfRulesHash = "0xf146baad8f0e5ce42bdf4c123865681af5536cf0361d5450ba9db31359f3de6f";
+    const rulesRes = await app.handle(new Request(`http://localhost/api/v1/rules/${etfRulesHash}`));
+    expect(rulesRes.status).toBe(200);
+    const rulesBody = (await rulesRes.json()) as {
+      rulesHash: string;
+      rules: { question: string; truthSources: string[] };
+    };
+    expect(rulesBody.rulesHash).toBe(etfRulesHash);
+    expect(rulesBody.rules.truthSources.length).toBeGreaterThan(0);
+
+    const missingRulesRes = await app.handle(
+      new Request(`http://localhost/api/v1/rules/0x${"ab".repeat(32)}`),
+    );
+    expect(missingRulesRes.status).toBe(404);
   });
 
   test("Per-IP sliding-window rate limiter enforces 429 RATE_LIMITED", async () => {

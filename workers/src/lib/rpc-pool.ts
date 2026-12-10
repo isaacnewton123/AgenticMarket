@@ -61,6 +61,10 @@ function decodeBase58(encoded: string): Uint8Array {
 /**
  * Parses a Solana Keypair from a filesystem path, inline JSON `[u8; 64]`, or Base58 secret key.
  */
+export function generateSolanaKeypair(): Keypair {
+  return Keypair.generate();
+}
+
 export function parseSolanaKeypair(raw: string): Keypair {
   const trimmed = raw.trim();
   const content = trimmed.startsWith("[")

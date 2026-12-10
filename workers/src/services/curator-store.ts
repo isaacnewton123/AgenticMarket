@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CreateMarketParamsInput, DecodedMarket } from "../../../app/src/solana/program.ts";
 import type { FetchFn } from "../lib/llm-client.ts";
@@ -423,80 +424,147 @@ export function findDuplicateTopic(params: {
 }
 
 /**
- * Durable JSON-backed draft store for the P3 Curator -> Operator approval workflow.
+ * Durable SQLite-backed draft queue (`bun:sqlite` WAL) for the P3 Curator -> Operator approval workflow.
  * Survives worker restarts and enforces explicit operator approval before launch.
  */
 export class PersistentCuratorDraftStore {
-  private lastDraftTickSec = 0;
-  private readonly drafts = new Map<string, StoredCuratorDraft>();
+  private readonly db: Database;
 
   constructor(private readonly filePath: string) {
-    this.load();
+    const dbTarget = !filePath
+      ? ":memory:"
+      : filePath.endsWith(".json")
+        ? `${filePath}.sqlite`
+        : filePath;
+    if (dbTarget !== ":memory:") {
+      mkdirSync(dirname(dbTarget), { recursive: true });
+    }
+    this.db = new Database(dbTarget, { create: true });
+    if (dbTarget !== ":memory:") {
+      this.db.run("PRAGMA journal_mode = WAL;");
+      this.db.run("PRAGMA synchronous = NORMAL;");
+    }
+    this.migrate();
+    this.importLegacyJsonIfNeeded();
   }
 
-  private load(): void {
-    if (!this.filePath || !existsSync(this.filePath)) return;
+  private migrate(): void {
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS curator_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS curator_drafts (
+        id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        created_at_iso TEXT NOT NULL,
+        payload_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_curator_drafts_status ON curator_drafts (status, created_at_iso);
+    `);
+  }
+
+  private importLegacyJsonIfNeeded(): void {
+    if (!this.filePath?.endsWith(".json") || !existsSync(this.filePath)) {
+      return;
+    }
+    const existingCount =
+      this.db.query<{ cnt: number }, []>("SELECT COUNT(*) AS cnt FROM curator_drafts").get()?.cnt ??
+      0;
+    if (existingCount > 0) return;
+
     try {
       const parsed = JSON.parse(readFileSync(this.filePath, "utf8")) as PersistedDraftStoreFile;
       if (parsed && typeof parsed === "object") {
-        this.lastDraftTickSec =
-          typeof parsed.lastDraftTickSec === "number" && Number.isFinite(parsed.lastDraftTickSec)
-            ? parsed.lastDraftTickSec
-            : 0;
+        if (
+          typeof parsed.lastDraftTickSec === "number" &&
+          Number.isFinite(parsed.lastDraftTickSec)
+        ) {
+          this.setLastDraftTickSec(parsed.lastDraftTickSec);
+        }
         if (parsed.drafts && typeof parsed.drafts === "object") {
-          for (const [id, item] of Object.entries(parsed.drafts)) {
-            if (item && typeof item === "object") {
-              this.drafts.set(id.toLowerCase(), item);
+          for (const item of Object.values(parsed.drafts)) {
+            if (item && typeof item === "object" && item.id) {
+              this.saveDraftRow(item);
             }
           }
         }
       }
     } catch {
-      // Corrupt store starts clean rather than crashing the worker
+      // Ignore corrupt legacy JSON
     }
   }
 
-  private save(): void {
-    if (!this.filePath) return;
-    mkdirSync(dirname(this.filePath), { recursive: true });
-    const draftsObj: Record<string, StoredCuratorDraft> = {};
-    for (const item of this.drafts.values()) {
-      draftsObj[item.id] = item;
+  private saveDraftRow(entry: StoredCuratorDraft): void {
+    this.db
+      .query(
+        `INSERT INTO curator_drafts (id, status, created_at_iso, payload_json)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           status = excluded.status,
+           payload_json = excluded.payload_json`,
+      )
+      .run(entry.id.toLowerCase(), entry.status, entry.createdAtIso, JSON.stringify(entry));
+  }
+
+  close(): void {
+    try {
+      this.db.run("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {
+      // Ignore if in-memory
     }
-    const payload: PersistedDraftStoreFile = {
-      version: 1,
-      lastDraftTickSec: this.lastDraftTickSec,
-      drafts: draftsObj,
-    };
-    writeFileSync(this.filePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+    this.db.close();
   }
 
   getLastDraftTickSec(): number {
-    return this.lastDraftTickSec;
+    const row = this.db
+      .query<{ value: string }, [string]>("SELECT value FROM curator_meta WHERE key = ?")
+      .get("lastDraftTickSec");
+    if (!row) return 0;
+    const parsed = Number(row.value);
+    return Number.isFinite(parsed) ? parsed : 0;
   }
 
   setLastDraftTickSec(nowSec: number): void {
-    this.lastDraftTickSec = nowSec;
-    this.save();
+    this.db
+      .query(
+        `INSERT INTO curator_meta (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      )
+      .run("lastDraftTickSec", String(nowSec));
   }
 
   list(status?: CuratorDraftStatus): StoredCuratorDraft[] {
-    const all = [...this.drafts.values()].sort((a, b) =>
-      b.createdAtIso.localeCompare(a.createdAtIso),
-    );
-    return status ? all.filter((d) => d.status === status) : all;
+    const rows = status
+      ? this.db
+          .query<{ payload_json: string }, [string]>(
+            "SELECT payload_json FROM curator_drafts WHERE status = ? ORDER BY created_at_iso DESC",
+          )
+          .all(status)
+      : this.db
+          .query<{ payload_json: string }, []>(
+            "SELECT payload_json FROM curator_drafts ORDER BY created_at_iso DESC",
+          )
+          .all();
+    return rows.map((r) => JSON.parse(r.payload_json) as StoredCuratorDraft);
   }
 
   get(id: string): StoredCuratorDraft | null {
-    return this.drafts.get(id.toLowerCase()) ?? null;
+    const row = this.db
+      .query<{ payload_json: string }, [string]>(
+        "SELECT payload_json FROM curator_drafts WHERE id = ?",
+      )
+      .get(id.toLowerCase());
+    return row ? (JSON.parse(row.payload_json) as StoredCuratorDraft) : null;
   }
 
   countPending(): number {
-    let count = 0;
-    for (const item of this.drafts.values()) {
-      if (item.status === "pending") count++;
-    }
-    return count;
+    const row = this.db
+      .query<{ cnt: number }, []>(
+        "SELECT COUNT(*) AS cnt FROM curator_drafts WHERE status = 'pending'",
+      )
+      .get();
+    return row?.cnt ?? 0;
   }
 
   enqueue(params: {
@@ -509,8 +577,7 @@ export class PersistentCuratorDraftStore {
     llmModel?: string;
   }): StoredCuratorDraft {
     const { id, rules, marketParams } = computeDraftIdentity(params.draft);
-    const key = id.toLowerCase();
-    const existing = this.drafts.get(key);
+    const existing = this.get(id);
     if (existing) {
       return existing;
     }
@@ -538,8 +605,7 @@ export class PersistentCuratorDraftStore {
       updatedAtIso: nowIso,
     };
 
-    this.drafts.set(key, entry);
-    this.save();
+    this.saveDraftRow(entry);
     return entry;
   }
 
@@ -554,7 +620,7 @@ export class PersistentCuratorDraftStore {
     entry.allSourcesFetchable = summary.allSourcesFetchable;
     entry.sourceWarnings = summary.warnings;
     entry.updatedAtIso = new Date().toISOString();
-    this.save();
+    this.saveDraftRow(entry);
     return entry;
   }
 
@@ -580,7 +646,7 @@ export class PersistentCuratorDraftStore {
 
     if (summary.fetchableCount < 2 || summary.fetchableNonWikiCount < 1) {
       entry.updatedAtIso = new Date().toISOString();
-      this.save();
+      this.saveDraftRow(entry);
       throw new Error(
         `Cannot approve draft ${id}: source pre-flight failed (${summary.warnings.join(" | ")}).`,
       );
@@ -593,7 +659,7 @@ export class PersistentCuratorDraftStore {
     if (params.reason?.trim()) {
       entry.decisionReason = params.reason.trim();
     }
-    this.save();
+    this.saveDraftRow(entry);
     return entry;
   }
 
@@ -614,7 +680,7 @@ export class PersistentCuratorDraftStore {
     entry.rejectedAtIso = nowIso;
     entry.updatedAtIso = nowIso;
     entry.decisionReason = trimmed;
-    this.save();
+    this.saveDraftRow(entry);
     return entry;
   }
 
@@ -642,7 +708,7 @@ export class PersistentCuratorDraftStore {
     entry.launchedMarketId = launch.marketId;
     entry.launchedMarketPda = launch.marketPda;
     entry.launchedSignature = launch.signature;
-    this.save();
+    this.saveDraftRow(entry);
     return entry;
   }
 }

@@ -145,7 +145,8 @@ async function createSimulatedChain(params: {
     bump: 255,
     vault_bump: 254,
     event_seq: new BN(1),
-    _reserved: new Array(64).fill(0),
+    guardian: params.authority,
+    _reserved: new Array(32).fill(0),
   });
   accounts.set(configPda.toBase58(), { data: configBuf, owner: programPk });
 

@@ -1,7 +1,5 @@
-# Optional Devnet-only isolated demo faucet container.
-# Keeps its own compose project (-p agenticmarket-faucet) so core VPS deployments
-# without deploy/.env.faucet remain unaffected, while joining agenticmarket-net
-# for agenticmarket-api (FAUCET_SERVICE_URL=http://agenticmarket-faucet:3002).
+# DEPRECATED: The faucet service is now merged into the main deploy/docker-compose.yml stack
+# (deployed cleanly via `deploy/redeploy.sh`). This standalone file is kept only as a reference fallback.
 services:
   agenticmarket-faucet:
     container_name: agenticmarket-faucet

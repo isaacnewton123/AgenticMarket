@@ -103,7 +103,8 @@ describe("Solana Read Layer End-to-End Integration (Indexer + Fresh-RPC Quote + 
       bump: 255,
       vault_bump: 254,
       event_seq: new BN(2),
-      _reserved: new Array(64).fill(0),
+      guardian: authority,
+      _reserved: new Array(32).fill(0),
     });
 
     const marketObj = {

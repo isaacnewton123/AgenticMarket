@@ -203,7 +203,8 @@ async function createMockArbiterPool(params: {
     bump: 255,
     vault_bump: 254,
     event_seq: new BN(10),
-    _reserved: new Array(64).fill(0),
+    guardian: params.arbiter,
+    _reserved: new Array(32).fill(0),
   });
 
   const accounts = new Map<string, { data: Buffer; owner: PublicKey }>();

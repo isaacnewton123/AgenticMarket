@@ -290,4 +290,56 @@ describe("Isolated Devnet Demo Faucet Worker", () => {
       expect(retryAttempt.code).toBe("ADDRESS_COOLDOWN");
     }
   });
+
+  test("blocks rotating x-faucet-visitor headers from the same IP address (IP-only rate limit)", async () => {
+    const faucetKp = Keypair.generate();
+    const operatorPk = Keypair.generate().publicKey;
+    const recipient1 = Keypair.generate().publicKey.toBase58();
+    const recipient2 = Keypair.generate().publicKey.toBase58();
+    let txCount = 0;
+
+    const chain: FaucetChainAdapter = {
+      getGenesisHash: async () => SOLANA_DEVNET_GENESIS_HASH,
+      getSolBalance: async () => 500_000_000n,
+      getUsdcBalance: async () => 500_000_000n,
+      getOperatorProtectedAddresses: async () =>
+        new Set([operatorPk.toBase58(), deriveVaultPda(DEFAULT_PROGRAM_ID).toBase58()]),
+      sendInstructions: async () => {
+        txCount += 1;
+        return `ip-sig-${txCount}`;
+      },
+    };
+
+    const service = new DemoFaucetService({
+      config: makeFaucetConfig({
+        usdcMint: DEFAULT_DEVNET_USDC_MINT,
+        faucetMaxClaimsPerVisitor: 1,
+      }),
+      faucetKeypair: faucetKp,
+      ledger: new FaucetLedger(":memory:"),
+      chain,
+      nowSecFn: () => 1_796_780_000,
+    });
+
+    const first = await service.claim({
+      address: recipient1,
+      visitorIp: "203.0.113.77",
+      visitorId: "token-alpha",
+    });
+    expect(first.ok).toBe(true);
+    expect(txCount).toBe(1);
+
+    // Same IP sends a brand-new visitor token and fresh Solana address -> blocked by IP-only counter!
+    const spoofedToken = await service.claim({
+      address: recipient2,
+      visitorIp: "203.0.113.77",
+      visitorId: "token-beta-rotated",
+    });
+    expect(spoofedToken.ok).toBe(false);
+    if (!spoofedToken.ok) {
+      expect(spoofedToken.status).toBe(429);
+      expect(spoofedToken.code).toBe("VISITOR_RATE_LIMITED");
+    }
+    expect(txCount).toBe(1);
+  });
 });

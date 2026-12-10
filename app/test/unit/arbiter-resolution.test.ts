@@ -58,7 +58,8 @@ describe("P1 API / Indexer dispute & arbitration resolution metadata", () => {
       bump: 255,
       vault_bump: 254,
       event_seq: new BN(10),
-      _reserved: new Array(64).fill(0),
+      guardian: arbiter,
+      _reserved: new Array(32).fill(0),
     });
     const startTime = nowSec - 4200;
     const cutoffTime = nowSec - 1800;

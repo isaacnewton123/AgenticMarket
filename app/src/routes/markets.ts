@@ -88,6 +88,26 @@ export function createMarketsRoutes(service: ReadLayerService) {
       },
     )
     .get(
+      "/api/v1/rules/:rulesHash",
+      ({ params, set }) => {
+        set.headers["cache-control"] = "public, max-age=60, stale-while-revalidate=30";
+        try {
+          return service.getRulesByHash(params.rulesHash);
+        } catch (err) {
+          return handleRouteError(err, set);
+        }
+      },
+      {
+        params: t.Object({ rulesHash: HexBytes32Schema }),
+        detail: {
+          tags: ["Markets"],
+          summary: "Get canonical JSON rules document by sha256 rulesHash",
+          description:
+            "Returns the published question, outcomes, allowlisted truthSources, resolutionLogic, tieRule, and voidConditions matching a market's on-chain rulesHash.",
+        },
+      },
+    )
+    .get(
       "/api/v1/markets/:id/history",
       ({ params, query, set }) => {
         set.headers["cache-control"] = "no-store";

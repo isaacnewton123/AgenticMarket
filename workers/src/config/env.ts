@@ -6,6 +6,7 @@ import {
   normalizeCluster,
   type SolanaCluster,
 } from "../../../app/src/solana/program.ts";
+import { resolveWorkerGitSha } from "../lib/heartbeat.ts";
 
 export type WorkerMode =
   | "keeper"
@@ -55,6 +56,16 @@ export interface WorkerConfig {
   feedMaxStalenessSec: number;
   maxConfBps: number;
   minKeeperSolLamports: bigint;
+  minResolverSolLamports: bigint;
+  minResolverUsdcUnits: bigint;
+  faucetMinClaimsAlert: number;
+  stuckMarketGraceSec: number;
+  workerHeartbeatStaleSec: number;
+  watcherExpectedWorkers: WorkerMode[];
+  workerHeartbeatDir: string | null;
+  workerHealthPort: number | null;
+  faucetServiceUrl: string | null;
+  gitSha: string;
   activeFloatUnits: bigint;
   alertWebhookUrl: string | null;
   apiBaseUrl: string | null;
@@ -241,6 +252,28 @@ export function loadWorkerConfig(
     feedMaxStalenessSec: parseIntEnv(env.FEED_MAX_STALENESS_SEC, 60, 5),
     maxConfBps: parseIntEnv(env.MAX_CONF_BPS, 100, 1),
     minKeeperSolLamports: parseBigIntEnv(env.MIN_KEEPER_SOL_LAMPORTS, 50_000_000n),
+    minResolverSolLamports: parseBigIntEnv(env.MIN_RESOLVER_SOL_LAMPORTS, 50_000_000n),
+    minResolverUsdcUnits: parseBigIntEnv(env.MIN_RESOLVER_USDC_UNITS, 30_000_000n),
+    faucetMinClaimsAlert: parseIntEnv(env.FAUCET_MIN_CLAIMS_ALERT, 5, 1),
+    stuckMarketGraceSec: parseIntEnv(env.STUCK_MARKET_GRACE_SEC, 1800, 60),
+    workerHeartbeatStaleSec: parseIntEnv(env.WORKER_HEARTBEAT_STALE_SEC, 300, 30),
+    watcherExpectedWorkers: parseCsvList(env.WATCHER_EXPECTED_WORKERS).filter(
+      (m): m is WorkerMode =>
+        m === "keeper" ||
+        m === "resolver" ||
+        m === "arbiter" ||
+        m === "curator" ||
+        m === "guardian" ||
+        m === "faucet" ||
+        m === "watcher",
+    ),
+    workerHeartbeatDir:
+      env.WORKER_HEARTBEAT_DIR?.trim() || (env.NODE_ENV === "test" ? null : "data/heartbeats"),
+    workerHealthPort: env.WORKER_HEALTH_PORT?.trim()
+      ? parseIntEnv(env.WORKER_HEALTH_PORT, 3010, 1)
+      : null,
+    faucetServiceUrl: env.FAUCET_SERVICE_URL?.trim()?.replace(/\/+$/, "") || null,
+    gitSha: resolveWorkerGitSha(env),
     activeFloatUnits: parseBigIntEnv(env.ACTIVE_FLOAT_UNITS, 1_120_000_000n),
     alertWebhookUrl: env.ALERT_WEBHOOK_URL?.trim() || null,
     apiBaseUrl: env.API_BASE_URL?.trim() || null,
@@ -278,8 +311,9 @@ export function loadWorkerConfig(
     marketMetadataPath: env.MARKET_METADATA_PATH?.trim() || "../app/data/market-metadata.json",
     curatorSpecsPath: env.CURATOR_SPECS_PATH?.trim() || null,
     curatorDraftsPath:
+      env.CURATOR_DB_PATH?.trim() ||
       env.CURATOR_DRAFTS_PATH?.trim() ||
-      (env.NODE_ENV === "test" ? "" : "data/curator-drafts.json"),
+      (env.NODE_ENV === "test" ? "" : "data/curator.sqlite"),
     curatorDraftIntervalSec: parseIntEnv(
       env.CURATOR_DRAFT_INTERVAL_SEC,
       DEFAULT_CURATOR_DRAFT_INTERVAL_SEC,

@@ -35,6 +35,7 @@ export interface FaucetStatusPayload {
   cluster: string;
   status: "ready" | "empty" | "daily_cap_reached" | "unavailable" | "disabled_non_devnet";
   statusMessage: string;
+  gitSha?: string;
   dripUsdcUnits: string;
   dripSolLamports: string;
   faucetAddress: string | null;
@@ -91,6 +92,11 @@ export function hashVisitorIdentity(ip: string, visitorToken?: string): string {
   return createHash("sha256").update(`agenticmarket:faucet:visitor:${material}`).digest("hex");
 }
 
+export function hashIpIdentity(ip: string): string {
+  const cleanIp = ip.trim() || "unknown";
+  return createHash("sha256").update(`agenticmarket:faucet:ip:${cleanIp}`).digest("hex");
+}
+
 export class FaucetLedger {
   private readonly db: Database;
 
@@ -112,6 +118,7 @@ export class FaucetLedger {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         recipient TEXT NOT NULL,
         visitor_key TEXT NOT NULL,
+        ip_hash TEXT,
         utc_day TEXT NOT NULL,
         usdc_units TEXT NOT NULL,
         sol_lamports TEXT NOT NULL,
@@ -133,6 +140,12 @@ export class FaucetLedger {
     if (!cols.includes("last_valid_block_height")) {
       this.db.run("ALTER TABLE faucet_claims ADD COLUMN last_valid_block_height INTEGER;");
     }
+    if (!cols.includes("ip_hash")) {
+      this.db.run("ALTER TABLE faucet_claims ADD COLUMN ip_hash TEXT;");
+    }
+    this.db.run(
+      "CREATE INDEX IF NOT EXISTS idx_faucet_ip_hash ON faucet_claims (ip_hash, status, created_at);",
+    );
   }
 
   getDailyClaimsUsed(nowSec: number): number {
@@ -148,6 +161,7 @@ export class FaucetLedger {
   reserveClaim(params: {
     recipient: string;
     visitorKey: string;
+    ipHash?: string;
     nowSec: number;
     addressCooldownSec: number;
     visitorCooldownSec: number;
@@ -204,6 +218,30 @@ export class FaucetLedger {
         };
       }
 
+      if (params.ipHash) {
+        const ipRow = this.db
+          .query<{ cnt: number; earliest: number | null }, [string, number]>(
+            `SELECT COUNT(*) AS cnt, MIN(created_at) AS earliest
+             FROM faucet_claims
+             WHERE ip_hash = ? AND status IN ('pending', 'confirmed') AND created_at > ?`,
+          )
+          .get(params.ipHash, visitorCutoff);
+
+        if ((ipRow?.cnt ?? 0) >= params.maxClaimsPerVisitor) {
+          const retryAfterSec = Math.max(
+            1,
+            (ipRow?.earliest ?? params.nowSec) + params.visitorCooldownSec - params.nowSec,
+          );
+          return {
+            allowed: false as const,
+            code: "VISITOR_RATE_LIMITED",
+            message:
+              "Per-IP claim limit reached for this cooldown window. Try again later or trade with your existing demo balance.",
+            retryAfterSec,
+          };
+        }
+      }
+
       const day = utcDayKey(params.nowSec);
       const dayRow = this.db
         .query<{ cnt: number }, [string]>(
@@ -226,12 +264,13 @@ export class FaucetLedger {
       const res = this.db
         .query(
           `INSERT INTO faucet_claims (
-            recipient, visitor_key, utc_day, usdc_units, sol_lamports, status, created_at
-          ) VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+            recipient, visitor_key, ip_hash, utc_day, usdc_units, sol_lamports, status, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
         )
         .run(
           params.recipient,
           params.visitorKey,
+          params.ipHash ?? null,
           day,
           params.usdcUnits.toString(),
           params.solLamports.toString(),
@@ -702,6 +741,7 @@ export class DemoFaucetService {
         cluster: this.config.chainId,
         status: nonDevnet ? "disabled_non_devnet" : "unavailable",
         statusMessage: envCheck.message,
+        gitSha: this.config.gitSha,
         dripUsdcUnits: this.config.faucetDripUsdcUnits.toString(),
         dripSolLamports: this.config.faucetDripSolLamports.toString(),
         faucetAddress: this.faucetKeypair?.publicKey.toBase58() ?? null,
@@ -734,6 +774,7 @@ export class DemoFaucetService {
           status: "empty",
           statusMessage:
             "The dedicated Devnet demo faucet wallet is temporarily out of demo USDC or SOL. Please check back soon.",
+          gitSha: this.config.gitSha,
           dripUsdcUnits: this.config.faucetDripUsdcUnits.toString(),
           dripSolLamports: this.config.faucetDripSolLamports.toString(),
           faucetAddress: envCheck.faucetAddress,
@@ -757,6 +798,7 @@ export class DemoFaucetService {
           status: "daily_cap_reached",
           statusMessage:
             "Daily Devnet demo faucet cap reached for today (UTC). Claims reopen at 00:00 UTC.",
+          gitSha: this.config.gitSha,
           dripUsdcUnits: this.config.faucetDripUsdcUnits.toString(),
           dripSolLamports: this.config.faucetDripSolLamports.toString(),
           faucetAddress: envCheck.faucetAddress,
@@ -778,6 +820,7 @@ export class DemoFaucetService {
         cluster: "devnet",
         status: "ready",
         statusMessage: "Demo faucet is funded and ready on Solana Devnet.",
+        gitSha: this.config.gitSha,
         dripUsdcUnits: this.config.faucetDripUsdcUnits.toString(),
         dripSolLamports: this.config.faucetDripSolLamports.toString(),
         faucetAddress: envCheck.faucetAddress,
@@ -798,6 +841,7 @@ export class DemoFaucetService {
         cluster: "devnet",
         status: "unavailable",
         statusMessage: "Unable to read Devnet faucet balances right now. Please try again shortly.",
+        gitSha: this.config.gitSha,
         dripUsdcUnits: this.config.faucetDripUsdcUnits.toString(),
         dripSolLamports: this.config.faucetDripSolLamports.toString(),
         faucetAddress: envCheck.faucetAddress,
@@ -848,6 +892,7 @@ export class DemoFaucetService {
 
     const nowSec = this.nowSecFn();
     const visitorKey = hashVisitorIdentity(params.visitorIp, params.visitorId);
+    const ipHash = hashIpIdentity(params.visitorIp);
 
     // Idempotent retry recovery: if this exact visitor+recipient has an active in-flight pending tx
     // (or a tx that confirmed within the past 2 minutes after an HTTP timeout), return that signature!
@@ -911,6 +956,7 @@ export class DemoFaucetService {
     const reservation = this.ledger.reserveClaim({
       recipient,
       visitorKey,
+      ipHash,
       nowSec,
       addressCooldownSec: this.config.faucetAddressCooldownSec,
       visitorCooldownSec: this.config.faucetVisitorCooldownSec,
