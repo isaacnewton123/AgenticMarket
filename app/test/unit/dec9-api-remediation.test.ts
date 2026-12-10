@@ -127,7 +127,7 @@ describe("Dec 9 Audit Remediation — Read Layer API, Quoting, Disputes, Validat
     const trader = Keypair.generate().publicKey;
 
     const nowSec = Math.floor(Date.now() / 1000);
-    const startTime = Math.floor(nowSec / 3600) * 3600;
+    const startTime = nowSec - 600;
     // Price with sub-cent .1365 ($48,532.1365 -> must truncate consistently to 48532.13 everywhere)
     const startPrice8 = 48_532_1365_0000n;
 
