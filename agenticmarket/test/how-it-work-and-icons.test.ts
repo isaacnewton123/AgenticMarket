@@ -58,6 +58,26 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     expect(sitemapSrc).toContain('"/whitepaper"');
   });
 
+  it("keeps static boxes still on hover while preserving GSAP scroll animations", () => {
+    const brutalMotionSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/ui/BrutalMotion.tsx"),
+      "utf8",
+    );
+    const homeSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/page.tsx"), "utf8");
+    const howItWorkSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/how-it-work/page.tsx"), "utf8");
+    const whitepaperSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/whitepaper/page.tsx"), "utf8");
+    const resolvedSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/resolved/page.tsx"), "utf8");
+
+    expect(brutalMotionSrc).toContain("ScrollTrigger");
+    expect(brutalMotionSrc).not.toContain("mouseenter");
+    expect(brutalMotionSrc).not.toContain("mouseleave");
+    expect(brutalMotionSrc).not.toContain("attachHoverLift");
+    expect(homeSrc).not.toContain("data-brutal-card");
+    expect(howItWorkSrc).not.toContain("data-brutal-card");
+    expect(whitepaperSrc).not.toContain("data-brutal-card");
+    expect(resolvedSrc).not.toContain("surface-card brutal-press");
+  });
+
   it("covers the 5-step /how-it-work flow with Phantom, Coinbase, Muse, Grok, Claude, and @lobehub/icons", () => {
     const pageSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/how-it-work/page.tsx"), "utf8");
     const aliasSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/how-it-works/page.tsx"), "utf8");

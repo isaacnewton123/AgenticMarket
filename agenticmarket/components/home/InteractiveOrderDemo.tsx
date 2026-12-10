@@ -40,10 +40,7 @@ export function InteractiveOrderDemo() {
             description="Choose UP or DOWN, see what your trade could pay out, and copy a plain sentence straight into your AI assistant."
           />
 
-          <div
-            data-brutal-card
-            className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow"
-          >
+          <div className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
             <div className="flex items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5">
               <div className="flex items-center gap-1.5">
                 <span className="size-3 rounded-full border-2 border-border bg-chart-2" />

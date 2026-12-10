@@ -199,10 +199,7 @@ export default function HowItWorkPage() {
             </p>
 
             {/* Easiest Path: Muse or Grok */}
-            <div
-              data-brutal-card
-              className="rounded-base border-2 border-border bg-chart-3/25 p-4 shadow-brutal-sm sm:p-5"
-            >
+            <div className="rounded-base border-2 border-border bg-chart-3/25 p-4 shadow-brutal-sm sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="inline-flex items-center gap-1.5 rounded-base border-2 border-border bg-background px-2 py-1 text-foreground">
@@ -253,10 +250,7 @@ export default function HowItWorkPage() {
 
             {/* Supported Dedicated Wallets: Phantom & Coinbase */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div
-                data-brutal-card
-                className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm sm:p-5"
-              >
+              <div className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm sm:p-5">
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
@@ -290,10 +284,7 @@ export default function HowItWorkPage() {
                 </div>
               </div>
 
-              <div
-                data-brutal-card
-                className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm sm:p-5"
-              >
+              <div className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm sm:p-5">
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
@@ -405,10 +396,7 @@ export default function HowItWorkPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div
-                data-brutal-card
-                className="rounded-base border-2 border-border bg-background p-4"
-              >
+              <div className="rounded-base border-2 border-border bg-background p-4">
                 <h3 className="font-heading text-sm font-bold text-foreground">
                   How to verify it worked
                 </h3>
@@ -424,10 +412,7 @@ export default function HowItWorkPage() {
                 </div>
               </div>
 
-              <div
-                data-brutal-card
-                className="rounded-base border-2 border-border bg-background p-4"
-              >
+              <div className="rounded-base border-2 border-border bg-background p-4">
                 <h3 className="font-heading text-sm font-bold text-foreground">
                   If it did not connect automatically
                 </h3>
@@ -453,7 +438,6 @@ export default function HowItWorkPage() {
                 {agentCards.map((card) => (
                   <div
                     key={card.id}
-                    data-brutal-card
                     className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm"
                   >
                     <div className="space-y-2.5">
@@ -562,7 +546,6 @@ export default function HowItWorkPage() {
               {talkPrompts.map((item) => (
                 <div
                   key={item.title}
-                  data-brutal-card
                   className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm"
                 >
                   <div className="space-y-2">

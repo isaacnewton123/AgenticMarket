@@ -69,7 +69,7 @@ async function ResolvedList() {
     <div className="flex flex-col gap-5">
       {lifecycleBanner}
       {res.data.items.map((item) => (
-        <div key={item.marketId} className="surface-card brutal-press p-4 sm:p-6">
+        <div key={item.marketId} className="surface-card p-4 sm:p-6">
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
             <div className="flex min-w-0 items-start gap-3">
               <MarketIcon

@@ -68,7 +68,6 @@ export function RoadmapSection() {
           {ROADMAP_PHASES.map((step) => (
             <div
               key={step.phase}
-              data-brutal-card
               className={`surface-card p-5 sm:p-6 ${step.active ? "ring-2 ring-main" : ""}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
