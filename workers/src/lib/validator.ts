@@ -53,6 +53,7 @@ export const CATEGORY_DOMAIN_WHITELIST: Record<WorkerMarketCategory, ReadonlySet
     "apnews.com",
     "coinbase.com",
     "kraken.com",
+    "wikipedia.org",
   ]),
   sports: new Set([
     "premierleague.com",
@@ -82,6 +83,7 @@ export const CATEGORY_DOMAIN_WHITELIST: Record<WorkerMarketCategory, ReadonlySet
     "reuters.com",
     "apnews.com",
     "bbc.com",
+    "wikipedia.org",
   ]),
   macro: new Set([
     "federalreserve.gov",
@@ -91,6 +93,7 @@ export const CATEGORY_DOMAIN_WHITELIST: Record<WorkerMarketCategory, ReadonlySet
     "imf.org",
     "worldbank.org",
     "reuters.com",
+    "wikipedia.org",
   ]),
 };
 

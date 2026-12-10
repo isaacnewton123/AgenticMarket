@@ -16,6 +16,14 @@ export type WorkerMode =
   | "faucet"
   | "arbiter";
 
+export const DEFAULT_LLM_PRIMARY_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+export const DEFAULT_LLM_NIM_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+export const DEFAULT_LLM_GEMINI_MODEL = "gemini-3.5-flash";
+export const DEFAULT_LLM_TIMEOUT_MS = 120_000;
+export const DEFAULT_SOURCE_FETCH_TIMEOUT_MS = 12_000;
+export const DEFAULT_EVENT_RESOLVER_BACKOFF_SEC = 900;
+export const DEFAULT_EVENT_RESOLVER_MAX_LLM_CALLS_PER_TICK = 6;
+
 export interface LlmTierConfig {
   name: "nemotron-primary" | "nvidia-nim" | "gemini-flash";
   url: string;
@@ -49,6 +57,10 @@ export interface WorkerConfig {
   apiBaseUrl: string | null;
   llmTiers: LlmTierConfig[];
   llmTimeoutMs: number;
+  sourceFetchTimeoutMs: number;
+  eventResolverBackoffSec: number;
+  eventResolverMaxLlmCallsPerTick: number;
+  eventResolverStatePath: string;
   faucetHost: string;
   faucetPort: number;
   faucetDbPath: string;
@@ -178,7 +190,7 @@ export function loadWorkerConfig(
       name: "nemotron-primary",
       url: env.LLM_PRIMARY_URL.trim(),
       apiKey: env.LLM_PRIMARY_API_KEY?.trim() ?? "",
-      model: env.LLM_PRIMARY_MODEL?.trim() || "nvidia/nemotron-3-ultra-550b",
+      model: env.LLM_PRIMARY_MODEL?.trim() || DEFAULT_LLM_PRIMARY_MODEL,
     });
   }
   if (env.LLM_NIM_URL?.trim() && env.LLM_NIM_API_KEY?.trim()) {
@@ -186,7 +198,7 @@ export function loadWorkerConfig(
       name: "nvidia-nim",
       url: env.LLM_NIM_URL.trim(),
       apiKey: env.LLM_NIM_API_KEY.trim(),
-      model: env.LLM_NIM_MODEL?.trim() || "nvidia/nemotron-3-ultra-550b",
+      model: env.LLM_NIM_MODEL?.trim() || DEFAULT_LLM_NIM_MODEL,
     });
   }
   if (env.LLM_GEMINI_URL?.trim() && env.LLM_GEMINI_API_KEY?.trim()) {
@@ -194,7 +206,7 @@ export function loadWorkerConfig(
       name: "gemini-flash",
       url: env.LLM_GEMINI_URL.trim(),
       apiKey: env.LLM_GEMINI_API_KEY.trim(),
-      model: env.LLM_GEMINI_MODEL?.trim() || "gemini-3.5-flash",
+      model: env.LLM_GEMINI_MODEL?.trim() || DEFAULT_LLM_GEMINI_MODEL,
     });
   }
 
@@ -227,7 +239,25 @@ export function loadWorkerConfig(
     alertWebhookUrl: env.ALERT_WEBHOOK_URL?.trim() || null,
     apiBaseUrl: env.API_BASE_URL?.trim() || null,
     llmTiers,
-    llmTimeoutMs: parseIntEnv(env.LLM_TIMEOUT_MS, 30_000, 1000),
+    llmTimeoutMs: parseIntEnv(env.LLM_TIMEOUT_MS, DEFAULT_LLM_TIMEOUT_MS, 1000),
+    sourceFetchTimeoutMs: parseIntEnv(
+      env.SOURCE_FETCH_TIMEOUT_MS,
+      DEFAULT_SOURCE_FETCH_TIMEOUT_MS,
+      1000,
+    ),
+    eventResolverBackoffSec: parseIntEnv(
+      env.EVENT_RESOLVER_BACKOFF_SEC,
+      DEFAULT_EVENT_RESOLVER_BACKOFF_SEC,
+      60,
+    ),
+    eventResolverMaxLlmCallsPerTick: parseIntEnv(
+      env.EVENT_RESOLVER_MAX_LLM_CALLS_PER_TICK,
+      DEFAULT_EVENT_RESOLVER_MAX_LLM_CALLS_PER_TICK,
+      1,
+    ),
+    eventResolverStatePath:
+      env.EVENT_RESOLVER_STATE_PATH?.trim() ||
+      (env.NODE_ENV === "test" ? "" : "data/event-resolver-state.json"),
     faucetHost: env.FAUCET_HOST?.trim() || "127.0.0.1",
     faucetPort: parseIntEnv(env.FAUCET_PORT, 3002, 1),
     faucetDbPath:

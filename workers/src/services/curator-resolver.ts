@@ -44,6 +44,7 @@ import {
   type WorkerMarketCategory,
 } from "../lib/validator.ts";
 import {
+  EventResolverBackoffStore,
   fetchMarketMetadataFromApi,
   loadEventMarketMetadataCatalog,
   loadSpecsResolutionOverrides,
@@ -590,6 +591,9 @@ export async function runResolverTick(params: {
   trendResolutions?: Record<string, TrendResolutionInput>;
   metadataPath?: string | null;
   specsPath?: string | null;
+  backoffStatePath?: string | null;
+  backoffSec?: number;
+  maxLlmCallsPerTick?: number;
   fetchImpl?: FetchFn;
   llmFetchImpl?: FetchFn;
   dryRun?: boolean;
@@ -612,6 +616,13 @@ export async function runResolverTick(params: {
     ...loadSpecsResolutionOverrides(targetSpecsPath),
     ...(params.trendResolutions ?? {}),
   };
+  const backoffSec = params.backoffSec ?? params.config.eventResolverBackoffSec;
+  const maxLlmCallsPerTick =
+    params.maxLlmCallsPerTick ?? params.config.eventResolverMaxLlmCallsPerTick;
+  let remainingLlmCalls = maxLlmCallsPerTick;
+  const backoffStore = new EventResolverBackoffStore(
+    dryRun ? "" : (params.backoffStatePath ?? params.config.eventResolverStatePath),
+  );
 
   const configPda = deriveConfigPda(params.config.programId).toBase58();
   const configInfo = await params.rpcPool.getAccountInfo(configPda);
@@ -685,6 +696,84 @@ export async function runResolverTick(params: {
       }
 
       if (nowSec >= m.endTime) {
+        const hasManualOverride = Boolean(
+          manualOverrides[m.marketId.toLowerCase()] ?? manualOverrides[m.rulesHash.toLowerCase()],
+        );
+
+        if (!hasManualOverride) {
+          const backoff = backoffStore.getBackoff(m.marketId, nowSec, backoffSec);
+          if (backoff.active) {
+            if (nowSec >= m.endTime + m.sourceTimeout) {
+              const evidenceHash = `void:source-timeout:${m.endTime}`;
+              const { spec } = buildProposeOutcomeInstruction({
+                programId: params.config.programId,
+                proposer: resolverPubkey,
+                marketIdHex: m.marketId,
+                usdcMint: params.config.usdcMint,
+                includePriceRing: false,
+                outcome: OUTCOME_VOID,
+                evidenceHash,
+              });
+              if (dryRun) {
+                proposedMarketIds.push(m.marketId);
+              } else if (params.resolverKeypair) {
+                try {
+                  const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
+                  proposedMarketIds.push(m.marketId);
+                  signatures.push(txRes.signature);
+                  backoffStore.clear(m.marketId);
+                } catch (err) {
+                  skipped.push({
+                    marketId: m.marketId,
+                    reason: err instanceof Error ? err.message : String(err),
+                  });
+                }
+              }
+              continue;
+            }
+            skipped.push({
+              marketId: m.marketId,
+              reason: `Event market in backoff (${backoff.retryAfterSec}s remaining; last failure: ${backoff.reason})`,
+            });
+            continue;
+          }
+
+          if (params.config.llmTiers.length > 0 && remainingLlmCalls < 2) {
+            if (nowSec >= m.endTime + m.sourceTimeout) {
+              const evidenceHash = `void:source-timeout:${m.endTime}`;
+              const { spec } = buildProposeOutcomeInstruction({
+                programId: params.config.programId,
+                proposer: resolverPubkey,
+                marketIdHex: m.marketId,
+                usdcMint: params.config.usdcMint,
+                includePriceRing: false,
+                outcome: OUTCOME_VOID,
+                evidenceHash,
+              });
+              if (dryRun) {
+                proposedMarketIds.push(m.marketId);
+              } else if (params.resolverKeypair) {
+                try {
+                  const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
+                  proposedMarketIds.push(m.marketId);
+                  signatures.push(txRes.signature);
+                } catch (err) {
+                  skipped.push({
+                    marketId: m.marketId,
+                    reason: err instanceof Error ? err.message : String(err),
+                  });
+                }
+              }
+              continue;
+            }
+            skipped.push({
+              marketId: m.marketId,
+              reason: `Per-tick LLM call cap reached (${maxLlmCallsPerTick}); deferring to next tick.`,
+            });
+            continue;
+          }
+        }
+
         let metadata = metadataCatalog.get(m.rulesHash.toLowerCase()) ?? null;
         if (!metadata && params.config.apiBaseUrl) {
           metadata = await fetchMarketMetadataFromApi(
@@ -703,11 +792,17 @@ export async function runResolverTick(params: {
           manualOverrides,
           llmTiers: params.config.llmTiers,
           llmTimeoutMs: params.config.llmTimeoutMs,
+          sourceFetchTimeoutMs: params.config.sourceFetchTimeoutMs,
+          maxLlmCalls: hasManualOverride ? undefined : remainingLlmCalls,
           sourceFetchImpl: params.fetchImpl,
           llmFetchImpl: params.llmFetchImpl,
         });
+        if (!hasManualOverride) {
+          remainingLlmCalls = Math.max(0, remainingLlmCalls - evidenceRes.llmCallsMade);
+        }
 
         if (evidenceRes.status === "resolved") {
+          backoffStore.clear(m.marketId);
           const { spec } = buildProposeOutcomeInstruction({
             programId: params.config.programId,
             proposer: resolverPubkey,
@@ -759,6 +854,10 @@ export async function runResolverTick(params: {
           continue;
         }
 
+        if (evidenceRes.status === "inconclusive") {
+          backoffStore.recordFailure(m.marketId, nowSec, evidenceRes.reason);
+        }
+
         // Automatic sourceTimeout VOID fallback so ended TrendBinary markets never stay stuck in Closed forever
         if (nowSec >= m.endTime + m.sourceTimeout) {
           const evidenceHash = `void:source-timeout:${m.endTime}`;
@@ -778,6 +877,7 @@ export async function runResolverTick(params: {
               const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
               proposedMarketIds.push(m.marketId);
               signatures.push(txRes.signature);
+              backoffStore.clear(m.marketId);
             } catch (err) {
               skipped.push({
                 marketId: m.marketId,

@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { DEFAULT_TREND_METADATA_CATALOG } from "../../../app/src/indexer/store.ts";
 import { OUTCOME_DOWN, OUTCOME_UP, OUTCOME_VOID } from "../../../app/src/solana/program.ts";
 import type { LlmTierConfig } from "../config/env.ts";
@@ -244,9 +245,22 @@ export async function fetchMarketMetadataFromApi(
   }
 }
 
+export type SourceFetchCode =
+  | "OK"
+  | "SOURCE_ALLOWLIST_REJECTED"
+  | "SOURCE_BLOCKED_CLOUDFLARE"
+  | "SOURCE_HTTP_ERROR"
+  | "SOURCE_FETCH_TIMEOUT"
+  | "SOURCE_FETCH_ERROR"
+  | "SOURCE_EMPTY_BODY";
+
 export type SourceFetchResult =
   | {
       ok: true;
+      code: "OK";
+      status: number;
+      durationMs: number;
+      contentLength: number;
       url: string;
       finalUrl: string;
       host: string;
@@ -255,9 +269,45 @@ export type SourceFetchResult =
     }
   | {
       ok: false;
+      code: Exclude<SourceFetchCode, "OK">;
+      status: number | null;
+      durationMs: number;
+      contentLength: number;
       url: string;
       error: string;
     };
+
+function logSourceFetch(params: {
+  url: string;
+  host: string | null;
+  ok: boolean;
+  code: SourceFetchCode;
+  status: number | null;
+  durationMs: number;
+  contentLength: number;
+}): void {
+  console.log(
+    JSON.stringify({
+      type: "RESOLVER_SOURCE_FETCH",
+      ...params,
+    }),
+  );
+}
+
+const CLOUDFLARE_CHALLENGE_RE =
+  /just a moment|attention required!.*cloudflare|cf-browser-verification|\/cdn-cgi\/challenge-platform|challenge-running|enable javascript and cookies to continue/i;
+
+export function isCloudflareChallenge(res: Response, bodySample: string): boolean {
+  const cfMitigated = res.headers?.get?.("cf-mitigated")?.toLowerCase() ?? "";
+  if (cfMitigated === "challenge") return true;
+  if (res.status !== 403 && res.status !== 503) return false;
+  const server = res.headers?.get?.("server")?.toLowerCase() ?? "";
+  const hasCfRay = Boolean(res.headers?.get?.("cf-ray"));
+  return server.includes("cloudflare") || hasCfRay || CLOUDFLARE_CHALLENGE_RE.test(bodySample);
+}
+
+const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 async function readBoundedText(res: Response, maxBytes: number): Promise<string> {
   if (!res.body) {
@@ -284,8 +334,8 @@ async function readBoundedText(res: Response, maxBytes: number): Promise<string>
 }
 
 /**
- * Fetches an allowlisted HTTPS truth-source document with SSRF/private-host guards,
- * post-redirect domain verification, byte limit, and HTML/prompt-injection sanitization.
+ * Fetches an allowlisted HTTPS truth-source document with browser-like headers, SSRF/private-host
+ * guards, post-redirect domain verification, Cloudflare challenge detection, and per-source telemetry.
  */
 export async function fetchAllowlistedSourceContent(params: {
   url: string;
@@ -294,10 +344,25 @@ export async function fetchAllowlistedSourceContent(params: {
   maxBytes?: number;
   fetchImpl?: FetchFn;
 }): Promise<SourceFetchResult> {
+  const startedAt = Date.now();
   const initialCheck = isDomainAllowedForCategory(params.url, params.category);
   if (!initialCheck.ok || !initialCheck.host) {
+    const durationMs = Date.now() - startedAt;
+    logSourceFetch({
+      url: params.url,
+      host: initialCheck.host,
+      ok: false,
+      code: "SOURCE_ALLOWLIST_REJECTED",
+      status: null,
+      durationMs,
+      contentLength: 0,
+    });
     return {
       ok: false,
+      code: "SOURCE_ALLOWLIST_REJECTED",
+      status: null,
+      durationMs,
+      contentLength: 0,
       url: params.url,
       error: `Source URL rejected by "${params.category}" HTTPS allowlist.`,
     };
@@ -305,14 +370,37 @@ export async function fetchAllowlistedSourceContent(params: {
   try {
     const parsedInitial = new URL(params.url);
     if (isPrivateOrLocalHostname(parsedInitial.hostname)) {
+      const durationMs = Date.now() - startedAt;
+      logSourceFetch({
+        url: params.url,
+        host: initialCheck.host,
+        ok: false,
+        code: "SOURCE_ALLOWLIST_REJECTED",
+        status: null,
+        durationMs,
+        contentLength: 0,
+      });
       return {
         ok: false,
+        code: "SOURCE_ALLOWLIST_REJECTED",
+        status: null,
+        durationMs,
+        contentLength: 0,
         url: params.url,
         error: `Blocked private/local host "${parsedInitial.hostname}".`,
       };
     }
   } catch {
-    return { ok: false, url: params.url, error: "Malformed URL." };
+    const durationMs = Date.now() - startedAt;
+    return {
+      ok: false,
+      code: "SOURCE_ALLOWLIST_REJECTED",
+      status: null,
+      durationMs,
+      contentLength: 0,
+      url: params.url,
+      error: "Malformed URL.",
+    };
   }
 
   const fetchImpl: FetchFn = params.fetchImpl ?? ((input, init) => fetch(input, init));
@@ -325,44 +413,129 @@ export async function fetchAllowlistedSourceContent(params: {
       redirect: "follow",
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
-        "user-agent": "AgenticMarket-Resolver/1.0",
-        accept: "text/html,application/json,text/plain;q=0.9",
+        "user-agent": BROWSER_USER_AGENT,
+        accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7",
+        "accept-language": "en-US,en;q=0.9",
+        "cache-control": "no-cache",
       },
     });
+    const durationMs = Date.now() - startedAt;
+
     if (!res.ok) {
-      return { ok: false, url: params.url, error: `HTTP ${res.status}` };
+      let bodySample = "";
+      if (res.status === 403 || res.status === 503) {
+        try {
+          bodySample = await readBoundedText(res, 16 * 1024);
+        } catch {
+          bodySample = "";
+        }
+      }
+      const cfBlocked = isCloudflareChallenge(res, bodySample);
+      const code = cfBlocked ? "SOURCE_BLOCKED_CLOUDFLARE" : "SOURCE_HTTP_ERROR";
+      logSourceFetch({
+        url: params.url,
+        host: initialCheck.host,
+        ok: false,
+        code,
+        status: res.status,
+        durationMs,
+        contentLength: bodySample.length,
+      });
+      return {
+        ok: false,
+        code,
+        status: res.status,
+        durationMs,
+        contentLength: bodySample.length,
+        url: params.url,
+        error: cfBlocked ? `SOURCE_BLOCKED_CLOUDFLARE (HTTP ${res.status})` : `HTTP ${res.status}`,
+      };
     }
 
     const finalUrl = res.url?.trim() || params.url;
     const finalCheck = isDomainAllowedForCategory(finalUrl, params.category);
     if (!finalCheck.ok || !finalCheck.host) {
+      logSourceFetch({
+        url: params.url,
+        host: finalCheck.host,
+        ok: false,
+        code: "SOURCE_ALLOWLIST_REJECTED",
+        status: res.status,
+        durationMs,
+        contentLength: 0,
+      });
       return {
         ok: false,
+        code: "SOURCE_ALLOWLIST_REJECTED",
+        status: res.status,
+        durationMs,
+        contentLength: 0,
         url: params.url,
         error: `Redirect target "${finalUrl}" escaped "${params.category}" HTTPS allowlist.`,
       };
     }
     const parsedFinal = new URL(finalUrl);
     if (isPrivateOrLocalHostname(parsedFinal.hostname)) {
+      logSourceFetch({
+        url: params.url,
+        host: finalCheck.host,
+        ok: false,
+        code: "SOURCE_ALLOWLIST_REJECTED",
+        status: res.status,
+        durationMs,
+        contentLength: 0,
+      });
       return {
         ok: false,
+        code: "SOURCE_ALLOWLIST_REJECTED",
+        status: res.status,
+        durationMs,
+        contentLength: 0,
         url: params.url,
         error: `Redirect target "${parsedFinal.hostname}" is a blocked private/local host.`,
       };
     }
 
     const rawBody = await readBoundedText(res, maxBytes);
+    const totalMs = Date.now() - startedAt;
     const sanitizedText = sanitizeUntrustedText(rawBody, 8000);
     if (!sanitizedText) {
+      logSourceFetch({
+        url: params.url,
+        host: finalCheck.host,
+        ok: false,
+        code: "SOURCE_EMPTY_BODY",
+        status: res.status,
+        durationMs: totalMs,
+        contentLength: rawBody.length,
+      });
       return {
         ok: false,
+        code: "SOURCE_EMPTY_BODY",
+        status: res.status,
+        durationMs: totalMs,
+        contentLength: rawBody.length,
         url: params.url,
         error: "Fetched document had empty text after sanitization.",
       };
     }
 
+    logSourceFetch({
+      url: params.url,
+      host: finalCheck.host,
+      ok: true,
+      code: "OK",
+      status: res.status,
+      durationMs: totalMs,
+      contentLength: rawBody.length,
+    });
     return {
       ok: true,
+      code: "OK",
+      status: res.status,
+      durationMs: totalMs,
+      contentLength: rawBody.length,
       url: params.url,
       finalUrl,
       host: finalCheck.host,
@@ -370,10 +543,28 @@ export async function fetchAllowlistedSourceContent(params: {
       fetchedAtSec: Math.floor(Date.now() / 1000),
     };
   } catch (err) {
+    const durationMs = Date.now() - startedAt;
+    const isTimeout =
+      err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    const code = isTimeout ? "SOURCE_FETCH_TIMEOUT" : "SOURCE_FETCH_ERROR";
+    const message = err instanceof Error ? err.message : String(err);
+    logSourceFetch({
+      url: params.url,
+      host: initialCheck.host,
+      ok: false,
+      code,
+      status: null,
+      durationMs,
+      contentLength: 0,
+    });
     return {
       ok: false,
+      code,
+      status: null,
+      durationMs,
+      contentLength: 0,
       url: params.url,
-      error: err instanceof Error ? err.message : String(err),
+      error: message,
     };
   }
 }
@@ -494,6 +685,103 @@ export async function assessSourceWithLlm(params: {
   }
 }
 
+export interface EventResolverBackoffEntry {
+  lastAttemptSec: number;
+  reason: string;
+  consecutiveFailures: number;
+}
+
+/**
+ * Durable per-market failure backoff store so unresolvable ended markets do not burn LLM
+ * quota on every 60s resolver tick. Uses JSON file persistence when `statePath` is non-empty.
+ */
+export class EventResolverBackoffStore {
+  private readonly statePath: string;
+  private readonly entries = new Map<string, EventResolverBackoffEntry>();
+
+  constructor(statePath = "") {
+    this.statePath = statePath.trim();
+    if (this.statePath && existsSync(this.statePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(this.statePath, "utf8")) as Record<
+          string,
+          EventResolverBackoffEntry
+        >;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const [k, v] of Object.entries(parsed)) {
+            if (typeof v?.lastAttemptSec === "number" && typeof v?.reason === "string") {
+              this.entries.set(k.toLowerCase(), {
+                lastAttemptSec: v.lastAttemptSec,
+                reason: v.reason,
+                consecutiveFailures:
+                  typeof v.consecutiveFailures === "number" && v.consecutiveFailures > 0
+                    ? v.consecutiveFailures
+                    : 1,
+              });
+            }
+          }
+        }
+      } catch {
+        // Ignore corrupted backoff state file
+      }
+    }
+  }
+
+  private persist(): void {
+    if (!this.statePath) return;
+    mkdirSync(dirname(this.statePath), { recursive: true });
+    const obj: Record<string, EventResolverBackoffEntry> = {};
+    for (const [k, v] of this.entries.entries()) {
+      obj[k] = v;
+    }
+    writeFileSync(this.statePath, `${JSON.stringify(obj, null, 2)}\n`, "utf8");
+  }
+
+  getBackoff(
+    marketId: string,
+    nowSec: number,
+    backoffSec: number,
+  ):
+    | { active: false }
+    | {
+        active: true;
+        retryAfterSec: number;
+        lastAttemptSec: number;
+        reason: string;
+        consecutiveFailures: number;
+      } {
+    const entry = this.entries.get(marketId.toLowerCase());
+    if (!entry) return { active: false };
+    const elapsed = nowSec - entry.lastAttemptSec;
+    if (elapsed >= backoffSec) return { active: false };
+    return {
+      active: true,
+      retryAfterSec: backoffSec - Math.max(0, elapsed),
+      lastAttemptSec: entry.lastAttemptSec,
+      reason: entry.reason,
+      consecutiveFailures: entry.consecutiveFailures,
+    };
+  }
+
+  recordFailure(marketId: string, nowSec: number, reason: string): void {
+    const key = marketId.toLowerCase();
+    const prev = this.entries.get(key);
+    this.entries.set(key, {
+      lastAttemptSec: nowSec,
+      reason: reason.slice(0, 500),
+      consecutiveFailures: (prev?.consecutiveFailures ?? 0) + 1,
+    });
+    this.persist();
+  }
+
+  clear(marketId: string): void {
+    const deleted = this.entries.delete(marketId.toLowerCase());
+    if (deleted) {
+      this.persist();
+    }
+  }
+}
+
 export type EventEvidenceResolution =
   | {
       status: "resolved";
@@ -503,19 +791,21 @@ export type EventEvidenceResolution =
       verifiedDomains: string[];
       attestations: SourceAttestation[];
       llmTiersUsed: string[];
+      llmCallsMade: number;
     }
   | {
       status: "missing_metadata" | "llm_unconfigured" | "inconclusive";
       reason: string;
       errors?: string[];
       llmTiersUsed?: string[];
+      llmCallsMade: number;
     };
 
 /**
  * Full event-market resolution pipeline:
  * 1. Manual override attestations (`manualOverrides[marketId|rulesHash]`), validated by firewall.
- * 2. Live HTTPS fetch of deduplicated allowlisted `truthSources` + HTML/prompt-injection sanitization.
- * 3. Per-source `invokeLlmJson` assessment -> `validateResolutionEvidence` cross-source quorum (>= 2 domains, >= 1 non-wiki).
+ * 2. Parallel HTTPS fetch of deduplicated allowlisted `truthSources` + HTML/prompt-injection sanitization.
+ * 3. Concurrent per-source `invokeLlmJson` assessment -> `validateResolutionEvidence` cross-source quorum (>= 2 domains, >= 1 non-wiki).
  * Never throws when LLM tiers are absent; returns `llm_unconfigured` with structured warning so
  * ended event markets wait safely and still void at `endTime + sourceTimeout` if unresolved.
  */
@@ -528,6 +818,8 @@ export async function resolveEventMarketEvidence(params: {
   manualOverrides?: Record<string, EventResolutionOverrideInput>;
   llmTiers: readonly LlmTierConfig[];
   llmTimeoutMs: number;
+  sourceFetchTimeoutMs?: number;
+  maxLlmCalls?: number;
   minConfidence?: number;
   sourceFetchImpl?: FetchFn;
   llmFetchImpl?: FetchFn;
@@ -564,12 +856,14 @@ export async function resolveEventMarketEvidence(params: {
         verifiedDomains: verdict.verifiedDomains,
         attestations: override.attestations,
         llmTiersUsed: [],
+        llmCallsMade: 0,
       };
     }
     return {
       status: "inconclusive",
       reason: `Manual resolution override failed quorum: ${verdict.errors.join("; ")}`,
       errors: verdict.errors,
+      llmCallsMade: 0,
     };
   }
 
@@ -577,6 +871,7 @@ export async function resolveEventMarketEvidence(params: {
     return {
       status: "missing_metadata",
       reason: `Event market ${params.marketId} lacks >= 2 truthSources in metadata (rulesHash=${params.rulesHash}).`,
+      llmCallsMade: 0,
     };
   }
 
@@ -593,10 +888,15 @@ export async function resolveEventMarketEvidence(params: {
     return {
       status: "llm_unconfigured",
       reason: "No LLM_* failover tiers configured; waiting for manual spec or sourceTimeout VOID.",
+      llmCallsMade: 0,
     };
   }
 
   // Deduplicate truth sources by registrable host (1 fetch per independent domain)
+  const cap = Math.min(
+    MAX_SOURCES_PER_RESOLUTION,
+    Math.max(0, params.maxLlmCalls ?? MAX_SOURCES_PER_RESOLUTION),
+  );
   const uniqueSources: string[] = [];
   const seenHosts = new Set<string>();
   for (const url of params.metadata.rules.truthSources) {
@@ -604,46 +904,63 @@ export async function resolveEventMarketEvidence(params: {
     if (!host || seenHosts.has(host)) continue;
     seenHosts.add(host);
     uniqueSources.push(url);
-    if (uniqueSources.length >= MAX_SOURCES_PER_RESOLUTION) break;
+    if (uniqueSources.length >= cap) break;
   }
+
+  const metadata = params.metadata;
+  const perSourceResults = await Promise.all(
+    uniqueSources.map(async (sourceUrl) => {
+      const fetched = await fetchAllowlistedSourceContent({
+        url: sourceUrl,
+        category: metadata.category,
+        timeoutMs: params.sourceFetchTimeoutMs,
+        fetchImpl: params.sourceFetchImpl,
+      });
+      if (!fetched.ok) {
+        return {
+          llmCalled: false,
+          error: `${sourceUrl}: ${fetched.error}`,
+        };
+      }
+
+      const assessed = await assessSourceWithLlm({
+        tiers: params.llmTiers,
+        timeoutMs: params.llmTimeoutMs,
+        rules: metadata.rules,
+        sourceUrl,
+        sanitizedText: fetched.sanitizedText,
+        endTimeSec: params.endTime,
+        nowSec: params.nowSec,
+        minConfidence: params.minConfidence,
+        llmFetchImpl: params.llmFetchImpl,
+      });
+      return {
+        llmCalled: true,
+        tier: assessed.tier,
+        attestation: assessed.ok ? assessed.attestation : undefined,
+        error:
+          !assessed.ok || !assessed.attestation
+            ? `${sourceUrl}: ${assessed.reason ?? "assessment rejected"}`
+            : undefined,
+      };
+    }),
+  );
 
   const attestations: SourceAttestation[] = [];
   const llmTiersUsed = new Set<string>();
   const sourceErrors: string[] = [];
+  let llmCallsMade = 0;
 
-  for (const sourceUrl of uniqueSources) {
-    const fetched = await fetchAllowlistedSourceContent({
-      url: sourceUrl,
-      category: params.metadata.category,
-      fetchImpl: params.sourceFetchImpl,
-    });
-    if (!fetched.ok) {
-      sourceErrors.push(`${sourceUrl}: ${fetched.error}`);
-      continue;
-    }
-
-    const assessed = await assessSourceWithLlm({
-      tiers: params.llmTiers,
-      timeoutMs: params.llmTimeoutMs,
-      rules: params.metadata.rules,
-      sourceUrl,
-      sanitizedText: fetched.sanitizedText,
-      endTimeSec: params.endTime,
-      nowSec: params.nowSec,
-      minConfidence: params.minConfidence,
-      llmFetchImpl: params.llmFetchImpl,
-    });
-    if (assessed.tier) llmTiersUsed.add(assessed.tier);
-    if (!assessed.ok || !assessed.attestation) {
-      sourceErrors.push(`${sourceUrl}: ${assessed.reason ?? "assessment rejected"}`);
-      continue;
-    }
-    attestations.push(assessed.attestation);
+  for (const r of perSourceResults) {
+    if (r.llmCalled) llmCallsMade += 1;
+    if (r.tier) llmTiersUsed.add(r.tier);
+    if (r.attestation) attestations.push(r.attestation);
+    if (r.error) sourceErrors.push(r.error);
   }
 
   const verdict = validateResolutionEvidence({
-    category: params.metadata.category,
-    allowedSources: params.metadata.rules.truthSources,
+    category: metadata.category,
+    allowedSources: metadata.rules.truthSources,
     attestations,
     minQuorum: 2,
   });
@@ -672,6 +989,7 @@ export async function resolveEventMarketEvidence(params: {
       verifiedDomains: verdict.verifiedDomains,
       attestations,
       llmTiersUsed: tiersList,
+      llmCallsMade,
     };
   }
 
@@ -681,5 +999,6 @@ export async function resolveEventMarketEvidence(params: {
       [...sourceErrors, ...verdict.errors].join(" | ") || "Insufficient corroborated evidence.",
     errors: [...sourceErrors, ...verdict.errors],
     llmTiersUsed: [...llmTiersUsed],
+    llmCallsMade,
   };
 }
