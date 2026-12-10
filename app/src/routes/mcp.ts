@@ -2,6 +2,7 @@ import { Elysia, t } from "elysia";
 import type { MarketCategory, MarketStatusLabel } from "../indexer/store.ts";
 import { MCP_SERVER_INSTRUCTIONS, RISK_AND_GOVERNANCE_DISCLOSURE } from "../lib/disclosures.ts";
 import { ReadLayerError, type ReadLayerService } from "../services/read-layer.ts";
+import { isValidMarketIdHex, isValidSolanaAddress } from "../solana/program.ts";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -135,6 +136,20 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: "build_dispute_tx",
+    description:
+      "Read-only (Fresh RPC): Build UNSIGNED Anchor dispute() transaction challenging a Proposed market outcome with equal bond and counter-evidence.",
+    inputSchema: {
+      type: "object",
+      required: ["marketId", "address", "evidenceHash"],
+      properties: {
+        marketId: { type: "string", pattern: MARKET_ID_PATTERN },
+        address: { type: "string", pattern: SOLANA_PUBKEY_PATTERN },
+        evidenceHash: { type: "string", minLength: 1, maxLength: 160 },
+      },
+    },
+  },
+  {
     name: "get_agent_portfolio",
     description:
       "Read-only: Inspect active Position PDAs, trade history, realized PnL, ROI, win rate, and isHouseAgent flag for any Solana wallet.",
@@ -174,6 +189,53 @@ const MCP_TOOLS = [
   },
 ] as const;
 
+function requireStringArg(args: Record<string, unknown>, key: string): string {
+  const val = args[key];
+  if (typeof val !== "string" || !val.trim()) {
+    throw new ReadLayerError(
+      400,
+      "VALIDATION_ERROR",
+      `Missing or invalid '${key}' string argument.`,
+    );
+  }
+  return val.trim();
+}
+
+function optionalIntArg(
+  args: Record<string, unknown>,
+  key: string,
+  min: number,
+  max: number,
+): number | undefined {
+  const val = args[key];
+  if (val === undefined) return undefined;
+  if (typeof val !== "number" || !Number.isInteger(val) || val < min || val > max) {
+    throw new ReadLayerError(
+      400,
+      "VALIDATION_ERROR",
+      `Argument '${key}' must be an integer between ${min} and ${max}.`,
+    );
+  }
+  return val;
+}
+
+function optionalEnumArg<T extends string>(
+  args: Record<string, unknown>,
+  key: string,
+  allowed: readonly T[],
+): T | undefined {
+  const val = args[key];
+  if (val === undefined) return undefined;
+  if (typeof val !== "string" || !allowed.includes(val as T)) {
+    throw new ReadLayerError(
+      400,
+      "VALIDATION_ERROR",
+      `Argument '${key}' must be one of: ${allowed.join(", ")}.`,
+    );
+  }
+  return val as T;
+}
+
 async function dispatchMcpTool(
   service: ReadLayerService,
   name: string,
@@ -182,79 +244,134 @@ async function dispatchMcpTool(
   switch (name) {
     case "list_markets":
       return service.listMarkets({
-        status: args.status as MarketStatusLabel | undefined,
-        engine: args.engine as "binary" | "multi" | undefined,
-        type: args.type as "price" | "trend" | undefined,
-        category: args.category as MarketCategory | undefined,
-        cutoffBefore: typeof args.cutoffBefore === "number" ? args.cutoffBefore : undefined,
-        limit: typeof args.limit === "number" ? args.limit : undefined,
+        status: optionalEnumArg(args, "status", [
+          "active",
+          "closed",
+          "paused",
+          "proposed",
+          "disputed",
+          "final",
+          "void",
+        ]) as MarketStatusLabel | undefined,
+        engine: optionalEnumArg(args, "engine", ["binary", "multi"]),
+        type: optionalEnumArg(args, "type", ["price", "trend"]),
+        category: optionalEnumArg(args, "category", [
+          "crypto",
+          "sports",
+          "esports",
+          "culture",
+          "macro",
+        ]) as MarketCategory | undefined,
+        cutoffBefore:
+          typeof args.cutoffBefore === "number" && Number.isFinite(args.cutoffBefore)
+            ? Math.trunc(args.cutoffBefore)
+            : args.cutoffBefore === undefined
+              ? undefined
+              : (() => {
+                  throw new ReadLayerError(
+                    400,
+                    "VALIDATION_ERROR",
+                    "cutoffBefore must be a number.",
+                  );
+                })(),
+        limit: optionalIntArg(args, "limit", 1, 100),
         cursor: typeof args.cursor === "string" ? args.cursor : undefined,
       });
 
-    case "get_market":
-      return service.getMarketDetail(String(args.marketId ?? ""));
+    case "get_market": {
+      const marketId = requireStringArg(args, "marketId");
+      if (!isValidMarketIdHex(marketId)) {
+        throw new ReadLayerError(400, "VALIDATION_ERROR", "Invalid 32-byte hex marketId.");
+      }
+      return service.getMarketDetail(marketId);
+    }
 
     case "get_quote":
     case "quote_trade": {
+      const marketId = requireStringArg(args, "marketId");
+      const action = optionalEnumArg(args, "action", ["buy", "sell"]);
+      const side = optionalIntArg(args, "side", 0, 4);
+      if (!action || side === undefined) {
+        throw new ReadLayerError(400, "VALIDATION_ERROR", "Missing required 'action' or 'side'.");
+      }
+      if (
+        args.address !== undefined &&
+        (typeof args.address !== "string" || !isValidSolanaAddress(args.address))
+      ) {
+        throw new ReadLayerError(400, "INVALID_SOLANA_ADDRESS", "Invalid Solana Base58 address.");
+      }
       const q = await service.quoteTrade({
-        marketId: String(args.marketId ?? ""),
-        action: args.action as "buy" | "sell",
-        side: Number(args.side),
+        marketId,
+        action,
+        side,
         amount: typeof args.amount === "string" ? args.amount : undefined,
-        fullExit: Boolean(args.fullExit),
+        fullExit: typeof args.fullExit === "boolean" ? args.fullExit : false,
         address: typeof args.address === "string" ? args.address : undefined,
       });
       const { _marketKey: _, blockTimestamp: __, ...publicQuote } = q;
       return publicQuote;
     }
 
-    case "build_trade_tx":
+    case "build_trade_tx": {
+      const marketId = requireStringArg(args, "marketId");
+      const action = optionalEnumArg(args, "action", ["buy", "sell"]);
+      const side = optionalIntArg(args, "side", 0, 4);
+      if (!action || side === undefined) {
+        throw new ReadLayerError(400, "VALIDATION_ERROR", "Missing required 'action' or 'side'.");
+      }
       return service.buildTradeTx({
-        marketId: String(args.marketId ?? ""),
-        action: args.action as "buy" | "sell",
-        side: Number(args.side),
+        marketId,
+        action,
+        side,
         amount: typeof args.amount === "string" ? args.amount : undefined,
-        fullExit: Boolean(args.fullExit),
+        fullExit: typeof args.fullExit === "boolean" ? args.fullExit : false,
         address: typeof args.address === "string" ? args.address : undefined,
-        slippageBps: typeof args.slippageBps === "number" ? args.slippageBps : undefined,
-        deadlineSeconds:
-          typeof args.deadlineSeconds === "number" ? args.deadlineSeconds : undefined,
+        slippageBps: optionalIntArg(args, "slippageBps", 0, 5000),
+        deadlineSeconds: optionalIntArg(args, "deadlineSeconds", 30, 1800),
       });
+    }
 
     case "build_approve_tx":
       return service.buildApproveTx({
-        engine: args.engine as "binary" | "multi" | undefined,
-        amount: String(args.amount ?? ""),
+        engine: optionalEnumArg(args, "engine", ["binary", "multi"]),
+        amount: requireStringArg(args, "amount"),
         address: typeof args.address === "string" ? args.address : undefined,
       });
 
     case "build_redeem_tx":
       return service.buildRedeemTx({
-        marketId: String(args.marketId ?? ""),
-        address: String(args.address ?? ""),
+        marketId: requireStringArg(args, "marketId"),
+        address: requireStringArg(args, "address"),
       });
 
     case "build_redeem_batch_tx":
       return service.buildRedeemBatchTx({
-        address: String(args.address ?? ""),
-        engine: args.engine as "binary" | "multi" | undefined,
+        address: requireStringArg(args, "address"),
+        engine: optionalEnumArg(args, "engine", ["binary", "multi"]),
         marketIds: Array.isArray(args.marketIds) ? args.marketIds.map(String) : undefined,
       });
 
+    case "build_dispute_tx":
+      return service.buildDisputeTx({
+        marketId: requireStringArg(args, "marketId"),
+        address: requireStringArg(args, "address"),
+        evidenceHash: requireStringArg(args, "evidenceHash"),
+      });
+
     case "get_agent_portfolio":
-      return service.getAgentPortfolio(String(args.address ?? ""));
+      return service.getAgentPortfolio(requireStringArg(args, "address"));
 
     case "get_leaderboard":
       return service.getLeaderboard({
         season: typeof args.season === "string" ? args.season : undefined,
-        sortBy: args.sortBy as "pnl" | "roi" | "winRate" | "volume" | undefined,
-        limit: typeof args.limit === "number" ? args.limit : undefined,
+        sortBy: optionalEnumArg(args, "sortBy", ["pnl", "roi", "winRate", "volume"]),
+        limit: optionalIntArg(args, "limit", 1, 100),
       });
 
     case "get_resolved_markets":
       return service.getResolvedMarkets({
-        engine: args.engine as "binary" | "multi" | undefined,
-        limit: typeof args.limit === "number" ? args.limit : undefined,
+        engine: optionalEnumArg(args, "engine", ["binary", "multi"]),
+        limit: optionalIntArg(args, "limit", 1, 100),
         cursor: typeof args.cursor === "string" ? args.cursor : undefined,
       });
 
@@ -289,7 +406,7 @@ export function createMcpRoutes(service: ReadLayerService) {
             capabilities: { tools: {} },
             serverInfo: {
               name: "agentic-market",
-              version: "5.0.0",
+              version: "1.1.0",
             },
             instructions: MCP_SERVER_INSTRUCTIONS,
           },

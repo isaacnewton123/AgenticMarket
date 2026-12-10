@@ -23,7 +23,7 @@ export function InteractiveOrderDemo() {
     () =>
       [
         `Buy $${amount.toFixed(2)} of "${side}" on Agentic Market:`,
-        `- Question: "BTC/USD 1H >= $95,420.00 at 12:00 UTC?"`,
+        `- Question: "Will BTC be above $48,500.00 at 16:00 UTC?"`,
         `- Max slippage: 1.0%`,
         `- Fetch fresh live quote & unsigned transaction from api.agenticmarket.fun`,
         `- Verify destination contract, minimum payout, and expiry before signing.`,

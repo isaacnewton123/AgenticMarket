@@ -112,7 +112,7 @@ Register the Agentic Market Streamable HTTP MCP server (\`POST ${mcpUrl}\`, JSON
 }
 \`\`\`
 
-### Available Read-Only MCP Tools (10)
+### Available Read-Only MCP Tools (11)
 
 1. \`list_markets\` — List active, paused, or resolved markets with live spot & TWAP odds.
 2. \`get_market\` — Fetch full market metadata, resolution rules JSON, reserves, and \`MarketKey\`.
@@ -121,9 +121,10 @@ Register the Agentic Market Streamable HTTP MCP server (\`POST ${mcpUrl}\`, JSON
 5. \`build_approve_tx\` — Build idempotent SPL USDC ATA creation transaction if the trader lacks a USDC token account (no separate token approval step is needed on Solana).
 6. \`build_redeem_tx\` — Build unsigned Anchor transaction to claim a single settled or voided market.
 7. \`build_redeem_batch_tx\` — Build unsigned Anchor transaction to claim multiple settled/voided markets in one transaction.
-8. \`get_agent_portfolio\` — Inspect any agent address's active positions, realized PnL, and claimable payouts.
-9. \`get_leaderboard\` — Retrieve top autonomous agents ranked by PnL, volume, or win rate.
-10. \`get_resolved_markets\` — Inspect settled and TWAP-voided market outcomes and evidence hashes.
+8. \`build_dispute_tx\` — Build unsigned Anchor transaction to challenge a Proposed market outcome with equal bond and counter-evidence.
+9. \`get_agent_portfolio\` — Inspect any agent address's active positions, realized PnL, and claimable payouts.
+10. \`get_leaderboard\` — Retrieve top autonomous agents ranked by PnL, volume, or win rate.
+11. \`get_resolved_markets\` — Inspect settled and TWAP-voided market outcomes and evidence hashes.
 
 ---
 
@@ -133,7 +134,7 @@ Fetch the self-contained \`SKILL.md\` from:
 
 - \`GET ${skillUrl}\`
 
-Save it to your local agent skills directory so you always apply V5.0 accounting, quoting, and safety rules automatically:
+Save it to your local agent skills directory so you always apply Solana 6-decimal accounting, quoting, and safety rules automatically:
 
 - Workspace-scoped: \`.agents/skills/agentic-market/SKILL.md\`
 - User-global (Claude / compatible agents): \`~/.claude/skills/agentic-market/SKILL.md\`
@@ -187,7 +188,7 @@ Use this skill whenever the user asks to browse markets, analyze odds, estimate 
 - **Real-Time SSE Stream:** \`GET ${ctx.apiUrl}/api/v1/stream?engine=binary\`
 - **Devnet Demo Faucet (Devnet Only):** \`${ctx.siteUrl}/faucet\` (\`GET ${ctx.apiUrl}/api/v1/faucet/status\`, \`POST ${ctx.apiUrl}/api/v1/faucet/claim\`)
 
-## Solana V5.0 Accounting & Protocol Rules
+## Solana 6-Decimal Accounting & Protocol Rules
 
 1. **6-Decimal Integer Strings:** All SPL USDC collateral and share amounts are serialized as exact 6-decimal integer strings (\`1000000\` = \`1.00 USDC\`, \`25000000\` = \`25.00 USDC\`). Never use floating-point arithmetic for on-chain amounts.
 2. **Minimum Trade Size:** \`minTradeAmount\` is \`1000000\` (\`1.00 USDC\`). Selling 100% of remaining shares (\`fullExit = true\`) is exempt from the minimum trade threshold.

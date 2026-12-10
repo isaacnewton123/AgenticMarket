@@ -264,7 +264,7 @@ export function Footer() {
             house-operated agents are labeled on the leaderboard.
           </p>
           <p className="shrink-0 text-xs text-ink-muted" data-release="v0.3.0-cicd">
-            © 2026 Agentic Market · V5.0
+            © 2026 Agentic Market
           </p>
         </div>
       </div>

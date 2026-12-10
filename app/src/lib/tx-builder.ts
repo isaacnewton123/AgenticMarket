@@ -2,6 +2,7 @@ import { createAssociatedTokenAccountIdempotentInstruction } from "@solana/spl-t
 import { PublicKey, Transaction, type TransactionInstruction } from "@solana/web3.js";
 import {
   buildBuyInstruction,
+  buildDisputeInstruction,
   buildRedeemInstruction,
   buildSellInstruction,
   deriveUsdcAta,
@@ -61,6 +62,7 @@ export function buildUnsignedTradeTransaction(params: {
   side: 0 | 1;
   inputUnits: bigint;
   minOutUnits: bigint;
+  pythPriceUpdate?: string | null;
   recentBlockhash: string;
 }): UnsignedSolanaTxResult {
   const built =
@@ -70,6 +72,7 @@ export function buildUnsignedTradeTransaction(params: {
           trader: params.trader,
           marketIdHex: params.marketIdHex,
           usdcMint: params.usdcMint,
+          pythPriceUpdate: params.pythPriceUpdate,
           outcome: params.side,
           collateralInUnits: params.inputUnits,
           minSharesOutUnits: params.minOutUnits,
@@ -147,6 +150,30 @@ export function buildUnsignedCreateUsdcAtaTransaction(params: {
     instructions: [ix],
     specs: [spec],
     feePayer: params.owner,
+    recentBlockhash: params.recentBlockhash,
+  });
+}
+
+export function buildUnsignedDisputeTransaction(params: {
+  programId: string;
+  usdcMint: string;
+  disputer: string;
+  marketIdHex: string;
+  counterEvidenceHash: string;
+  recentBlockhash: string;
+}): UnsignedSolanaTxResult {
+  const built = buildDisputeInstruction({
+    programId: params.programId,
+    disputer: params.disputer,
+    marketIdHex: params.marketIdHex,
+    counterEvidenceHash: params.counterEvidenceHash,
+    usdcMint: params.usdcMint,
+  });
+
+  return serializeUnsignedTransaction({
+    instructions: [built.instruction],
+    specs: [built.spec],
+    feePayer: params.disputer,
     recentBlockhash: params.recentBlockhash,
   });
 }

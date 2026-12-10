@@ -2,6 +2,7 @@ import { Elysia, t } from "elysia";
 import type { AppConfig } from "../config/env.ts";
 import { extractClientIp } from "../lib/rate-limit.ts";
 import { AddressSchema, apiError } from "../schemas/api.ts";
+import { isValidSolanaAddress } from "../solana/program.ts";
 
 export interface FaucetStatusPayload {
   enabled: boolean;
@@ -17,6 +18,8 @@ export interface FaucetStatusPayload {
   dailyClaimsUsed: number;
   dailyClaimsCap: number;
   remainingDailyClaims: number;
+  dailyQuotaRemaining?: number;
+  walletClaimsCapacity?: number | null;
   perAddressCooldownSec: number;
   perVisitorCooldownSec: number;
 }
@@ -31,6 +34,7 @@ export interface FaucetClaimSuccessPayload {
   explorerUrl: string;
   faucetAddress: string;
   remainingDailyClaims: number;
+  confirmationPending?: boolean;
 }
 
 export interface FaucetProxyClient {
@@ -90,7 +94,7 @@ export function createHttpFaucetProxyClient(config: AppConfig): FaucetProxyClien
         });
       }
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), 10_000);
       try {
         const res = await fetch(`${baseUrl}/status`, {
           method: "GET",
@@ -131,7 +135,7 @@ export function createHttpFaucetProxyClient(config: AppConfig): FaucetProxyClien
         };
       }
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 20_000);
+      const timer = setTimeout(() => controller.abort(), 35_000);
       try {
         const res = await fetch(`${baseUrl}/claim`, {
           method: "POST",
@@ -223,6 +227,14 @@ export function createFaucetRoutes(deps: { config: AppConfig; faucetClient?: Fau
             "FAUCET_DEVNET_ONLY",
             `Demo faucet is strictly disabled on ${deps.config.chainId}.`,
             { chainId: deps.config.chainId },
+          );
+        }
+
+        if (!isValidSolanaAddress(body.address)) {
+          set.status = 400;
+          return apiError(
+            "INVALID_SOLANA_ADDRESS",
+            "Please provide a valid 32-byte Solana Base58 wallet address.",
           );
         }
 

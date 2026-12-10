@@ -4,7 +4,7 @@ import { DashboardShell } from "../../components/layout/DashboardShell";
 import { MarketIcon } from "../../components/markets/MarketIcon";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusBadge } from "../../components/ui/StatusBadge";
-import { fetchResolvedMarkets } from "../../lib/api";
+import { fetchMarkets, fetchResolvedMarkets } from "../../lib/api";
 import {
   formatOraclePrice8,
   formatProbPercent,
@@ -13,7 +13,7 @@ import {
 } from "../../lib/format";
 
 async function ResolvedList() {
-  const res = await fetchResolvedMarkets(50);
+  const [res, dirRes] = await Promise.all([fetchResolvedMarkets(50), fetchMarkets({ limit: 100 })]);
 
   if (!res.ok) {
     return (
@@ -23,16 +23,51 @@ async function ResolvedList() {
     );
   }
 
+  const pendingSettlementCount = dirRes.ok
+    ? (dirRes.data.meta?.closedCount ?? 0) + (dirRes.data.meta?.resolvingCount ?? 0)
+    : 0;
+
+  const lifecycleBanner = (
+    <div className="surface-card space-y-2 bg-chart-3/25 p-4 text-xs leading-relaxed text-foreground sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-heading text-sm font-bold">
+          Settlement Lifecycle: Live → Closed → Resolving → Settled
+        </span>
+        {pendingSettlementCount > 0 && (
+          <Link
+            href="/market"
+            className="inline-flex w-fit items-center rounded-base border-2 border-border bg-secondary-background px-2.5 py-1 font-mono text-[11px] font-bold text-foreground shadow-brutal-sm hover:bg-main hover:text-black"
+          >
+            {pendingSettlementCount} awaiting proposal or dispute window
+          </Link>
+        )}
+      </div>
+      <p className="text-ink-secondary">
+        Markets marked <strong className="text-foreground">Closed</strong> have stopped trading and
+        are waiting for outcome proposal. Markets marked{" "}
+        <strong className="text-foreground">Resolving</strong> have a proposed outcome in a public
+        challenge window. Once finalized, markets move here as{" "}
+        <strong className="text-foreground">Settled</strong> or{" "}
+        <strong className="text-foreground">Refunded</strong> for permissionless USDC redemption.
+      </p>
+    </div>
+  );
+
   if (res.data.items.length === 0) {
     return (
-      <div className="surface-card p-10 text-center text-xs font-medium text-ink-muted">
-        No settled markets yet. Completed markets will appear here automatically.
+      <div className="flex flex-col gap-5">
+        {lifecycleBanner}
+        <div className="surface-card p-10 text-center text-xs font-medium text-ink-muted">
+          No settled markets yet. Completed markets will appear here automatically after their
+          dispute window finalizes.
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-5">
+      {lifecycleBanner}
       {res.data.items.map((item) => (
         <div key={item.marketId} className="surface-card brutal-press p-4 sm:p-6">
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
@@ -45,12 +80,12 @@ async function ResolvedList() {
                 title={item.title}
                 size="sm"
               />
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={item.status} />
                   {item.settledAt && (
                     <span className="font-mono text-[11px] text-ink-muted">
-                      Settled {formatUtcDateTime(item.settledAt)}
+                      · {formatUtcDateTime(item.settledAt)}
                     </span>
                   )}
                 </div>
@@ -122,7 +157,10 @@ export default function ResolvedPage() {
       <DashboardShell>
         <Suspense
           fallback={
-            <div className="h-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+            <div className="surface-card space-y-3 p-6">
+              <div className="h-5 w-48 animate-pulse rounded bg-background" />
+              <div className="h-16 w-full animate-pulse rounded bg-background" />
+            </div>
           }
         >
           <ResolvedList />

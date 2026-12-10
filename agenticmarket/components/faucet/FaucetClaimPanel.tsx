@@ -465,11 +465,17 @@ export function FaucetClaimPanel({ initialStatus, initialMarkets }: FaucetClaimP
         <Card className="min-w-0 bg-secondary-background lg:col-span-5">
           <CardHeader>
             <CardTitle>
-              {claimResult ? "Claim Confirmed — Next Steps" : "What Happens Next"}
+              {claimResult
+                ? claimResult.confirmationPending
+                  ? "Claim Broadcast — Confirming On-Chain"
+                  : "Claim Confirmed — Next Steps"
+                : "What Happens Next"}
             </CardTitle>
             <CardDescription>
               {claimResult
-                ? "Your Devnet wallet now holds test USDC + SOL fees ready to trade."
+                ? claimResult.confirmationPending
+                  ? "Your Devnet transfer was broadcast and should land in your wallet momentarily. Check the Solscan link below before retrying."
+                  : "Your Devnet wallet now holds test USDC + SOL fees ready to trade."
                 : "Follow these three non-custodial steps to test Agentic Market end-to-end on Devnet."}
             </CardDescription>
           </CardHeader>
@@ -480,7 +486,11 @@ export function FaucetClaimPanel({ initialStatus, initialMarkets }: FaucetClaimP
                 <div className="space-y-2 rounded-base border-2 border-border bg-chart-4/25 p-4 text-xs">
                   <div className="flex items-center gap-2 font-heading text-sm font-bold text-foreground">
                     <LuCircleCheck className="h-4 w-4 shrink-0 text-up" />
-                    <span>Devnet Drip Delivered</span>
+                    <span>
+                      {claimResult.confirmationPending
+                        ? "Transaction Broadcast to Solana Devnet"
+                        : "Devnet Drip Delivered"}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-ink-secondary">Recipient</span>

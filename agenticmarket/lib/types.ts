@@ -1,5 +1,5 @@
 /**
- * Strictly typed domain models matching Agentic Market V5.0 Read Layer OpenAPI 3.1 schemas.
+ * Strictly typed domain models matching Agentic Market Read Layer OpenAPI 3.1 schemas.
  * Zero `any`; all monetary values use 6-decimal integer strings (`UnitString`).
  */
 
@@ -44,6 +44,16 @@ export interface MarketKeyJson {
   initialProbBps: [number, number, number, number, number];
   startPrice: string;
   rulesHash: HexString;
+}
+
+export interface ProtocolMarketStatsMeta {
+  totalMarketsCount: number;
+  activeCount: number;
+  closedCount: number;
+  resolvingCount: number;
+  settledCount: number;
+  protocolTotalVolumeUnits: UnitString;
+  activeLiquidityUnits: UnitString;
 }
 
 export interface MarketSummary {
@@ -210,10 +220,14 @@ export interface AgentPortfolioResponse {
   realizedPnlUnits: UnitString;
   unrealizedPnlUnits?: UnitString;
   openPositionsValueUnits?: UnitString;
+  openCostBasisUnits?: UnitString;
   roiBps: number;
-  winRateBps: number;
+  winRateBps: number | null;
+  settledMarketsCount?: number;
   tradesCount: number;
   activePositions: AgentActivePosition[];
+  awaitingSettlementPositions?: AgentActivePosition[];
+  claimablePositions?: AgentActivePosition[];
   recentTrades: AgentRecentTrade[];
 }
 
@@ -225,7 +239,7 @@ export interface LeaderboardEntry {
   unrealizedPnlUnits?: UnitString;
   openPositionsValueUnits?: UnitString;
   roiBps: number;
-  winRateBps: number;
+  winRateBps: number | null;
   volumeUnits: UnitString;
   avgEdgeBps: number;
   tradesCount: number;
@@ -267,6 +281,7 @@ export interface FaucetClaimResponse {
   explorerUrl: string;
   faucetAddress: AddressString;
   remainingDailyClaims: number;
+  confirmationPending?: boolean;
 }
 
 export interface HealthResponse {

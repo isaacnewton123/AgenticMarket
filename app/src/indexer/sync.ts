@@ -11,6 +11,7 @@ import {
   type DecodedMarket,
   decodeMarketAccount,
   decodePositionAccount,
+  deriveMarketPda,
   deriveVaultPda,
   normalizePythPrice8,
   OUTCOME_NONE,
@@ -25,6 +26,7 @@ import {
   type IndexedRedemption,
   type IndexedTrade,
   type MarketMetadataOverride,
+  type MarketRulesJson,
   type MarketStore,
 } from "./store.ts";
 
@@ -56,6 +58,29 @@ function discriminatorHex(name: "Market" | "Position"): string {
 
 const MARKET_DISC_HEX = discriminatorHex("Market");
 const POSITION_DISC_HEX = discriminatorHex("Position");
+
+function sanitizeRulesText(text: string): string {
+  return text
+    .replace(/\bChainlink\b/gi, "Pyth")
+    .replace(/\s*\(outcome [012]\)/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+export function sanitizeMarketRules(rules: MarketRulesJson): MarketRulesJson {
+  return {
+    ...rules,
+    question: sanitizeRulesText(rules.question),
+    truthSources: rules.truthSources.map((src) =>
+      src.toLowerCase().includes("chainlink") || src.toLowerCase().includes("data.chain.link")
+        ? "https://pyth.network/price-feeds/crypto-btc-usd"
+        : src,
+    ),
+    resolutionLogic: sanitizeRulesText(rules.resolutionLogic),
+    tieRule: sanitizeRulesText(rules.tieRule),
+    voidConditions: rules.voidConditions.map((cond) => sanitizeRulesText(cond)),
+  };
+}
 
 export class SolanaProgramIndexer {
   private readonly client: SolanaReadClient;
@@ -268,7 +293,7 @@ export class SolanaProgramIndexer {
       voidReason: statusCode === 6 ? (decoded.isRapidVoid ? 1 : 0) : null,
       sweptToVaultUnits: null,
       resolution,
-      rules: override?.rules ?? defaults.rules,
+      rules: sanitizeMarketRules(override?.rules ?? defaults.rules),
       createdBlock: BigInt(slot),
       createdAt: decoded.startTime,
       settledAt: statusCode === 5 || statusCode === 6 ? decoded.twapLastTs || nowSec : null,
@@ -629,6 +654,18 @@ export class SolanaProgramIndexer {
       }
       this.store.setLastIndexedBlock(BigInt(slot));
     }
+  }
+
+  async syncSingleMarketById(marketIdHex: string): Promise<IndexedMarket | null> {
+    this.refreshExternalMetadataFile();
+    const marketPda = deriveMarketPda(this.config.programId, marketIdHex).toBase58();
+    const [slot, info] = await Promise.all([
+      this.client.getSlot().catch(() => Number(this.store.getLastIndexedBlock())),
+      this.client.getAccountInfo(marketPda).catch(() => null),
+    ]);
+    if (!info) return null;
+    this.handleAccountUpdate(marketPda, info.data, slot);
+    return this.store.getMarket(marketIdHex) ?? null;
   }
 
   async syncOnce(): Promise<bigint> {

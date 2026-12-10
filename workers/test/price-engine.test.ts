@@ -12,7 +12,11 @@ import {
 } from "../../app/src/solana/program.ts";
 import { loadWorkerConfig, type WorkerConfig } from "../src/config/env.ts";
 import type { SolanaRpcPool } from "../src/lib/rpc-pool.ts";
-import { buildPriceMarketRules, runKeeperTick } from "../src/services/price-engine.ts";
+import {
+  buildPriceMarketRules,
+  computeAlignedPriceSlots,
+  runKeeperTick,
+} from "../src/services/price-engine.ts";
 
 function buildMockPythBuffer(price8: bigint, publishTime: number): Buffer {
   const buf = Buffer.alloc(134);
@@ -238,5 +242,23 @@ describe("Solana Keeper Price Engine (Slot Idempotency & Title Format)", () => {
     const rules4h = buildPriceMarketRules("4h", 95_000_0000_0000n, end4h);
     expect(rules4h.question).toBe("Will BTC be above $95,000.00 at 20:00 UTC?");
     expect(rules4h.question).not.toMatch(/1H|4H|>=|≥/);
+    expect(rules4h.resolutionLogic).not.toContain("outcome 0");
+    expect(rules4h.resolutionLogic).not.toContain("startPrice");
+  });
+
+  test("enforces anti-sniper cutoffs: 20m before end on 1H and 60m before end on 4H", () => {
+    // 2026-12-08 16:00:00 UTC (divisible by 4h -> emits both 1h and 4h slots)
+    const boundary4h = 1_796_745_600;
+    const slots = computeAlignedPriceSlots(boundary4h + 5);
+    const slot1h = slots.find((s) => s.horizon === "1h");
+    const slot4h = slots.find((s) => s.horizon === "4h");
+
+    expect(slot1h).toBeDefined();
+    expect(slot1h?.estimatedEndTime).toBe(boundary4h + 3600);
+    expect(slot1h?.cutoffTime).toBe(boundary4h + 3600 - 1200); // 20m before end
+
+    expect(slot4h).toBeDefined();
+    expect(slot4h?.estimatedEndTime).toBe(boundary4h + 14_400);
+    expect(slot4h?.cutoffTime).toBe(boundary4h + 14_400 - 3600); // 60m before end
   });
 });

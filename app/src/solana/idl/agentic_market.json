@@ -178,6 +178,10 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pyth_price_update",
+          "optional": true
         }
       ],
       "args": [
@@ -1457,26 +1461,31 @@
     },
     {
       "code": 6052,
+      "name": "OraclePriceDivergence",
+      "msg": "AMM pool odds lag too far behind live Pyth oracle price for in-the-money buy"
+    },
+    {
+      "code": 6053,
       "name": "MarketNotSettled",
       "msg": "Market has not settled into expected Final or Void state"
     },
     {
-      "code": 6053,
+      "code": 6054,
       "name": "MarketAlreadySwept",
       "msg": "Market proceeds have already been finalized and swept"
     },
     {
-      "code": 6054,
+      "code": 6055,
       "name": "MissingAccount",
       "msg": "Required account for settlement payout was not provided"
     },
     {
-      "code": 6055,
+      "code": 6056,
       "name": "PauseIsOneWay",
       "msg": "Per-market pause is strictly one-way and cannot be unpaused"
     },
     {
-      "code": 6056,
+      "code": 6057,
       "name": "NotPaused",
       "msg": "Protocol is not currently paused"
     }

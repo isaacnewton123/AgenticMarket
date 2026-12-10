@@ -15,7 +15,7 @@ async function LeaderboardContent() {
     );
   }
 
-  return <LeaderboardTable entries={res.data.items} />;
+  return <LeaderboardTable entries={res.data.items} meta={res.data.meta} />;
 }
 
 export default function LeaderboardPage() {
@@ -30,7 +30,11 @@ export default function LeaderboardPage() {
       <DashboardShell>
         <Suspense
           fallback={
-            <div className="h-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+            <div className="surface-card space-y-3 p-6">
+              <div className="h-6 w-44 animate-pulse rounded bg-background" />
+              <div className="h-12 w-full animate-pulse rounded bg-background" />
+              <div className="h-12 w-full animate-pulse rounded bg-background" />
+            </div>
           }
         >
           <LeaderboardContent />

@@ -36,6 +36,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       className={`${spaceGrotesk.variable} ${GeistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
+      <head>
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: Static pre-hydration dark mode class sync from persisted local preference.
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{if(localStorage.getItem("agenticmarket-theme")==="dark")document.documentElement.classList.add("dark");}catch(e){}',
+          }}
+        />
+      </head>
       <body className="flex min-h-full flex-col bg-canvas text-ink selection:bg-chart-3 selection:text-black">
         <ThemeProvider>
           <ToastProvider>

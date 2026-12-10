@@ -3,7 +3,12 @@
 import { useState } from "react";
 import { LuChevronDown, LuCode, LuExternalLink, LuFileCheck2, LuShieldCheck } from "react-icons/lu";
 import { fetchBuildTradeTx } from "../../lib/api";
-import { formatOraclePrice8, formatUsdc } from "../../lib/format";
+import {
+  formatDurationHuman,
+  formatOraclePrice8,
+  formatUsdc,
+  formatUtcDateTime,
+} from "../../lib/format";
 import {
   SOLANA_PROGRAM_ID,
   SOLANA_PYTH_BTC_USD_FEED,
@@ -46,6 +51,43 @@ export function ResolutionRulesCard({ market }: { market: MarketDetail }) {
           </div>
         </div>
       </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="min-w-0 rounded-base border-2 border-border bg-background p-3.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+            Trading Cutoff
+          </div>
+          <div className="mt-1 font-mono text-xs font-bold text-foreground">
+            {formatUtcDateTime(market.marketKey.cutoffTime)}
+          </div>
+        </div>
+        <div className="min-w-0 rounded-base border-2 border-border bg-background p-3.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+            Resolution Schedule
+          </div>
+          <div className="mt-1 font-mono text-xs font-bold text-foreground">
+            {formatUtcDateTime(market.marketKey.estimatedEndTime)}
+          </div>
+          <div className="mt-0.5 text-[11px] text-ink-muted">
+            {market.marketKey.disputeWindow > 0
+              ? `${formatDurationHuman(market.marketKey.disputeWindow)} public dispute window`
+              : "Direct checkpoint settlement"}
+          </div>
+        </div>
+      </div>
+
+      {market.rules.voidConditions.length > 0 && (
+        <div className="mt-4 rounded-base border-2 border-border bg-background p-3.5 text-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+            Cancellation / Void Conditions
+          </div>
+          <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-secondary">
+            {market.rules.voidConditions.map((cond) => (
+              <li key={cond}>{cond}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <p className="mt-4 rounded-base border-2 border-border bg-chart-3/30 p-3.5 text-xs font-medium leading-relaxed text-foreground">
         <strong className="font-bold">Fair Refund Protection:</strong> If this event is canceled or
@@ -158,6 +200,12 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
             <span className="font-bold text-foreground">Canonical MarketKey JSON</span>
             <CopyButton text={keyJson} label="Copy JSON" variant="subtle" />
           </div>
+          <p className="font-mono text-[11px] text-ink-secondary">
+            Schedule: Start {formatUtcDateTime(market.marketKey.startTime)} · Cutoff{" "}
+            {formatUtcDateTime(market.marketKey.cutoffTime)} · End{" "}
+            {formatUtcDateTime(market.marketKey.estimatedEndTime)} · Timeout{" "}
+            {formatDurationHuman(market.marketKey.sourceTimeout)}
+          </p>
           <pre className="max-h-48 max-w-full overflow-auto rounded-base border-2 border-border bg-secondary-background p-3 font-mono text-[11px] text-foreground">
             {keyJson}
           </pre>

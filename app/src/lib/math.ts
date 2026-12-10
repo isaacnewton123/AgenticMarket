@@ -20,6 +20,12 @@ export const OPENING_FEE_DURATION = 120n;
 export const DYNAMIC_RAMP_1H = 900n;
 export const DYNAMIC_RAMP_4H_AND_TREND = 1800n;
 
+export const REF_VOL_1H_BPS = 50n;
+export const REF_VOL_4H_BPS = 100n;
+export const MIN_VOL_FLOOR_BPS = 15n;
+export const MAX_ORACLE_LAG_BPS = 2500n;
+export const MAX_TOXICITY_FEE_BPS = 1500n;
+
 export const MAX_U64 = (1n << 64n) - 1n;
 
 export function mulDiv(a: bigint, b: bigint, denominator: bigint): bigint {
@@ -188,6 +194,119 @@ export interface BinaryTradeQuote {
   newReserve1: bigint;
 }
 
+function normalizeOraclePair(
+  startPrice: bigint,
+  startExpo: number,
+  livePrice: bigint,
+  liveExpo: number,
+): [bigint, bigint] {
+  if (startExpo === liveExpo) return [startPrice, livePrice];
+  const diff = startExpo - liveExpo;
+  const absDiff = Math.abs(diff);
+  if (absDiff > 18) throw new Error("Overflow");
+  const factor = 10n ** BigInt(absDiff);
+  return diff > 0 ? [startPrice * factor, livePrice] : [startPrice, livePrice * factor];
+}
+
+export interface OracleSniperGuardResult {
+  allowed: boolean;
+  surgeFeeBps: bigint;
+  fairProbBps: bigint;
+  spotProbBps: bigint;
+  lagBps: bigint;
+}
+
+/**
+ * Exact BigInt port of `program/programs/agentic_market/src/math.rs::evaluate_oracle_sniper_guard`.
+ */
+export function evaluateOracleSniperGuard(params: {
+  marketType: number;
+  side: 0 | 1;
+  reserve0: bigint;
+  reserve1: bigint;
+  startPrice: bigint;
+  startExpo: number;
+  livePrice: bigint;
+  liveExpo: number;
+  startTime: bigint;
+  endTime: bigint;
+  nowTs: bigint;
+}): OracleSniperGuardResult {
+  const spotUpScale = spotPrice0(params.reserve0, params.reserve1);
+  const spotUpBps = mulDiv(spotUpScale, BPS, PRICE_SCALE);
+  const spotProbBps = params.side === 0 ? spotUpBps : BPS - spotUpBps;
+
+  if (
+    (params.marketType !== MARKET_TYPE_PRICE_BTC_1H &&
+      params.marketType !== MARKET_TYPE_PRICE_BTC_4H) ||
+    params.startPrice <= 0n ||
+    params.livePrice <= 0n
+  ) {
+    return { allowed: true, surgeFeeBps: 0n, fairProbBps: spotProbBps, spotProbBps, lagBps: 0n };
+  }
+
+  const [startP, liveP] = normalizeOraclePair(
+    params.startPrice,
+    params.startExpo,
+    params.livePrice,
+    params.liveExpo,
+  );
+  if (startP <= 0n || liveP === startP) {
+    return { allowed: true, surgeFeeBps: 0n, fairProbBps: spotProbBps, spotProbBps, lagBps: 0n };
+  }
+
+  let diff: bigint;
+  if (params.side === 0) {
+    if (liveP <= startP) {
+      return { allowed: true, surgeFeeBps: 0n, fairProbBps: spotProbBps, spotProbBps, lagBps: 0n };
+    }
+    diff = liveP - startP;
+  } else {
+    if (liveP >= startP) {
+      return { allowed: true, surgeFeeBps: 0n, fairProbBps: spotProbBps, spotProbBps, lagBps: 0n };
+    }
+    diff = startP - liveP;
+  }
+
+  const moveBps = (diff * BPS) / startP;
+  const rawPeriod = params.endTime > params.startTime ? params.endTime - params.startTime : 1n;
+  const rawRemUnclamped = params.endTime > params.nowTs ? params.endTime - params.nowTs : 1n;
+  const rawRem = rawRemUnclamped > rawPeriod ? rawPeriod : rawRemUnclamped;
+
+  const scaledTime = (rawRem * 100_000_000n) / rawPeriod;
+  const sqrtTimeBps = sqrtBigInt(scaledTime);
+
+  const refVol = params.marketType === MARKET_TYPE_PRICE_BTC_1H ? REF_VOL_1H_BPS : REF_VOL_4H_BPS;
+  const rawSigma = (refVol * sqrtTimeBps) / BPS;
+  const remSigmaBps = rawSigma > MIN_VOL_FLOOR_BPS ? rawSigma : MIN_VOL_FLOOR_BPS;
+
+  const zCenti = (moveBps * 100n) / remSigmaBps;
+  if (zCenti <= 50n) {
+    return { allowed: true, surgeFeeBps: 0n, fairProbBps: spotProbBps, spotProbBps, lagBps: 0n };
+  }
+
+  let fairProbBps: bigint;
+  if (zCenti <= 150n) {
+    fairProbBps = 5000n + ((zCenti - 50n) * 2000n) / 100n;
+  } else if (zCenti <= 250n) {
+    fairProbBps = 7000n + ((zCenti - 150n) * 1800n) / 100n;
+  } else {
+    const cappedZ = zCenti > 400n ? 400n : zCenti;
+    fairProbBps = 8800n + ((cappedZ - 250n) * 800n) / 150n;
+  }
+
+  const lagBps = fairProbBps > spotProbBps ? fairProbBps - spotProbBps : 0n;
+  if (lagBps === 0n) {
+    return { allowed: true, surgeFeeBps: 0n, fairProbBps, spotProbBps, lagBps: 0n };
+  }
+  if (lagBps > MAX_ORACLE_LAG_BPS) {
+    return { allowed: false, surgeFeeBps: 0n, fairProbBps, spotProbBps, lagBps };
+  }
+  const rawSurge = lagBps / 2n;
+  const surgeFeeBps = rawSurge > MAX_TOXICITY_FEE_BPS ? MAX_TOXICITY_FEE_BPS : rawSurge;
+  return { allowed: true, surgeFeeBps, fairProbBps, spotProbBps, lagBps };
+}
+
 export function quoteBinaryBuy(params: {
   reserve0: bigint;
   reserve1: bigint;
@@ -197,8 +316,11 @@ export function quoteBinaryBuy(params: {
   startTime: bigint;
   cutoffTime: bigint;
   nowTs: bigint;
+  surgeFeeBps?: bigint;
 }): BinaryTradeQuote {
-  const bps = feeBps(params.marketType, params.startTime, params.cutoffTime, params.nowTs);
+  const baseBps = feeBps(params.marketType, params.startTime, params.cutoffTime, params.nowTs);
+  const rawBps = baseBps + (params.surgeFeeBps ?? 0n);
+  const bps = rawBps > MAX_TOXICITY_FEE_BPS ? MAX_TOXICITY_FEE_BPS : rawBps;
   const feeUnits = computeFee(params.collateralIn, bps);
   const netIn = params.collateralIn - feeUnits;
   if (netIn <= 0n) throw new Error("ZeroNetIn");

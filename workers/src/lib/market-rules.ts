@@ -67,7 +67,7 @@ export function buildPriceMarketParams(params: {
   return {
     kind: is1h ? "Price1h" : "Price4h",
     startTime: params.startTime,
-    cutoffTime: params.startTime + (is1h ? 3300 : 13_500),
+    cutoffTime: params.startTime + (is1h ? 2400 : 10_800),
     endTime: params.startTime + (is1h ? 3600 : 14_400),
     disputeWindow: 0,
     sourceTimeout: 86_400,

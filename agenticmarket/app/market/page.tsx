@@ -5,11 +5,12 @@ import { PageHeader } from "../../components/ui/PageHeader";
 import { fetchMarkets } from "../../lib/api";
 
 async function MarketsExplorerContent() {
-  const marketsRes = await fetchMarkets({ limit: 50 });
+  const marketsRes = await fetchMarkets({ limit: 100 });
 
   return (
     <MarketDirectory
       initialMarkets={marketsRes.ok ? marketsRes.data.items : []}
+      initialMeta={marketsRes.ok ? marketsRes.data.meta : undefined}
       apiOffline={!marketsRes.ok}
     />
   );
@@ -28,9 +29,13 @@ export default function MarketsPage() {
         <Suspense
           fallback={
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-              <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-              <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="surface-card space-y-4 p-5">
+                  <div className="h-5 w-28 animate-pulse rounded bg-background" />
+                  <div className="h-10 w-full animate-pulse rounded bg-background" />
+                  <div className="h-9 w-full animate-pulse rounded bg-background" />
+                </div>
+              ))}
             </div>
           }
         >

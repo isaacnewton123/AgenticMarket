@@ -43,6 +43,7 @@ export function renderLlmsTxt(config: AppConfig): string {
 - Fresh-RPC trade quote: GET /api/v1/markets/{marketId}/quote?action=buy|sell&side=0&amount=10000000&address=<SOLANA_PUBKEY>
 - Unsigned trade tx: GET /api/v1/markets/{marketId}/build-tx?action=buy|sell&side=0&amount=10000000&slippageBps=100&address=<SOLANA_PUBKEY>
 - Unsigned single redeem: GET /api/v1/markets/{marketId}/build-redeem-tx?address=<SOLANA_PUBKEY>
+- Unsigned dispute challenge: GET /api/v1/markets/{marketId}/build-dispute-tx?address=<SOLANA_PUBKEY>&evidenceHash=<STRING> (or POST)
 - Unsigned multi-instruction redeem: GET /api/v1/build-redeem-batch-tx?address=<SOLANA_PUBKEY>&engine=binary
 - Initialize USDC ATA (no approve needed): GET /api/v1/build-approve-tx?engine=binary&amount=100000000&address=<SOLANA_PUBKEY>
 - Resolved history (calibration): GET /api/v1/resolved

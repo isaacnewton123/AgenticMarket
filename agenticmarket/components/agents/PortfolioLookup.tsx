@@ -6,7 +6,7 @@ import { LuChevronDown, LuCode, LuSearch, LuSparkles } from "react-icons/lu";
 import { API_BASE_URL, fetchBuildRedeemBatchTx } from "../../lib/api";
 import { isValidSolanaAddress } from "../../lib/format";
 import { buildRedeemBatchPrompt } from "../../lib/prompt-templates";
-import type { AddressString, UnsignedTxPayload } from "../../lib/types";
+import type { AddressString, HexString, UnsignedTxPayload } from "../../lib/types";
 import { CopyButton } from "../ui/CopyButton";
 import { Input } from "../ui/input";
 
@@ -51,12 +51,18 @@ export function AddressLookupBar({ initialAddress = "" }: { initialAddress?: str
   );
 }
 
-export function RedeemBatchHandoff({ address }: { address: AddressString }) {
+export function RedeemBatchHandoff({
+  address,
+  marketIds,
+}: {
+  address: AddressString;
+  marketIds?: HexString[];
+}) {
   const [loading, setLoading] = useState(false);
   const [payload, setPayload] = useState<UnsignedTxPayload | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const prompt = buildRedeemBatchPrompt({ apiBaseUrl: API_BASE_URL, address });
+  const prompt = buildRedeemBatchPrompt({ apiBaseUrl: API_BASE_URL, address, marketIds });
 
   async function handleBuildBatch() {
     setLoading(true);

@@ -449,6 +449,53 @@ impl TestEnv {
         collateral_in: u64,
         min_shares_out: u64,
     ) -> TxResult {
+        let is_price_market = self
+            .svm
+            .get_account(&market)
+            .and_then(|acc| Market::try_deserialize(&mut acc.data.as_slice()).ok())
+            .map(|m| matches!(m.kind, MarketKind::Price1h | MarketKind::Price4h))
+            .unwrap_or(false);
+
+        let pyth_opt = if is_price_market {
+            let now = self.svm.get_sysvar::<Clock>().unix_timestamp;
+            if let Some(acc) = self.svm.get_account(&self.pyth_feed) {
+                if acc.data.len() >= 101 {
+                    let price = i64::from_le_bytes(acc.data[73..81].try_into().unwrap());
+                    let conf = u64::from_le_bytes(acc.data[81..89].try_into().unwrap());
+                    let expo = i32::from_le_bytes(acc.data[89..93].try_into().unwrap());
+                    let pub_ts = i64::from_le_bytes(acc.data[93..101].try_into().unwrap());
+                    if now.saturating_sub(pub_ts) > 60 {
+                        self.update_pyth(price, conf, expo, now - 1);
+                    }
+                }
+            }
+            Some(self.pyth_feed)
+        } else {
+            None
+        };
+
+        self.buy_with_pyth(
+            market,
+            trader,
+            trader_usdc,
+            outcome,
+            collateral_in,
+            min_shares_out,
+            pyth_opt,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn buy_with_pyth(
+        &mut self,
+        market: Pubkey,
+        trader: &Keypair,
+        trader_usdc: Pubkey,
+        outcome: u8,
+        collateral_in: u64,
+        min_shares_out: u64,
+        pyth_price_update: Option<Pubkey>,
+    ) -> TxResult {
         let (config, _) = config_pda();
         let (vault, _) = vault_pda();
         let (position, _) = position_pda(&market, &trader.pubkey());
@@ -470,6 +517,7 @@ impl TestEnv {
                 vault_token_account: vault,
                 token_program: token_program_id(),
                 system_program: system_program::ID,
+                pyth_price_update,
             }
             .to_account_metas(None),
         );
@@ -1891,6 +1939,64 @@ fn test_phase2_per_market_price_ring_isolation_and_12h_fallback() {
     let r2_evt: PositionRedeemed = find_anchor_event(&r2).unwrap();
     assert_eq!(r2_evt.payout, 0);
     assert_eq!(read_token_amount(&env.svm, &loser_a_ata), l_before);
+
+    env.assert_global_solvency();
+}
+
+#[test]
+fn test_oracle_sniper_guard_litesvm() {
+    let mut env = TestEnv::new(2_000 * ONE_USDC, 500 * ONE_USDC, 1_000 * ONE_USDC);
+    let pyth = env.pyth_feed;
+    // Start price = $95,000.00 (9_500_000_000_000 @ -8)
+    let params = build_price_1h_params(100 * ONE_USDC, BASE_TS, 240);
+    let (mkt, _) = market_pda(&params.market_id);
+    env.create_market(params, Some(pyth)).unwrap();
+
+    let (trader, ata) = env.new_trader(500 * ONE_USDC);
+    let (counter, counter_ata) = env.new_trader(500 * ONE_USDC);
+
+    // 1. Price market buy without pyth_price_update must fail (MissingPythFeed)
+    set_clock(&mut env.svm, BASE_TS + 300);
+    assert!(env
+        .buy_with_pyth(mkt, &trader, ata, OUTCOME_UP, 10 * ONE_USDC, 1, None)
+        .is_err());
+
+    // 2. Moderate ITM move (+0.55% -> $95,522.50 at t = start + 1800s) triggers toxicity fee > 1% base fee
+    let mid_ts = BASE_TS + 1_800;
+    set_clock(&mut env.svm, mid_ts);
+    env.update_pyth(9_552_250_000_000, 50_000_000, -8, mid_ts - 2);
+    let surge_meta = env
+        .buy_with_pyth(mkt, &trader, ata, OUTCOME_UP, 10 * ONE_USDC, 1, Some(pyth))
+        .unwrap();
+    let surge_evt: TradeExecuted = find_anchor_event(&surge_meta).unwrap();
+    // Base 1% fee on 10 USDC would be 100,000; toxicity surge must charge significantly more
+    assert!(
+        surge_evt.fee_amount > 500_000,
+        "expected surged fee > 0.50 USDC, got {}",
+        surge_evt.fee_amount
+    );
+
+    // 3. Deep ITM move (+1.5% -> $96,425.00 late in window while UP spot < 0.65) reverts with OraclePriceDivergence
+    let late_ts = BASE_TS + 2_300;
+    set_clock(&mut env.svm, late_ts);
+    env.update_pyth(9_642_500_000_000, 50_000_000, -8, late_ts - 2);
+    assert!(env
+        .buy_with_pyth(mkt, &trader, ata, OUTCOME_UP, 10 * ONE_USDC, 1, Some(pyth))
+        .is_err());
+
+    // 4. Counter-side OTM buy (DOWN) and existing UP holder sell remain completely open
+    env.buy_with_pyth(
+        mkt,
+        &counter,
+        counter_ata,
+        OUTCOME_DOWN,
+        5 * ONE_USDC,
+        1,
+        Some(pyth),
+    )
+    .unwrap();
+    env.sell(mkt, &trader, ata, OUTCOME_UP, 2 * ONE_USDC, 1)
+        .unwrap();
 
     env.assert_global_solvency();
 }

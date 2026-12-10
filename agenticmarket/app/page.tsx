@@ -64,7 +64,7 @@ async function HeroOrderBoard() {
       iconKey: "btc" as MarketIconKey,
       imageUrl: undefined as string | undefined,
       marketType: 0,
-      title: "Will Bitcoin be above $95,420 in 1 hour?",
+      title: "Will BTC be above $48,500.00 in 1 hour?",
       outcomes: ["UP", "DOWN"] as [string, string],
       spotPrices: ["540000000", "460000000"] as [PriceScaleString, PriceScaleString],
       sparkline: [50, 51.5, 53, 52.4, 54],
@@ -277,7 +277,12 @@ export default function LandingPage() {
             <div className="brutal-hero-item w-full">
               <Suspense
                 fallback={
-                  <div className="mx-auto h-96 w-full max-w-5xl animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+                  <div className="surface-card mx-auto w-full max-w-5xl space-y-4 p-6">
+                    <div className="h-6 w-40 animate-pulse rounded bg-background" />
+                    <div className="h-14 w-full animate-pulse rounded bg-background" />
+                    <div className="h-14 w-full animate-pulse rounded bg-background" />
+                    <div className="h-14 w-full animate-pulse rounded bg-background" />
+                  </div>
                 }
               >
                 <HeroOrderBoard />
@@ -298,23 +303,25 @@ export default function LandingPage() {
               return (
                 <div
                   key={item.title}
-                  className={`flex flex-col justify-between rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow sm:p-6 ${
+                  className={`flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow sm:p-6 ${
                     idx === 2 ? "md:col-span-2 lg:col-span-1" : ""
                   }`}
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
-                        className={`inline-flex size-10 items-center justify-center rounded-base border-2 border-border shadow-brutal-sm ${item.bg} ${item.fg}`}
+                        className={`inline-flex size-10 shrink-0 items-center justify-center rounded-base border-2 border-border shadow-brutal-sm ${item.bg} ${item.fg}`}
                       >
                         <Icon className="h-5 w-5" />
                       </span>
-                      <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-background px-2.5 py-0.5 font-mono text-[11px] font-bold text-foreground whitespace-nowrap">
+                      <span className="inline-flex w-fit max-w-full items-center rounded-base border-2 border-border bg-background px-2.5 py-0.5 font-mono text-[11px] font-bold text-foreground whitespace-nowrap">
                         {item.tag}
                       </span>
                     </div>
-                    <h3 className="mt-5 font-heading text-xl text-foreground">{item.title}</h3>
-                    <p className="mt-2 text-sm font-base leading-relaxed text-ink-secondary">
+                    <h3 className="mt-5 break-words font-heading text-xl text-foreground">
+                      {item.title}
+                    </h3>
+                    <p className="mt-2 break-words text-sm font-base leading-relaxed text-ink-secondary">
                       {item.summary}
                     </p>
                   </div>

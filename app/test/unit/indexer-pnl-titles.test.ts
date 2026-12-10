@@ -62,13 +62,14 @@ describe("Indexer SQLite Persistence, Realized/Unrealized PnL & Trend Titles", (
         twapWindow: 1800,
         seedUnits: 100_000_000n,
         initialProbUpBps: 5000,
-        rulesHashHex: `0x${"11".repeat(32)}`,
+        rulesHashHex: `0x${"11".repeat(32)}` as const,
       };
       const priceId = computeMarketId(priceInput).marketIdHex;
       const priceMarketPda = deriveMarketPda(programId, priceId);
       const pricePositionAlice = derivePositionPda(programId, priceMarketPda, alice);
 
-      const trendRulesHex = "0xf146baad8f0e5ce42bdf4c123865681af5536cf0361d5450ba9db31359f3de6f";
+      const trendRulesHex =
+        "0xf146baad8f0e5ce42bdf4c123865681af5536cf0361d5450ba9db31359f3de6f" as const;
       const trendInput = {
         kind: "TrendBinary" as const,
         startTime: 1796725649,
@@ -85,7 +86,7 @@ describe("Indexer SQLite Persistence, Realized/Unrealized PnL & Trend Titles", (
       const trendMarketPda = deriveMarketPda(programId, trendId);
       const trendPositionBob = derivePositionPda(programId, trendMarketPda, bob);
 
-      const unknownTrendRulesHex = `0x${"99".repeat(32)}`;
+      const unknownTrendRulesHex = `0x${"99".repeat(32)}` as const;
       const unknownTrendInput = {
         kind: "TrendBinary" as const,
         startTime: nowSec - 60,
@@ -519,6 +520,11 @@ describe("Indexer SQLite Persistence, Realized/Unrealized PnL & Trend Titles", (
           currentValueUnits: string;
           unrealizedPnlUnits: string;
         }>;
+        awaitingSettlementPositions: Array<{
+          title: string;
+          currentValueUnits: string;
+          unrealizedPnlUnits: string;
+        }>;
         recentTrades: Array<{ txHash: string; marketTitle: string }>;
       };
       expect(bobPort.realizedPnlUnits).toBe("0");
@@ -529,9 +535,10 @@ describe("Indexer SQLite Persistence, Realized/Unrealized PnL & Trend Titles", (
       expect(bobPort.recentTrades[0]?.txHash).toBe(sigBobBuy);
 
       // ITEM 3 CHECK: Live TrendBinary market & unknown TrendBinary market have natural-language titles
-      expect(bobPort.activePositions[0]?.title).toContain("BTC ETF");
-      expect(bobPort.activePositions[0]?.title).not.toContain("Binary Trend Market");
-      expect(bobPort.recentTrades[0]?.marketTitle).toBe(bobPort.activePositions[0]?.title);
+      const bobPos = bobPort.activePositions[0] ?? bobPort.awaitingSettlementPositions[0];
+      expect(bobPos?.title).toContain("BTC ETF");
+      expect(bobPos?.title).not.toContain("Binary Trend Market");
+      expect(bobPort.recentTrades[0]?.marketTitle).toBe(bobPos?.title);
 
       const unknownDetail = (await (
         await runtime1.app.handle(new Request(`http://localhost/api/v1/markets/${unknownTrendId}`))
@@ -616,7 +623,7 @@ describe("Indexer SQLite Persistence, Realized/Unrealized PnL & Trend Titles", (
       twapWindow: 1800,
       seed: "100000000",
       maxPosition: "150000000",
-      initialProbBps: [5000, 5000, 0, 0, 0],
+      initialProbBps: [5000, 5000, 0, 0, 0] as [number, number, number, number, number],
       startPrice: "9500000000000",
       rulesHash: `0x${"11".repeat(32)}` as const,
     };

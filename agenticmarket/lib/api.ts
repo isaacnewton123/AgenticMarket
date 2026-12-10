@@ -15,6 +15,7 @@ import type {
   MarketPriceFeedResponse,
   MarketStatus,
   MarketSummary,
+  ProtocolMarketStatsMeta,
   ResolvedMarketItem,
   TradeQuoteResponse,
   UnsignedTxPayload,
@@ -85,7 +86,13 @@ export async function fetchMarkets(params?: {
   type?: "price" | "trend";
   category?: MarketCategory;
   limit?: number;
-}): Promise<ApiResult<{ items: MarketSummary[]; nextCursor: string | null }>> {
+}): Promise<
+  ApiResult<{
+    items: MarketSummary[];
+    nextCursor: string | null;
+    meta?: ProtocolMarketStatsMeta;
+  }>
+> {
   const qs = new URLSearchParams();
   qs.set("engine", "binary");
   if (params?.status) qs.set("status", params.status);
@@ -172,6 +179,18 @@ export async function fetchBuildRedeemBatchTx(
   return requestJson(`/api/v1/build-redeem-batch-tx?${qs.toString()}`);
 }
 
+export async function fetchBuildDisputeTx(params: {
+  marketId: HexString;
+  address: AddressString;
+  evidenceHash: string;
+}): Promise<ApiResult<UnsignedTxPayload>> {
+  const qs = new URLSearchParams({
+    address: params.address,
+    evidenceHash: params.evidenceHash,
+  });
+  return requestJson(`/api/v1/markets/${params.marketId}/build-dispute-tx?${qs.toString()}`);
+}
+
 export async function fetchResolvedMarkets(
   limit = 50,
 ): Promise<ApiResult<{ items: ResolvedMarketItem[]; nextCursor: string | null }>> {
@@ -192,6 +211,7 @@ export async function fetchLeaderboard(params?: {
     season: string;
     sortBy: string;
     items: LeaderboardEntry[];
+    meta?: ProtocolMarketStatsMeta;
   }>
 > {
   const qs = new URLSearchParams();

@@ -147,3 +147,16 @@ pub const PYTH_BTC_USD_FEED_ID: [u8; 32] = [
     0xe6, 0x2d, 0xf6, 0xc8, 0xb4, 0xa8, 0x5f, 0xe1, 0xa6, 0x7d, 0xb4, 0x4d, 0xc1, 0x2d, 0xe5, 0xdb,
     0x33, 0x0f, 0x7a, 0xc6, 0x6b, 0x72, 0xdc, 0x65, 0x8a, 0xfe, 0xdf, 0x0f, 0x4a, 0x41, 0x5b, 0x43,
 ];
+
+/// Reference 1-sigma BTC volatility over 1h (`50 bps` = `0.50%`) and 4h (`100 bps` = `1.00%`).
+pub const REF_VOL_1H_BPS: u128 = 50;
+pub const REF_VOL_4H_BPS: u128 = 100;
+
+/// Minimum remaining volatility floor (`15 bps` = `0.15%`) so sub-$75 BTC noise never triggers sniper guards.
+pub const MIN_VOL_FLOOR_BPS: u128 = 15;
+
+/// Maximum tolerated AMM probability lag (`2_500 bps` = `25` percentage points) behind conservative oracle fair odds.
+pub const MAX_ORACLE_LAG_BPS: u64 = 2_500;
+
+/// Maximum total trading fee cap (`1_500 bps` = `15%`) when oracle-toxicity fee surge applies on moderate stale lag.
+pub const MAX_TOXICITY_FEE_BPS: u64 = 1_500;

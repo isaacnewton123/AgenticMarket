@@ -50,6 +50,8 @@ export interface WorkerConfig {
   faucetVisitorCooldownSec: number;
   faucetMaxClaimsPerVisitor: number;
   faucetDailyCapClaims: number;
+  marketMetadataPath: string;
+  curatorSpecsPath: string | null;
 }
 
 function parseSolanaPubkey(value: string | undefined, fallback: string, label: string): string {
@@ -127,7 +129,7 @@ export function loadWorkerConfig(
       ? env.KEEPER_KEYPAIR?.trim() || env.KEEPER_KEYPAIR_JSON?.trim() || null
       : null;
   const rawAuthority =
-    mode === "keeper" || mode === "guardian"
+    mode === "keeper" || mode === "guardian" || mode === "curator"
       ? env.AUTHORITY_KEYPAIR?.trim() || env.AUTHORITY_KEYPAIR_JSON?.trim() || null
       : null;
   const rawGuardian =
@@ -149,9 +151,12 @@ export function loadWorkerConfig(
       ? rawAuthority || rawKeeper
       : mode === "guardian"
         ? rawAuthority || rawGuardian
-        : null;
+        : mode === "curator"
+          ? rawAuthority
+          : null;
   const guardianKeypairRaw = mode === "guardian" ? rawGuardian || rawAuthority : null;
-  const resolverKeypairRaw = mode === "resolver" || mode === "curator" ? rawResolver : null;
+  const resolverKeypairRaw =
+    mode === "resolver" ? rawResolver : mode === "curator" ? rawResolver || rawAuthority : null;
 
   const llmTiers: LlmTierConfig[] = [];
   if (env.LLM_PRIMARY_URL?.trim()) {
@@ -218,5 +223,7 @@ export function loadWorkerConfig(
     faucetVisitorCooldownSec: parseIntEnv(env.FAUCET_VISITOR_COOLDOWN_SEC, 86_400, 1),
     faucetMaxClaimsPerVisitor: parseIntEnv(env.FAUCET_MAX_CLAIMS_PER_VISITOR, 1, 1),
     faucetDailyCapClaims: parseIntEnv(env.FAUCET_DAILY_CAP_CLAIMS, 40, 1),
+    marketMetadataPath: env.MARKET_METADATA_PATH?.trim() || "../app/data/market-metadata.json",
+    curatorSpecsPath: env.CURATOR_SPECS_PATH?.trim() || null,
   };
 }

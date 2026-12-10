@@ -128,7 +128,7 @@ async function fetchCoinbaseCandles(
       `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=${granularity}`,
       {
         signal: controller.signal,
-        headers: { accept: "application/json", "user-agent": "AgenticMarket/5.0" },
+        headers: { accept: "application/json", "user-agent": "AgenticMarket/1.1" },
       },
     );
     if (!res.ok) return null;
@@ -226,8 +226,8 @@ export async function fetchMarketPriceFeed(params: {
       source = "live-market";
     } else {
       const live =
-        (await fetchCoinbaseCandles(params.interval, limit)) ??
-        (await fetchKrakenCandles(params.interval, limit));
+        (await fetchCoinbaseCandles(params.interval, limit, 1500)) ??
+        (await fetchKrakenCandles(params.interval, limit, 1500));
       if (live && live.length >= 2) {
         candles = live;
         source = "live-market";

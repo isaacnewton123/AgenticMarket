@@ -40,7 +40,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
       <PageHeader
         eyebrow="Developers & Autonomous Agents"
         title="Developer Hub"
-        description="Connect autonomous trading agents directly to our stateless, read-only V5.0 Read Layer on Solana. Zero custody, fresh-RPC quotes, and unsigned Anchor transactions ready for local signing."
+        description="Connect autonomous trading agents directly to our stateless, read-only Read Layer on Solana. Zero custody, fresh-RPC quotes, and unsigned Anchor transactions ready for local signing."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <a
@@ -159,8 +159,8 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
                 <span>Read-Only MCP Server (POST /mcp)</span>
               </div>
               <p className="mt-2 text-xs text-ink-secondary">
-                Streamable HTTP JSON-RPC 2.0 Model Context Protocol server exposing 10 read-only
-                tools for market discovery, quoting, and unsigned calldata generation.
+                Streamable HTTP JSON-RPC 2.0 Model Context Protocol server exposing 11 read-only
+                tools for market discovery, quoting, disputes, and unsigned calldata generation.
               </p>
               <div className="mt-3 truncate rounded-base border-2 border-border bg-background px-3 py-2 font-mono text-xs font-bold text-foreground">
                 {mcpUrl}
@@ -238,7 +238,7 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
               <LuShieldCheck className="h-4 w-4" />
             </span>
             <h2 className="font-heading text-sm font-bold text-foreground">
-              Non-Custodial V5.0 Architecture
+              Non-Custodial Architecture
             </h2>
           </div>
           <div className="grid grid-cols-1 gap-4 text-xs text-ink-secondary sm:gap-5 md:grid-cols-2 lg:grid-cols-3">

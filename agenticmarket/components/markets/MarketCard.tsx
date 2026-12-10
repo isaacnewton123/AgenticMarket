@@ -43,9 +43,11 @@ export function MarketCard({ market, nowSec }: { market: MarketSummary; nowSec: 
             <span className="mr-0.5 inline-flex w-fit max-w-full items-center gap-1 rounded-base border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground tabular-nums whitespace-nowrap">
               <LuClock className="h-3 w-3 shrink-0" />
               <span>
-                {nowSec !== null
-                  ? formatCountdown(market.cutoffTime, nowSec)
-                  : formatUtcDateTime(market.cutoffTime)}
+                {market.status === "final" || market.status === "void"
+                  ? `Ended ${formatUtcDateTime(market.estimatedEndTime)}`
+                  : nowSec !== null
+                    ? formatCountdown(market.cutoffTime, nowSec)
+                    : formatUtcDateTime(market.cutoffTime)}
               </span>
             </span>
             <WatchlistButton marketId={market.marketId} variant="icon" />

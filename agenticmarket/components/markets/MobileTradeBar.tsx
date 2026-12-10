@@ -30,7 +30,7 @@ export function MobileTradeBar({ market }: { market: MarketDetail }) {
           className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border bg-main px-3 py-2 text-xs font-bold text-black whitespace-nowrap shadow-brutal-sm brutal-press"
         >
           <LuBot className="h-3.5 w-3.5 shrink-0" />
-          <span>Trade / Prompt</span>
+          <span>{market.status === "active" ? "Trade / Prompt" : "Settlement Status"}</span>
         </button>
       </div>
     </div>

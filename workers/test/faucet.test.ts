@@ -206,11 +206,12 @@ describe("Isolated Devnet Demo Faucet Worker", () => {
       expect(c3Capped.code).toBe("DAILY_CAP_REACHED");
     }
 
-    // 7. Next UTC day + 24h cooldown resets caps, then empty wallet reports status="empty" & 503 cleanly
+    // 7. Next UTC day + 24h cooldown resets caps, then empty wallet reports status="empty" & 0 remaining claims
     nowSec += 86_500;
     faucetUsdc = 10_000_000n; // Below 25 USDC drip threshold
     const stEmpty = await service.getStatus();
     expect(stEmpty.status).toBe("empty");
+    expect(stEmpty.remainingDailyClaims).toBe(0);
 
     const cEmpty = await service.claim({ address: addr4, visitorIp: "198.51.100.4" });
     expect(cEmpty.ok).toBe(false);
@@ -219,5 +220,74 @@ describe("Isolated Devnet Demo Faucet Worker", () => {
       expect(cEmpty.code).toBe("FAUCET_EMPTY");
     }
     expect(txCount).toBe(2);
+  });
+
+  test("caps remainingDailyClaims by true wallet USDC/SOL funds and prevents double-payout on confirmation timeouts", async () => {
+    const faucetKp = Keypair.generate();
+    const operatorPk = Keypair.generate().publicKey;
+    const recipient = Keypair.generate().publicKey.toBase58();
+
+    // Only 30 USDC left (enough for 1 claim of 25 USDC) even though dailyCap is 40
+    let faucetSol = 500_000_000n;
+    let faucetUsdc = 30_000_000n;
+    let broadcastCount = 0;
+
+    const chain: FaucetChainAdapter = {
+      getGenesisHash: async () => SOLANA_DEVNET_GENESIS_HASH,
+      getSolBalance: async () => faucetSol,
+      getUsdcBalance: async () => faucetUsdc,
+      getOperatorProtectedAddresses: async () =>
+        new Set([operatorPk.toBase58(), deriveVaultPda(DEFAULT_PROGRAM_ID).toBase58()]),
+      sendInstructions: async () => "legacy-unused",
+      sendPreSignedClaim: async ({ onBeforeBroadcast }) => {
+        const deterministicSig = "5PreSignedDeterministicFaucetSig111111111111111111111";
+        onBeforeBroadcast(deterministicSig, 900_000);
+        broadcastCount += 1;
+        faucetUsdc -= 25_000_000n;
+        faucetSol -= 20_000_000n;
+        // Simulate RPC confirmation timeout AFTER the wire transaction was already broadcast!
+        return { outcome: "pending" as const, signature: deterministicSig };
+      },
+      checkSignatureStatus: async (sig) => {
+        if (sig === "5PreSignedDeterministicFaucetSig111111111111111111111") {
+          return { state: "confirmed" as const };
+        }
+        return { state: "unknown" as const, currentBlockHeight: 899_000 };
+      },
+    };
+
+    const service = new DemoFaucetService({
+      config: makeFaucetConfig({ usdcMint: DEFAULT_DEVNET_USDC_MINT, faucetDailyCapClaims: 40 }),
+      faucetKeypair: faucetKp,
+      ledger: new FaucetLedger(":memory:"),
+      chain,
+      nowSecFn: () => 1_796_775_000,
+    });
+
+    // Remaining claims MUST reflect real wallet capacity (1), not 40
+    const initialStatus = await service.getStatus();
+    expect(initialStatus.remainingDailyClaims).toBe(1);
+
+    // First claim hits post-broadcast confirmation timeout: must NOT report false failure or release quota!
+    const firstAttempt = await service.claim({ address: recipient, visitorIp: "198.51.100.55" });
+    expect(firstAttempt.ok).toBe(true);
+    if (firstAttempt.ok) {
+      expect(firstAttempt.data.signature).toBe(
+        "5PreSignedDeterministicFaucetSig111111111111111111111",
+      );
+      expect(firstAttempt.data.confirmationPending).toBe(true);
+    }
+    expect(broadcastCount).toBe(1);
+
+    // Immediate retry by the same user reconciles the in-flight signature idempotently with ZERO second broadcast!
+    const retryAttempt = await service.claim({ address: recipient, visitorIp: "198.51.100.55" });
+    expect(broadcastCount).toBe(1);
+    if (retryAttempt.ok) {
+      expect(retryAttempt.data.signature).toBe(
+        "5PreSignedDeterministicFaucetSig111111111111111111111",
+      );
+    } else {
+      expect(retryAttempt.code).toBe("ADDRESS_COOLDOWN");
+    }
   });
 });
