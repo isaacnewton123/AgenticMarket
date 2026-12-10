@@ -260,11 +260,12 @@ export async function fetchLiveSolanaMarketSnapshot(params: {
 export async function fetchLivePythSpotUsd(
   client: SolanaReadClient,
   feedAccount: string,
+  expectedFeedIdHex?: string,
 ): Promise<number | null> {
   try {
     const info = await client.getAccountInfo(feedAccount);
     if (!info) return null;
-    const parsed = parsePythPriceUpdateV2(info.data, info.owner.toBase58());
+    const parsed = parsePythPriceUpdateV2(info.data, info.owner.toBase58(), expectedFeedIdHex);
     return Number(parsed.price) * 10 ** parsed.exponent;
   } catch {
     return null;

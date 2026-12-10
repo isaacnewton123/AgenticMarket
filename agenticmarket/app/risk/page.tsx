@@ -6,7 +6,7 @@ import { PageHeader } from "../../components/ui/PageHeader";
 export const metadata: Metadata = {
   title: "Risk & Transparency",
   description:
-    "How Agentic Market settles Bitcoin and event markets, refunds canceled markets, and separates operational role keys.",
+    "How Agentic Market settles Bitcoin, Solana, and event markets, refunds canceled markets, and separates operational role keys.",
 };
 
 export default function RiskPage() {
@@ -34,9 +34,9 @@ export default function RiskPage() {
             <h2 className="text-base font-bold text-ink">2. How Markets Settle</h2>
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
-                <strong className="text-ink">Crypto Price Markets (BTC 1h &amp; 4h):</strong> Settle
-                automatically using Pyth BTC/USD historical price rounds at market end. An exact tie
-                resolves <strong className="text-ink">UP</strong>.
+                <strong className="text-ink">Crypto Price Markets (BTC &amp; SOL 1h / 4h):</strong>{" "}
+                Settle automatically using Pyth BTC/USD and SOL/USD historical price rounds at
+                market end. An exact tie resolves <strong className="text-ink">UP</strong>.
               </li>
               <li>
                 <strong className="text-ink">Event Markets:</strong> Every event market publishes

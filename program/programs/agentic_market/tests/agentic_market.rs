@@ -4,14 +4,15 @@ use agentic_market::{
         FULL_EXIT_SENTINEL, MARKET_SEED, MIN_DISPUTE_WINDOW, MIN_SOURCE_TIMEOUT, OUTCOME_DOWN,
         OUTCOME_UP, OUTCOME_VOID, PAUSE_EXPIRY, PERIOD_1H, PERIOD_4H, POSITION_SEED,
         PRICE_RING_SEED, PYTH_BTC_USD_FEED_ID, PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
-        PYTH_RECEIVER_PROGRAM_ID, RAPID_VOID_WINDOW, UNIT, USDC_DECIMALS, VAULT_SEED,
+        PYTH_RECEIVER_PROGRAM_ID, PYTH_SOL_USD_FEED_ID, RAPID_VOID_WINDOW, UNIT, USDC_DECIMALS,
+        VAULT_SEED,
     },
     events::{
         ConfigInitialized, MarketArbitrated, MarketCreated, MarketFinalized, MarketSwept,
         MarketVoided, OutcomeDisputed, OutcomeProposed, PositionRedeemed, PriceCheckpointPosted,
-        RolesUpdatedEvent, TradeExecuted, VaultFunded,
+        PriceFeedsUpdatedEvent, RolesUpdatedEvent, TradeExecuted, VaultFunded,
     },
-    instructions::UpdateRolesParams,
+    instructions::{UpdatePriceFeedsParams, UpdateRolesParams},
     state::{
         compute_market_id, Config, CreateMarketParams, InitializeParams, Market, MarketKind,
         MarketState, Position, PriceRing,
@@ -134,6 +135,7 @@ fn read_token_amount(svm: &LiteSVM, pubkey: &Pubkey) -> u64 {
     SplTokenAccount::unpack(&acc.data).unwrap().amount
 }
 
+#[derive(Clone, Copy)]
 struct MockPythSpec {
     owner: Pubkey,
     discriminator: [u8; 8],
@@ -780,6 +782,43 @@ impl TestEnv {
             agentic_market::accounts::UpdateRoles {
                 authority: signer.pubkey(),
                 config,
+            }
+            .to_account_metas(None),
+        );
+        send_ix(&mut self.svm, ix, signer, &[signer])
+    }
+
+    fn update_price_feeds(&mut self, signer: &Keypair, params: UpdatePriceFeedsParams) -> TxResult {
+        let (config, _) = config_pda();
+        let ix = Instruction::new_with_bytes(
+            agentic_market::id(),
+            &agentic_market::instruction::UpdatePriceFeeds { params }.data(),
+            agentic_market::accounts::UpdatePriceFeeds {
+                authority: signer.pubkey(),
+                config,
+            }
+            .to_account_metas(None),
+        );
+        send_ix(&mut self.svm, ix, signer, &[signer])
+    }
+
+    fn post_checkpoint_as_with_pyth(
+        &mut self,
+        signer: &Keypair,
+        market: Pubkey,
+        pyth_price_update: Pubkey,
+    ) -> TxResult {
+        let (config, _) = config_pda();
+        let (price_ring, _) = price_ring_pda(&market);
+        let ix = Instruction::new_with_bytes(
+            agentic_market::id(),
+            &agentic_market::instruction::PostPriceCheckpoint {}.data(),
+            agentic_market::accounts::PostPriceCheckpoint {
+                keeper: signer.pubkey(),
+                config,
+                market,
+                price_ring,
+                pyth_price_update,
             }
             .to_account_metas(None),
         );
@@ -2251,4 +2290,296 @@ fn test_p6_rotated_roles_enforce_new_signers() {
     env.update_pyth(9_510_000_000_000, 50_000_000, -8, BASE_TS + 118);
     assert!(env.post_checkpoint_as(&old_keeper, mkt, pyth).is_err());
     env.post_checkpoint_as(&new_keeper, mkt, pyth).unwrap();
+}
+
+#[test]
+fn test_sol_and_btc_concurrent_price_markets_and_feed_isolation() {
+    let mut env = TestEnv::new(5_000 * ONE_USDC, 500 * ONE_USDC, 2_000 * ONE_USDC);
+    let btc_pyth = env.pyth_feed;
+    let sol_pyth = Pubkey::new_unique();
+
+    let sol_spec = MockPythSpec {
+        owner: PYTH_RECEIVER_PROGRAM_ID,
+        discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+        verification_level: 1,
+        feed_id: PYTH_SOL_USD_FEED_ID,
+        price: 5_900_000_000, // $59.00 at expo = -8
+        conf: 2_500_000,
+        exponent: -8,
+        publish_time: BASE_TS - 2,
+    };
+    write_mock_pyth(&mut env.svm, sol_pyth, sol_spec);
+
+    // Concurrent BTC 1h and SOL 1h markets sharing exact same start_time/end_time + SOL 4h
+    let btc_params = build_price_1h_params(100 * ONE_USDC, BASE_TS, 11);
+    let sol_1h_params = build_price_1h_params(100 * ONE_USDC, BASE_TS, 12);
+    let end_4h = ((BASE_TS / PERIOD_4H) + 1) * PERIOD_4H;
+    let start_4h = end_4h - PERIOD_4H;
+    let mut sol_4h_params = CreateMarketParams {
+        market_id: [0u8; 32],
+        kind: MarketKind::Price4h,
+        start_time: start_4h,
+        cutoff_time: end_4h - 3600,
+        end_time: end_4h,
+        dispute_window: 0,
+        source_timeout: 0,
+        twap_window: 3_600,
+        seed: 100 * ONE_USDC,
+        initial_prob_up_bps: BALANCED_PROB_BPS,
+        rules_hash: [13u8; 32],
+    };
+    sol_4h_params.market_id = compute_market_id(&sol_4h_params);
+
+    let (btc_mkt_pda, _) = market_pda(&btc_params.market_id);
+    let (sol_mkt_pda, _) = market_pda(&sol_1h_params.market_id);
+    let (sol_4h_pda, _) = market_pda(&sol_4h_params.market_id);
+    let (sol_ring_pda, _) = price_ring_pda(&sol_mkt_pda);
+
+    env.create_market(btc_params, Some(btc_pyth)).unwrap();
+    env.create_market(sol_1h_params, Some(sol_pyth)).unwrap();
+    env.create_market(sol_4h_params, Some(sol_pyth)).unwrap();
+
+    let btc_mkt =
+        Market::try_deserialize(&mut env.svm.get_account(&btc_mkt_pda).unwrap().data.as_slice())
+            .unwrap();
+    let sol_mkt =
+        Market::try_deserialize(&mut env.svm.get_account(&sol_mkt_pda).unwrap().data.as_slice())
+            .unwrap();
+    let sol_4h_mkt =
+        Market::try_deserialize(&mut env.svm.get_account(&sol_4h_pda).unwrap().data.as_slice())
+            .unwrap();
+    let sol_ring = PriceRing::try_deserialize(
+        &mut env.svm.get_account(&sol_ring_pda).unwrap().data.as_slice(),
+    )
+    .unwrap();
+
+    assert_eq!(btc_mkt.feed_id, PYTH_BTC_USD_FEED_ID);
+    assert_eq!(sol_mkt.feed_id, PYTH_SOL_USD_FEED_ID);
+    assert_eq!(sol_4h_mkt.feed_id, PYTH_SOL_USD_FEED_ID);
+    assert_eq!(sol_ring.feed_id, PYTH_SOL_USD_FEED_ID);
+    assert_eq!(sol_mkt.start_price, 5_900_000_000);
+
+    // Feed isolation: cannot buy SOL market with BTC Pyth account, or BTC market with SOL Pyth account
+    let (alice, alice_ata) = env.new_trader(500 * ONE_USDC);
+    let (bob, bob_ata) = env.new_trader(500 * ONE_USDC);
+    set_clock(&mut env.svm, BASE_TS + 150);
+    write_mock_pyth(
+        &mut env.svm,
+        sol_pyth,
+        MockPythSpec {
+            publish_time: BASE_TS + 148,
+            ..sol_spec
+        },
+    );
+    env.update_pyth(9_500_000_000_000, 50_000_000, -8, BASE_TS + 148);
+
+    assert!(env
+        .buy_with_pyth(
+            sol_mkt_pda,
+            &alice,
+            alice_ata,
+            OUTCOME_UP,
+            10 * ONE_USDC,
+            1,
+            Some(btc_pyth)
+        )
+        .is_err());
+    assert!(env
+        .buy_with_pyth(
+            btc_mkt_pda,
+            &alice,
+            alice_ata,
+            OUTCOME_UP,
+            10 * ONE_USDC,
+            1,
+            Some(sol_pyth)
+        )
+        .is_err());
+
+    env.buy_with_pyth(
+        sol_mkt_pda,
+        &alice,
+        alice_ata,
+        OUTCOME_UP,
+        25 * ONE_USDC,
+        1,
+        Some(sol_pyth),
+    )
+    .unwrap();
+    env.buy_with_pyth(
+        sol_mkt_pda,
+        &bob,
+        bob_ata,
+        OUTCOME_DOWN,
+        10 * ONE_USDC,
+        1,
+        Some(sol_pyth),
+    )
+    .unwrap();
+
+    // Pre-end checkpoint fails if fed BTC Pyth account; succeeds with SOL Pyth account
+    let keeper = Keypair::new_from_array(env.keeper.to_bytes()[..32].try_into().unwrap());
+    set_clock(&mut env.svm, sol_1h_params.end_time - 2);
+    env.update_pyth(
+        9_500_000_000_000,
+        50_000_000,
+        -8,
+        sol_1h_params.end_time - 4,
+    );
+    write_mock_pyth(
+        &mut env.svm,
+        sol_pyth,
+        MockPythSpec {
+            price: 6_250_000_000, // $62.50 > $59.00 strike -> UP
+            publish_time: sol_1h_params.end_time - 5,
+            ..sol_spec
+        },
+    );
+    assert!(env
+        .post_checkpoint_as_with_pyth(&keeper, sol_mkt_pda, btc_pyth)
+        .is_err());
+    env.post_checkpoint_as_with_pyth(&keeper, sol_mkt_pda, sol_pyth)
+        .unwrap();
+
+    // Post-end bracketing checkpoint -> propose UP -> finalize -> redeem
+    set_clock(&mut env.svm, sol_1h_params.end_time + 15);
+    write_mock_pyth(
+        &mut env.svm,
+        sol_pyth,
+        MockPythSpec {
+            price: 6_280_000_000,
+            publish_time: sol_1h_params.end_time + 12,
+            ..sol_spec
+        },
+    );
+    env.post_checkpoint_as_with_pyth(&keeper, sol_mkt_pda, sol_pyth)
+        .unwrap();
+
+    let resolver = Keypair::new_from_array(env.resolver.to_bytes()[..32].try_into().unwrap());
+    let prop_meta = env
+        .propose_outcome(
+            &resolver,
+            env.resolver_usdc,
+            sol_mkt_pda,
+            OUTCOME_UP,
+            "pyth:sol:6250000000",
+            true,
+        )
+        .unwrap();
+    let prop_evt: OutcomeProposed = find_anchor_event(&prop_meta).unwrap();
+    assert_eq!(prop_evt.end_price, 6_250_000_000);
+
+    set_clock(&mut env.svm, prop_evt.dispute_deadline + 1);
+    let stranger = Keypair::new();
+    env.svm.airdrop(&stranger.pubkey(), 1_000_000_000).unwrap();
+    env.finalize_and_sweep(&stranger, sol_mkt_pda, Some(env.resolver_usdc), None)
+        .unwrap();
+
+    let alice_before = read_token_amount(&env.svm, &alice_ata);
+    let r_alice = env.redeem(&alice, alice_ata, sol_mkt_pda).unwrap();
+    let r_evt: PositionRedeemed = find_anchor_event(&r_alice).unwrap();
+    assert!(r_evt.payout > 25 * ONE_USDC);
+    assert_eq!(
+        read_token_amount(&env.svm, &alice_ata),
+        alice_before + r_evt.payout
+    );
+    env.assert_global_solvency();
+}
+
+#[test]
+fn test_update_price_feeds_and_legacy_zero_market_feed_compat() {
+    let mut env = TestEnv::new(5_000 * ONE_USDC, 500 * ONE_USDC, 2_000 * ONE_USDC);
+    let authority = Keypair::new_from_array(env.authority.to_bytes()[..32].try_into().unwrap());
+    let keeper = Keypair::new_from_array(env.keeper.to_bytes()[..32].try_into().unwrap());
+    let btc_pyth = env.pyth_feed;
+    let sol_pyth = Pubkey::new_unique();
+
+    let sol_spec = MockPythSpec {
+        owner: PYTH_RECEIVER_PROGRAM_ID,
+        discriminator: PYTH_PRICE_UPDATE_V2_DISCRIMINATOR,
+        verification_level: 1,
+        feed_id: PYTH_SOL_USD_FEED_ID,
+        price: 5_900_000_000,
+        conf: 2_500_000,
+        exponent: -8,
+        publish_time: BASE_TS - 2,
+    };
+    write_mock_pyth(&mut env.svm, sol_pyth, sol_spec);
+
+    // Simulate upgraded Devnet Config where pyth_sol_feed_id begins as [0u8; 32]
+    let (cfg_pda, _) = config_pda();
+    let mut cfg_acc = env.svm.get_account(&cfg_pda).unwrap();
+    let cfg_len = cfg_acc.data.len();
+    cfg_acc.data[cfg_len - 32..cfg_len].fill(0);
+    env.svm.set_account(cfg_pda, cfg_acc).unwrap();
+
+    // SOL creation blocked while Config.pyth_sol_feed_id is zeroed
+    let sol_params = build_price_1h_params(100 * ONE_USDC, BASE_TS, 21);
+    assert!(env.create_market(sol_params, Some(sol_pyth)).is_err());
+
+    // Non-authority and zero feed rejected
+    assert!(env
+        .update_price_feeds(
+            &keeper,
+            UpdatePriceFeedsParams {
+                pyth_btc_feed_id: None,
+                pyth_sol_feed_id: Some(PYTH_SOL_USD_FEED_ID),
+            }
+        )
+        .is_err());
+    assert!(env
+        .update_price_feeds(
+            &authority,
+            UpdatePriceFeedsParams {
+                pyth_btc_feed_id: None,
+                pyth_sol_feed_id: Some([0u8; 32]),
+            }
+        )
+        .is_err());
+
+    // Authority sets pyth_sol_feed_id and emits PriceFeedsUpdatedEvent
+    let meta = env
+        .update_price_feeds(
+            &authority,
+            UpdatePriceFeedsParams {
+                pyth_btc_feed_id: None,
+                pyth_sol_feed_id: Some(PYTH_SOL_USD_FEED_ID),
+            },
+        )
+        .unwrap();
+    let evt: PriceFeedsUpdatedEvent = find_anchor_event(&meta).unwrap();
+    assert_eq!(evt.pyth_btc_feed_id, PYTH_BTC_USD_FEED_ID);
+    assert_eq!(evt.pyth_sol_feed_id, PYTH_SOL_USD_FEED_ID);
+
+    // SOL creation succeeds now
+    env.create_market(sol_params, Some(sol_pyth)).unwrap();
+
+    // Create BTC market and simulate a pre-upgrade legacy Market where Market.feed_id == [0u8; 32]
+    let btc_params = build_price_1h_params(100 * ONE_USDC, BASE_TS, 22);
+    let (btc_mkt_pda, _) = market_pda(&btc_params.market_id);
+    env.create_market(btc_params, Some(btc_pyth)).unwrap();
+    let mut legacy_raw = env.svm.get_account(&btc_mkt_pda).unwrap();
+    let mut legacy_decoded = Market::try_deserialize(&mut legacy_raw.data.as_slice()).unwrap();
+    legacy_decoded.feed_id = [0u8; 32];
+    let mut rewritten = legacy_raw.data[..8].to_vec();
+    anchor_lang::AnchorSerialize::serialize(&legacy_decoded, &mut rewritten).unwrap();
+    legacy_raw.data[..rewritten.len()].copy_from_slice(&rewritten);
+    env.svm.set_account(btc_mkt_pda, legacy_raw).unwrap();
+
+    // Legacy zeroed market.feed_id falls back cleanly to Config.pyth_btc_feed_id
+    let (trader, trader_ata) = env.new_trader(200 * ONE_USDC);
+    set_clock(&mut env.svm, BASE_TS + 150);
+    env.update_pyth(9_500_000_000_000, 50_000_000, -8, BASE_TS + 148);
+    env.buy_with_pyth(
+        btc_mkt_pda,
+        &trader,
+        trader_ata,
+        OUTCOME_UP,
+        10 * ONE_USDC,
+        1,
+        Some(btc_pyth),
+    )
+    .unwrap();
+    env.post_checkpoint_as_with_pyth(&keeper, btc_mkt_pda, btc_pyth)
+        .unwrap();
 }

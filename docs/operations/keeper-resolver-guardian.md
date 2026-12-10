@@ -11,8 +11,8 @@
 | Mode | Status | Keypair / Role | Responsibilities |
 | --- | --- | --- | --- |
 | `--mode=watcher` | **Complete (`P4`)** | *Zero keys (read-only)* | Audits `INV-1` (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), verifies exact 6-decimal scaling, tracks active float & leaky-bucket utilization, and fires 6 operational webhook alerts (`RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, `WORKER_HEARTBEAT_STALE`) |
-| `--mode=keeper` | **Live** | `Config.keeper` | Early-open UTC-aligned BTC 1h/4h `Price1h`/`Price4h` launches (`+20m` / `+60m`), posts Pyth observations into each market's `PriceRing` (`~120s`), and calls `close_trading` |
-| `--mode=resolver` | **Live** | `Config.resolver` | Resolves closed BTC markets via `PriceRing` bracketing and `TrendBinary` event markets via parallel allowlisted LLM evidence + SHA-256 `evidenceHash` (`>= 2`-domain quorum) or `VOID` past `sourceTimeout` |
+| `--mode=keeper` | **Live** | `Config.keeper` | Early-open UTC-aligned BTC & SOL 1h/4h `Price1h`/`Price4h` launches (`+20m` / `+60m`), posts Pyth BTC/SOL observations into each market's `PriceRing` (`~120s`), and calls `close_trading` |
+| `--mode=resolver` | **Live** | `Config.resolver` | Resolves closed BTC & SOL markets via `PriceRing` bracketing and `TrendBinary` event markets via parallel allowlisted LLM evidence + SHA-256 `evidenceHash` (`>= 2`-domain quorum) or `VOID` past `sourceTimeout` |
 | `--mode=arbiter` | **Live (P1)** | `Config.arbiter` | Polls `Disputed` markets: deterministically arbitrates `Price1h`/`Price4h` markets from recorded `PriceRing` checkpoints (`arbitrate` + `finalize_and_sweep`); emits `ARBITER_MANUAL_REQUIRED` alerts for `TrendBinary` markets (`scripts/arbitrate.ts`) |
 | `--mode=curator` | **Complete (`P3`)** | *Zero keys (draft-only)* | Drafts Phase-1 (`crypto` + `macro` only) event candidates via LLM into persistent `bun:sqlite` WAL store (`CURATOR_DB_PATH`), pre-flight checks truth sources, deduplicates topics, rate-limits calls — **never auto-launches** |
 | `--mode=faucet` | **Live (Devnet-only)** | Isolated `FAUCET_KEYPAIR` | Serves `25.00 mock USDC + 0.02 SOL` test drips on `devnet` only (`CHAIN_ID=devnet` + Devnet genesis hash enforced) with SQLite wallet + visitor + salted IP (`ip_hash`) limits and pre-signed idempotency |
@@ -22,12 +22,12 @@
 
 ## 2. Deterministic Pyth, Early-Open Keeper & `PriceRing` (`workers/src/services/price-engine.ts`)
 
-- **Slot-Level Deduplication:** Because `marketId` is a SHA-256 hash of market parameters (including live Pyth strike price in `rulesHash`), live BTC price moves produce different IDs for the same UTC slot. Before launching any `Price1h` or `Price4h` slot, `runKeeperTick` scans all on-chain `Market` accounts via `rpcPool.getProgramAccounts` (failing closed on RPC error) and skips any `(kind, endTime)` slot that already exists (`Slot already has a market`).
+- **Slot-Level Deduplication:** Because `marketId` is a SHA-256 hash of market parameters (including live Pyth strike price in `rulesHash`), live spot moves produce different IDs for the same UTC slot. Before launching any `Price1h` or `Price4h` slot, `runKeeperTick` scans all on-chain `Market` accounts via `rpcPool.getProgramAccounts` (failing closed on RPC error) and skips any `(asset, kind, endTime)` slot (for `BTC` and `SOL`) that already exists (`Slot already has a market`).
 - **Early-Open Zero-Gap Schedule & Anti-Sniper Cutoffs:**
   - `Price1h` markets open `20` minutes before the previous slot ends (`start_time - 20m`, e.g., `:40` for the upcoming `:00` hour) while closing trading `20` minutes before `end_time` (`:40`).
   - `Price4h` markets open `60` minutes before the previous 4h slot ends (`+3h`) while closing trading `60` minutes before `end_time`.
   - Program validation (`MAX_EARLY_OPEN_1H = 1200`, `MAX_EARLY_OPEN_4H = 3600`) and on-chain `evaluate_oracle_sniper_guard` prevent stale-odds last-minute sniping while ensuring continuous liquidity with zero dead window.
-- **Title Format:** `Will BTC be above $... at HH:MM UTC?` (for example, `Will BTC be above $46,543.97 at 16:00 UTC?`).
+- **Title Format:** `Will <BTC|SOL> be above $... at HH:MM UTC?` (for example, `Will BTC be above $46,543.97 at 16:00 UTC?` or `Will SOL be above $59.09 at 16:00 UTC?`).
 - **Explicit `close_trading` & `PriceRing` Eviction Guard:** `runKeeperTick` submits `close_trading` once `nowSec >= cutoffTime`, and halts `post_price_checkpoint` writes whenever `ring.lastTimestamp > endTime` so `endTime` bracketing checkpoints stay intact inside the 64-entry ring.
 - **Automated Settlement & `VOID` Fallback (`workers/src/lib/pyth.ts`):** `evaluatePriceMarketResolution` proposes `OUTCOME_UP` (`0`) or `OUTCOME_DOWN` (`1`) when a valid `(prev, next)` pair brackets `endTime` within `2 * priceHeartbeatSecs`, or `OUTCOME_VOID` (`2`) if permanently unbracketable/timed out, followed by permissionless `finalize_and_sweep`.
 

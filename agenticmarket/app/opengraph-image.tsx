@@ -6,9 +6,9 @@ export const contentType = OG_CONTENT_TYPE;
 
 export default function OpenGraphImage() {
   return renderBrutalOgCard({
-    tag: "Bitcoin & Events",
+    tag: "BTC, SOL & Events",
     tagBg: "#FACC00",
-    headline: "Guess if Bitcoin goes up or down.",
+    headline: "Guess if Bitcoin or Solana goes up or down.",
     highlight: "Your AI trades.",
     subtitle:
       "Tell your AI what you think, and it places trades from your own wallet — no charts to stare at.",

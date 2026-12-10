@@ -5,16 +5,17 @@ use crate::constants::{
 };
 use crate::error::ErrorCode;
 
-/// Validated BTC/USD price snapshot extracted from a Pyth `PriceUpdateV2` account.
+/// Validated price snapshot extracted from a Pyth `PriceUpdateV2` account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VerifiedPythPrice {
+    pub feed_id: [u8; 32],
     pub price: u64,
     pub conf: u64,
     pub exponent: i32,
     pub publish_time: i64,
 }
 
-/// Deserialize and validate a Pyth `PriceUpdateV2` account using verified Borsh byte offsets:
+/// Deserialize and validate a Pyth `PriceUpdateV2` account against a list of allowed feed IDs:
 /// - `[0..8]`: `PriceUpdateV2` Anchor discriminator
 /// - `[8..40]`: `write_authority: Pubkey`
 /// - `[40]`: `verification_level` (`1` = `VerificationLevel::Full`)
@@ -23,9 +24,9 @@ pub struct VerifiedPythPrice {
 /// - `[81..89]`: `price_message.conf: u64`
 /// - `[89..93]`: `price_message.exponent: i32`
 /// - `[93..101]`: `price_message.publish_time: i64`
-pub fn read_verified_price(
+pub fn read_verified_price_allowing(
     price_account: &AccountInfo,
-    expected_feed_id: &[u8; 32],
+    allowed_feed_ids: &[&[u8; 32]],
     max_staleness: u64,
     max_conf_bps: u16,
     now: i64,
@@ -56,10 +57,14 @@ pub fn read_verified_price(
         .ok_or_else(|| error!(ErrorCode::InvalidPythData))?;
     require!(verification == 1, ErrorCode::PythNotFullyVerified);
 
-    let feed_id = data
+    let feed_id: [u8; 32] = data
         .get(41..73)
+        .and_then(|s| s.try_into().ok())
         .ok_or_else(|| error!(ErrorCode::InvalidPythData))?;
-    require!(feed_id == expected_feed_id, ErrorCode::PythFeedMismatch);
+    require!(
+        feed_id != [0u8; 32] && allowed_feed_ids.iter().any(|allowed| **allowed == feed_id),
+        ErrorCode::PythFeedMismatch
+    );
 
     let price_bytes: [u8; 8] = data
         .get(73..81)
@@ -104,9 +109,27 @@ pub fn read_verified_price(
     require!(lhs <= rhs, ErrorCode::PythConfidenceTooWide);
 
     Ok(VerifiedPythPrice {
+        feed_id,
         price,
         conf,
         exponent,
         publish_time,
     })
+}
+
+/// Deserialize and validate a Pyth `PriceUpdateV2` account expecting one exact feed ID.
+pub fn read_verified_price(
+    price_account: &AccountInfo,
+    expected_feed_id: &[u8; 32],
+    max_staleness: u64,
+    max_conf_bps: u16,
+    now: i64,
+) -> Result<VerifiedPythPrice> {
+    read_verified_price_allowing(
+        price_account,
+        &[expected_feed_id],
+        max_staleness,
+        max_conf_bps,
+        now,
+    )
 }

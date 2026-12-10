@@ -2,6 +2,7 @@ import {
   DEFAULT_DEVNET_USDC_MINT,
   DEFAULT_PROGRAM_ID,
   DEFAULT_PYTH_BTC_USD_FEED,
+  DEFAULT_PYTH_SOL_USD_FEED,
   isValidSolanaAddress,
   normalizeCluster,
   type SolanaCluster,
@@ -19,6 +20,7 @@ export interface AppConfig {
   programId: string;
   usdcMint: string;
   pythBtcUsdFeed: string;
+  pythSolUsdFeed: string;
   gitSha: string;
   indexerPollIntervalMs: number;
   indexerEnabled: boolean;
@@ -105,6 +107,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       env.PYTH_BTC_USD_FEED,
       DEFAULT_PYTH_BTC_USD_FEED,
       "PYTH_BTC_USD_FEED",
+    ),
+    pythSolUsdFeed: parseSolanaAddress(
+      env.PYTH_SOL_USD_FEED,
+      DEFAULT_PYTH_SOL_USD_FEED,
+      "PYTH_SOL_USD_FEED",
     ),
     gitSha: resolveAppGitSha(env),
     indexerPollIntervalMs: parseIntEnv(env.INDEXER_POLL_INTERVAL_MS, 4000, 250),

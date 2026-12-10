@@ -9,7 +9,7 @@ use crate::constants::{
 use crate::error::ErrorCode;
 use crate::events::MarketCreated;
 use crate::math::{calc_seed, leaky_bucket_debit, max_position_cap};
-use crate::pyth::read_verified_price;
+use crate::pyth::read_verified_price_allowing;
 use crate::state::{
     compute_market_id, Config, CreateMarketParams, Market, MarketKind, MarketState,
     PriceCheckpoint, PriceRing,
@@ -92,7 +92,7 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
         ErrorCode::InsufficientVaultBalance
     );
 
-    let (start_price, start_price_expo) = match params.kind {
+    let (start_price, start_price_expo, market_feed_id) = match params.kind {
         kind @ (MarketKind::Price1h | MarketKind::Price4h) => {
             let (expected_period, max_early_open) = if kind == MarketKind::Price1h {
                 (PERIOD_1H, MAX_EARLY_OPEN_1H)
@@ -125,14 +125,24 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
                 .pyth_price_update
                 .as_ref()
                 .ok_or_else(|| error!(ErrorCode::MissingPythFeed))?;
-            let verified = read_verified_price(
-                &pyth_ai.to_account_info(),
-                &config.pyth_btc_feed_id,
-                config.feed_max_staleness,
-                config.max_conf_bps,
-                now,
-            )?;
-            (verified.price, verified.exponent)
+            let verified = if config.pyth_sol_feed_id != [0u8; 32] {
+                read_verified_price_allowing(
+                    &pyth_ai.to_account_info(),
+                    &[&config.pyth_btc_feed_id, &config.pyth_sol_feed_id],
+                    config.feed_max_staleness,
+                    config.max_conf_bps,
+                    now,
+                )?
+            } else {
+                read_verified_price_allowing(
+                    &pyth_ai.to_account_info(),
+                    &[&config.pyth_btc_feed_id],
+                    config.feed_max_staleness,
+                    config.max_conf_bps,
+                    now,
+                )?
+            };
+            (verified.price, verified.exponent, verified.feed_id)
         }
         MarketKind::TrendBinary => {
             require!(
@@ -149,7 +159,7 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
                     && params.source_timeout <= MAX_SOURCE_TIMEOUT,
                 ErrorCode::InvalidMarketParams
             );
-            (0u64, 0i32)
+            (0u64, 0i32, [0u8; 32])
         }
     };
 
@@ -179,7 +189,6 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
     config.assert_solvency(ctx.accounts.vault_token_account.amount)?;
 
     let config_key = config.key();
-    let pyth_btc_feed_id = config.pyth_btc_feed_id;
 
     let market = &mut ctx.accounts.market;
     market.market_id = params.market_id;
@@ -230,7 +239,8 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
     market.arbitrated = false;
     market.swept = false;
     market.bump = ctx.bumps.market;
-    market._reserved = [0u8; 64];
+    market.feed_id = market_feed_id;
+    market._reserved = [0u8; 32];
     market.evidence_hash = String::new();
     market.counter_evidence_hash = String::new();
 
@@ -239,11 +249,7 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
     let price_ring = &mut ctx.accounts.price_ring;
     price_ring.market = market.key();
     price_ring.config = config_key;
-    price_ring.feed_id = if matches!(params.kind, MarketKind::Price1h | MarketKind::Price4h) {
-        pyth_btc_feed_id
-    } else {
-        [0u8; 32]
-    };
+    price_ring.feed_id = market_feed_id;
     price_ring.head = 0;
     price_ring.count = 0;
     price_ring.last_timestamp = 0;

@@ -20,6 +20,7 @@ export function renderLlmsTxt(config: AppConfig): string {
 - PDA Collateral Vault: ${vaultPda}
 - Collateral: ${config.chainId === "devnet" ? "Devnet mock SPL USDC" : "SPL USDC"} (${config.usdcMint}; 6 decimals: 1.00 USDC = 1000000 base units)
 - BTC/USD Oracle: Pyth PriceUpdateV2 (${config.pythBtcUsdFeed})
+- SOL/USD Oracle: Pyth PriceUpdateV2 (${config.pythSolUsdFeed})
 - Open Solana Access: Permissionless wallet access with zero token approvals or allowlists — any Solana wallet with SPL USDC can call buy(), sell(), redeem(), redeem_void(), and dispute(). No public create_market endpoint exists.
 
 ## Discovery & Machine Interfaces
@@ -61,7 +62,7 @@ export function renderLlmsTxt(config: AppConfig): string {
 
 ## Settlement, Disputes & Void Refunds
 
-- Price Markets (BTC 1h/4h): Keeper launches slots early (+20m on 1h, +60m on 4h) with zero dead window, enforcing 20m / 60m anti-sniper cutoffs and an on-chain Pyth sniper toxicity guard. Settled deterministically from per-market PriceRing Pyth checkpoints (end_price >= start_price -> UP) + 24h dispute window + automatic Pyth arbitration (--mode=arbiter).
+- Price Markets (BTC & SOL 1h/4h): Keeper launches slots early (+20m on 1h, +60m on 4h) with zero dead window, enforcing 20m / 60m anti-sniper cutoffs and an on-chain Pyth sniper toxicity guard. Settled deterministically from per-market PriceRing Pyth checkpoints (end_price >= start_price -> UP) + 24h dispute window + automatic Pyth arbitration (--mode=arbiter).
 - Event Markets (TrendBinary): Drafted for crypto + macro via key-less LLM curator (--mode=curator, operator approval required — never auto-launched or LLM-signed) and launched by operator CLI. Settled via >=2-domain allowlisted source evidence (live LLM quorum or sourceTimeout -> VOID) + 24h dispute window + manual operator arbitration.
 - Void Settlement: Logs frozen TWAP up to t_stop = min(now, cutoff_time, pause_time) and refunds Position.net_cost_basis proportionally from Market.void_pool via redeem_void().
 

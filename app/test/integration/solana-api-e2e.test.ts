@@ -104,7 +104,7 @@ describe("Solana Read Layer End-to-End Integration (Indexer + Fresh-RPC Quote + 
       vault_bump: 254,
       event_seq: new BN(2),
       guardian: authority,
-      _reserved: new Array(32).fill(0),
+      pyth_sol_feed_id: Array.from(Buffer.from(PYTH_BTC_USD_FEED_ID_HEX.slice(2), "hex")),
     });
 
     const marketObj = {
@@ -156,7 +156,8 @@ describe("Solana Read Layer End-to-End Integration (Indexer + Fresh-RPC Quote + 
       arbitrated: false,
       swept: false,
       bump: 253,
-      _reserved: new Array(64).fill(0),
+      feed_id: new Array(32).fill(0),
+      _reserved: new Array(32).fill(0),
       evidence_hash: "",
       counter_evidence_hash: "",
     };

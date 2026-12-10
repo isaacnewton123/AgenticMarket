@@ -7,7 +7,7 @@ export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
 const CATEGORY_LABEL: Record<string, string> = {
-  crypto: "BITCOIN & CRYPTO",
+  crypto: "BTC, SOL & CRYPTO",
   sports: "SPORTS",
   esports: "ESPORTS",
   culture: "CULTURE",
@@ -22,7 +22,7 @@ export default async function MarketOpenGraphImage({
   const { id } = await params;
   const res = await fetchMarketDetail(id);
 
-  const title = res.ok ? res.data.title : "Will Bitcoin go up or down?";
+  const title = res.ok ? res.data.title : "Will Bitcoin or Solana go up or down?";
   const category = res.ok ? (CATEGORY_LABEL[res.data.category] ?? "MARKET") : "MARKET";
   const outcome0 = res.ok ? res.data.outcomes[0] : "UP";
   const outcome1 = res.ok ? res.data.outcomes[1] : "DOWN";

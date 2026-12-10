@@ -12,6 +12,7 @@ import {
 import {
   SOLANA_PROGRAM_ID,
   SOLANA_PYTH_BTC_USD_FEED,
+  SOLANA_PYTH_SOL_USD_FEED,
   SOLANA_USDC_MINT,
   solscanAccountUrl,
 } from "../../lib/solana-config";
@@ -198,9 +199,19 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
             </div>
           </div>
           <div className="min-w-0 rounded-base border-2 border-border bg-secondary-background p-3">
-            <div className="text-[11px] font-bold text-ink-muted">Pyth BTC/USD Feed</div>
+            <div className="text-[11px] font-bold text-ink-muted">
+              {market.iconKey === "sol" ||
+              market.assetSymbol === "SOL" ||
+              /\b(sol|solana)\b/i.test(market.title)
+                ? "Pyth SOL/USD Feed"
+                : "Pyth BTC/USD Feed"}
+            </div>
             <div className="mt-1.5 truncate font-mono text-[11px] font-bold text-foreground">
-              {SOLANA_PYTH_BTC_USD_FEED}
+              {market.iconKey === "sol" ||
+              market.assetSymbol === "SOL" ||
+              /\b(sol|solana)\b/i.test(market.title)
+                ? SOLANA_PYTH_SOL_USD_FEED
+                : SOLANA_PYTH_BTC_USD_FEED}
             </div>
           </div>
         </div>

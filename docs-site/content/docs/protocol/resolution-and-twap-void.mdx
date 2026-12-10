@@ -9,7 +9,7 @@ Every market on Agentic Market (`agentic_market`, Anchor `1.2.2`) has a determin
 
 ## Price Market Resolution (`PriceRing` Bracketing)
 
-BTC `1h` and `4h` markets settle deterministically after `end_time` using keeper-posted **Pyth BTC/USD** observations (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`):
+BTC and SOL `1h` and `4h` markets settle deterministically after `end_time` using keeper-posted **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`) and **Pyth SOL/USD** (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`) observations:
 
 1. **Keeper Per-Market `PriceRing` Checkpoints (~120s Cadence):** `post_price_checkpoint` is restricted to `Config.keeper` and writes validated Pyth `PriceUpdateV2` observations (`(timestamp, price, expo)`) into each market's **per-market** 64-entry circular `PriceRing` PDA (`seeds = ["price_ring", market.key()]`, created inside `create_market`). Posts are permitted while `MarketState` is `Active` or `Closed` (allowing the post-`end_time` bracketing point to land) and rejected in `Proposed`, `Disputed`, `Final`, `Void`, or `Paused`. Stale, partially verified, non-positive, non-monotonic, or overly wide confidence updates revert automatically.
 2. **Bracketing Checkpoints Around `end_time`:** `propose_outcome` scans `PriceRing` chronologically to verify an adjacent pair `(prev, next)` bracketing `market.end_time`:

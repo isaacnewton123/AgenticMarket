@@ -9,6 +9,9 @@ export const MARKET_TYPE_PRICE_BTC_1H = 0;
 export const MARKET_TYPE_PRICE_BTC_4H = 1;
 export const MARKET_TYPE_TREND_BINARY = 2;
 
+export type PriceMarketAsset = "BTC" | "SOL";
+export const PRICE_MARKET_ASSETS: readonly PriceMarketAsset[] = ["BTC", "SOL"];
+
 export interface CanonicalMarketRules {
   version: "1.0";
   question: string;

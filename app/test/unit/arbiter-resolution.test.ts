@@ -59,7 +59,7 @@ describe("P1 API / Indexer dispute & arbitration resolution metadata", () => {
       vault_bump: 254,
       event_seq: new BN(10),
       guardian: arbiter,
-      _reserved: new Array(32).fill(0),
+      pyth_sol_feed_id: new Array(32).fill(0),
     });
     const startTime = nowSec - 4200;
     const cutoffTime = nowSec - 1800;
@@ -121,7 +121,8 @@ describe("P1 API / Indexer dispute & arbitration resolution metadata", () => {
         arbitrated: false,
         swept: false,
         bump: 255,
-        _reserved: new Array(64).fill(0),
+        feed_id: new Array(32).fill(0),
+        _reserved: new Array(32).fill(0),
         evidence_hash: "",
         counter_evidence_hash: "",
         ...extra,

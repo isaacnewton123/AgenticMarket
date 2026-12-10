@@ -31,7 +31,7 @@ export interface BracketingCheckpointPair {
  * Reads and validates a live Pyth `PriceUpdateV2` account on Solana against owner,
  * discriminator, VerificationLevel::Full, feed ID, staleness, future skew, and confidence bounds.
  */
-export async function readFreshPythBtcPrice(params: {
+export async function readFreshPythPrice(params: {
   rpcPool: SolanaRpcPool;
   feedAccount: string;
   nowSec?: number;
@@ -59,6 +59,20 @@ export async function readFreshPythBtcPrice(params: {
     usdPrice: formatPythPriceUsd(parsed.price, parsed.exponent),
     price8: normalizePythPrice8(parsed.price, parsed.exponent),
   };
+}
+
+/**
+ * Backward-compatible alias for reading the BTC/USD Pyth `PriceUpdateV2` account.
+ */
+export async function readFreshPythBtcPrice(params: {
+  rpcPool: SolanaRpcPool;
+  feedAccount: string;
+  nowSec?: number;
+  maxStalenessSec: number;
+  maxConfBps: number;
+  expectedFeedIdHex?: string;
+}): Promise<PythSpotReading> {
+  return readFreshPythPrice(params);
 }
 
 /**

@@ -117,4 +117,12 @@ pub mod agentic_market {
     pub fn update_roles(ctx: Context<UpdateRoles>, params: UpdateRolesParams) -> Result<()> {
         crate::instructions::update_roles::handle_update_roles(ctx, params)
     }
+
+    /// Authority-only update of configured Pyth price feed IDs (`BTC/USD`, `SOL/USD`).
+    pub fn update_price_feeds(
+        ctx: Context<UpdatePriceFeeds>,
+        params: UpdatePriceFeedsParams,
+    ) -> Result<()> {
+        crate::instructions::update_price_feeds::handle_update_price_feeds(ctx, params)
+    }
 }

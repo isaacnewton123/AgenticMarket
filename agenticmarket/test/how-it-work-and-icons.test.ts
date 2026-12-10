@@ -29,7 +29,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     );
     const termsSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/terms/page.tsx"), "utf8");
 
-    expect(homeSrc).toContain("Guess if Bitcoin goes up or down.");
+    expect(homeSrc).toContain("Guess if Bitcoin or Solana goes up or down.");
     expect(homeSrc).toContain('href="/how-it-work"');
     expect(homeSrc).not.toMatch(
       /autonomous agents|on-chain|MCP|devnet|free to try|practice money/i,
@@ -86,7 +86,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     );
     const globalsSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/globals.css"), "utf8");
 
-    const heroIdx = homeSrc.indexOf("Guess if Bitcoin goes up or down.");
+    const heroIdx = homeSrc.indexOf("Guess if Bitcoin or Solana goes up or down.");
     const marqueeIdx = homeSrc.indexOf("<LogoMarquee />");
     const liveBoardIdx = homeSrc.indexOf("<HeroOrderBoard />");
     expect(heroIdx).toBeGreaterThan(-1);

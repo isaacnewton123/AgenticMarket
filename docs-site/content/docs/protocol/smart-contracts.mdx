@@ -8,6 +8,7 @@ Agentic Market's on-chain core runs as the **`agentic_market`** Anchor `1.2.2` p
 - **Devnet Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
 - **Mock Devnet SPL USDC Mint (6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`
 - **Pyth BTC/USD Sponsored `PriceUpdateV2`:** `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`
+- **Pyth SOL/USD Sponsored `PriceUpdateV2`:** `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`
 
 <Callout type="info" title="Open Wallet Access & Upgrade Policy">
   Participation is open to any Solana wallet without allowlists, token approvals, or Router contracts. Devnet operational roles (`keeper`, `resolver`, `arbiter`, `guardian`) are separated via `update_roles` (`scripts/rotate-roles.ts`) while retaining program upgrade authority (`3whrds...`) during Devnet testing; Mainnet deployment transfers `authority` to a multisig and revokes upgrade authority permanently (`--final`).

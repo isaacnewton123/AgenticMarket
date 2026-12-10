@@ -32,14 +32,14 @@ Rather than initializing an empty repository and rewriting the API, storefront, 
    - Commit-to-ID `MarketKey` integrity is preserved via `sha256` (`solana_sha256_hasher::hashv`) over domain tag `"agentic_market:v5:market_id"` and all immutable market parameters.
 3. **Unchanged V5.0 Economics (Per `SPEC-v5.md`):**
    - Native **6-decimal SPL USDC** (`UNIT = 1_000_000`), removing the EVM `10^12` boundary scaling while preserving exact integer semantics.
-   - Collateralized complete-set FPMM with unbalanced Trend seeding ($R_i = S \cdot \min(p)/p_i$, `vault_shares`), `[15%, 85%]` bounds for `seed < 100 USDC`, `[10%, 90%]` for `seed >= 100 USDC`, $R_{\min} \ge 5\text{ shares}$, and 50/50 balanced seeding for BTC price markets.
+   - **Collateralized FPMM:** Unbalanced Trend seeding ($R_i = S \cdot \min(p)/p_i$, `vault_shares`), `[15%, 85%]` bounds for `seed < 100 USDC`, `[10%, 90%]` for `seed >= 100 USDC`, $R_{\min} \ge 5\text{ shares}$, and 50/50 balanced seeding for BTC & SOL price markets.
    - Position cap $\min(1.5 \times \text{seed},\ 500\text{ USDC})$ tracked via saturating `net_cost_basis`, non-transferable `Position` PDAs, `MIN_TRADE_AMOUNT = 1 USDC` with full-exit exemption (`FULL_EXIT_SENTINEL = u64::MAX`), symmetric `1% -> 3%` ceiling-rounded dynamic fees, `2.5% -> 1%` 120s opening fee decay on price markets, and the $O(1)$ 7-day rolling Leaky Bucket circuit breaker.
 4. **Complete Removal of the Agent ID Gate:**
    - `AdapterRegistry`, `AgentIdAdapter`, and all buy-side gating checks are permanently removed. Any Solana wallet can call `buy` and `sell`.
    - `sell` remains unconditionally permissionless and never checks `Config.paused`.
 5. **Oracle & Token Layer:**
    - **Collateral:** SPL Token / Token-2022 via `anchor_spl::token_interface::transfer_checked` with post-transfer balance delta verification and explicit rejection of unsafe Token-2022 mint extensions (`TransferFeeConfig`, `PermanentDelegate`, `NonTransferable`, `MintCloseAuthority`, `ConfidentialTransferMint`, `ConfidentialTransferFeeConfig`, `TransferHook`).
-   - **BTC/USD Oracle:** Zero-dependency validated reader for Pyth Receiver (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`) `PriceUpdateV2` accounts (BTC/USD feed `0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43`), enforcing `VerificationLevel::Full`, staleness (`feed_max_staleness`), future skew (`<= 5s`), positive price, non-positive exponent, and confidence ratio (`max_conf_bps`).
+   - **BTC/USD & SOL/USD Oracles:** Zero-dependency validated reader for Pyth Receiver (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`) `PriceUpdateV2` accounts (BTC/USD feed `0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43` & SOL/USD feed `0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d`), enforcing `VerificationLevel::Full`, staleness (`feed_max_staleness`), future skew (`<= 5s`), positive price, non-positive exponent, and confidence ratio (`max_conf_bps`).
 6. **Devnet-First Deployment & Testing Strategy:**
    - Fast deterministic unit + SVM state verification via `LiteSVM` (`program/programs/agentic_market/tests/agentic_market.rs`), static security verification via `solana-mcp` `program_autofixer`, followed by Solana Devnet deployment before any mainnet consideration.
 

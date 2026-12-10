@@ -6,7 +6,7 @@ use crate::events::PriceCheckpointPosted;
 use crate::pyth::read_verified_price;
 use crate::state::{Config, Market, MarketState, PriceCheckpoint, PriceRing};
 
-/// Append a verified Pyth BTC/USD price checkpoint into a market's 64-entry PriceRing.
+/// Append a verified Pyth price checkpoint (`BTC/USD` or `SOL/USD`) into a market's 64-entry PriceRing.
 #[derive(Accounts)]
 pub struct PostPriceCheckpoint<'info> {
     pub keeper: Signer<'info>,
@@ -51,8 +51,9 @@ pub fn handle_post_price_checkpoint(ctx: Context<PostPriceCheckpoint>) -> Result
         matches!(market.state, MarketState::Active | MarketState::Closed),
         ErrorCode::MarketNotActive
     );
+    let expected_feed_id = market.expected_feed_id(config);
     require!(
-        price_ring.feed_id == config.pyth_btc_feed_id,
+        price_ring.feed_id == expected_feed_id,
         ErrorCode::PriceRingFeedMismatch
     );
 

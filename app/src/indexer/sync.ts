@@ -264,9 +264,11 @@ export class SolanaProgramIndexer {
     };
 
     const override = this.metadataCatalog.get(decoded.rulesHash.toLowerCase());
-    const defaults = buildDefaultTitleAndRules(marketKey);
+    const defaults = buildDefaultTitleAndRules(marketKey, decoded.feedIdHex);
     const category = override?.category ?? defaults.category;
-    const iconKey = override?.iconKey ?? defaultIconKeyForCategory(category, marketKey.marketType);
+    const iconKey =
+      override?.iconKey ??
+      defaultIconKeyForCategory(category, marketKey.marketType, decoded.feedIdHex);
     const spot = spotPricesBinary(decoded.reserveUpUnits, decoded.reserveDownUnits);
     const nowSec = Math.floor(Date.now() / 1000);
     const twap0 = computeLiveTwap0(decoded, nowSec);

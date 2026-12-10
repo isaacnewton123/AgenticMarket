@@ -18,7 +18,7 @@ import { DOCS_BASE_URL, SOCIAL_LINKS } from "../../lib/social";
 export const metadata: Metadata = {
   title: "Whitepaper",
   description:
-    "How Agentic Market works end to end: non-custodial wallets, Complete-Set FPMM pricing, early-open Bitcoin oracles, multi-source event settlement, and formal solvency protections.",
+    "How Agentic Market works end to end: non-custodial wallets, Complete-Set FPMM pricing, early-open Bitcoin and Solana oracles, multi-source event settlement, and formal solvency protections.",
 };
 
 const TOC_SECTIONS = [
@@ -54,7 +54,7 @@ const GUARANTEES = [
     icon: LuScale,
     badgeBg: "bg-chart-1",
     title: "Deterministic Checks & Disputes",
-    text: "Bitcoin markets resolve from recorded Pyth price checkpoints. Event markets require agreement across multiple checked public domains, backed by bonded disputes.",
+    text: "Bitcoin and Solana price markets resolve from recorded Pyth price checkpoints. Event markets require agreement across multiple checked public domains, backed by bonded disputes.",
   },
 ] as const;
 
@@ -66,7 +66,7 @@ const PROTOCOL_PARAMS = [
   },
   { label: "Settlement Token", value: "Mock SPL USDC (6 decimals · 29d6BumZ...)", mono: false },
   {
-    label: "Bitcoin Price Oracle",
+    label: "Price Oracles (BTC & SOL)",
     value: "Pyth PriceUpdateV2 + 64-sample PriceRing PDA",
     mono: false,
   },
@@ -230,11 +230,11 @@ export default function WhitepaperPage() {
                   and cannot be silently rewritten later.
                 </p>
                 <p>
-                  Bitcoin `Price1h` and `Price4h` markets stop accepting new trades `20 minutes` and
-                  `60 minutes` before settlement (`cutoff_time`) to prevent late oracle latency
-                  arbitrage. To eliminate dead windows between hours, the Keeper opens the next slot
-                  ahead of cutoff (`+20m` for 1-hour slots, `+60m` for 4-hour slots) with durable
-                  slot idempotency keyed on `(kind, end_time)`.
+                  Bitcoin and Solana `Price1h` and `Price4h` markets stop accepting new trades `20
+                  minutes` and `60 minutes` before settlement (`cutoff_time`) to prevent late oracle
+                  latency arbitrage. To eliminate dead windows between hours, the Keeper opens the
+                  next slot ahead of cutoff (`+20m` for 1-hour slots, `+60m` for 4-hour slots) with
+                  durable slot idempotency keyed on `(asset, kind, end_time)`.
                 </p>
               </div>
 
@@ -302,8 +302,8 @@ export default function WhitepaperPage() {
                     max(dynamic 1%→3%, open 2.5%→1%)
                   </p>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    New BTC slots decay from 2.5% to 1.0% over 120s. Both buys and sells ramp from
-                    1.0% to 3.0% near cutoff (`15m` / `30m`).
+                    New BTC and SOL slots decay from 2.5% to 1.0% over 120s. Both buys and sells
+                    ramp from 1.0% to 3.0% near cutoff (`15m` / `30m`).
                   </p>
                 </div>
                 <div className="rounded-base border-2 border-border bg-background p-4">
@@ -336,12 +336,12 @@ export default function WhitepaperPage() {
               <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
                 <div className="rounded-base border-2 border-border bg-background p-5">
                   <h3 className="font-heading text-lg text-foreground">
-                    1. Bitcoin Price Markets (`Price1h` &amp; `Price4h`)
+                    1. BTC &amp; SOL Price Markets (`Price1h` &amp; `Price4h`)
                   </h3>
                   <ul className="mt-3 space-y-2 text-sm text-ink-secondary">
                     <li>
-                      • Keeper records Pyth `PriceUpdateV2` BTC/USD samples directly inside each
-                      market&apos;s `PriceRing` PDA during trading.
+                      • Keeper records Pyth `PriceUpdateV2` BTC/USD and SOL/USD samples directly
+                      inside each market&apos;s `PriceRing` PDA during trading.
                     </li>
                     <li>
                       • Once `end_time` passes, the Resolver brackets the ending timestamp and posts
@@ -403,7 +403,7 @@ export default function WhitepaperPage() {
                 {[
                   {
                     role: "Keeper",
-                    duty: "Launches scheduled BTC slots, records Pyth checkpoints, closes cutoff trading.",
+                    duty: "Launches scheduled BTC & SOL slots, records Pyth checkpoints, closes cutoff trading.",
                   },
                   {
                     role: "Resolver & Arbiter",

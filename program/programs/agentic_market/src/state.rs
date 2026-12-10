@@ -149,10 +149,18 @@ pub struct Config {
     pub vault_bump: u8,
     pub event_seq: u64,
     pub guardian: Pubkey,
-    pub _reserved: [u8; 32],
+    pub pyth_sol_feed_id: [u8; 32],
 }
 
 impl Config {
+    /// Check whether a non-zero 32-byte Pyth feed ID is enabled for price markets.
+    pub fn allows_feed_id(&self, feed_id: &[u8; 32]) -> bool {
+        if *feed_id == [0u8; 32] {
+            return false;
+        }
+        *feed_id == self.pyth_btc_feed_id
+            || (self.pyth_sol_feed_id != [0u8; 32] && *feed_id == self.pyth_sol_feed_id)
+    }
     /// Increment and return the monotonic event sequence counter.
     pub fn next_seq(&mut self) -> Result<u64> {
         let next = self
@@ -236,7 +244,8 @@ pub struct Market {
     pub arbitrated: bool,
     pub swept: bool,
     pub bump: u8,
-    pub _reserved: [u8; 64],
+    pub feed_id: [u8; 32],
+    pub _reserved: [u8; 32],
     #[max_len(64)]
     pub evidence_hash: String,
     #[max_len(64)]
@@ -244,6 +253,14 @@ pub struct Market {
 }
 
 impl Market {
+    /// Resolve the Pyth feed ID bound to this price market (defaulting zeroed legacy bytes to BTC).
+    pub fn expected_feed_id(&self, config: &Config) -> [u8; 32] {
+        if self.feed_id == [0u8; 32] {
+            config.pyth_btc_feed_id
+        } else {
+            self.feed_id
+        }
+    }
     /// Enforce complete-set conservation across pool reserves, vault inventory, and trader shares
     /// prior to final settlement sweep (`!self.swept`).
     pub fn assert_invariants(&self) -> Result<()> {

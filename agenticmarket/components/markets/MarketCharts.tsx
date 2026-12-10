@@ -108,7 +108,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
     oddsPointsRef.current = oddsPoints;
   }, [oddsPoints]);
 
-  // Poll live price feed every 3 seconds when viewing Live BTC/USD tab on non-settled markets
+  // Poll live price feed every 3 seconds when viewing Live BTC/SOL/USD tab on non-settled markets
   useEffect(() => {
     if (!isPriceMarket || activeTab !== "price") return;
     let cancelled = false;

@@ -82,7 +82,7 @@ Effective fee rate equals $\max(\text{dynamicFeeBps}(t),\ \text{openingFeeBps}(t
 
 ### 4.1 Price Markets (`Price1h` & `Price4h`)
 
-1. During the market's active window, the Keeper posts Pyth `PriceUpdateV2` BTC/USD samples into the market's `PriceRing` PDA.
+1. During the market's active window, the Keeper posts Pyth `PriceUpdateV2` BTC/USD or SOL/USD samples into the market's `PriceRing` PDA (`Market.feed_id`).
 2. After `end_time`, the Resolver brackets `end_time` using recorded checkpoints (or `close_trading` / fallback Pyth reads) and calls `propose_resolution` backed by a proposer bond:
    $$\text{bond} = \operatorname{clamp}(\max(10\text{ USDC},\ 1\% \times \text{volume}),\ 10\text{ USDC},\ 250\text{ USDC})$$
 3. If unchallenged during `dispute_window`, anyone can finalize and trigger `redeem` at `1.00 USDC` per winning share.
@@ -127,6 +127,7 @@ AI assistants integrate with Agentic Market through three zero-custody surfaces:
 | Program (`agentic_market`) | `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` |
 | Mock SPL USDC Mint (6 dec) | `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU` |
 | Pyth BTC/USD `PriceUpdateV2` | `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` |
+| Pyth SOL/USD `PriceUpdateV2` | `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` |
 | `Config` PDA / `Vault` PDA | `2SfVDKzkGVEvtV4uoi73txDeTjJJLFSsfSZHxZNfKfaE` / `WrTqtiJTXDTgjKStNznqqtAUKztrZ1XESFjcK3JpbF4` |
 
 **Before Solana Mainnet Launch (`mainnet-beta`):**

@@ -164,6 +164,7 @@ async function run() {
       programId: config.programId,
       usdcMint: config.usdcMint,
       pythBtcUsdFeed: config.pythBtcUsdFeed,
+      pythSolUsdFeed: config.pythSolUsdFeed,
       once,
       dryRun,
     }),

@@ -16,6 +16,7 @@ import {
   deriveVaultPda,
   PYTH_BTC_USD_FEED_ID_HEX,
   type SerializedInstructionSpec,
+  ZERO_FEED_ID_HEX,
 } from "../../app/src/solana/program.ts";
 import { loadWorkerConfig } from "../src/config/env.ts";
 import { writeWorkerHeartbeat } from "../src/lib/heartbeat.ts";
@@ -62,6 +63,7 @@ function makeConfig(overrides?: Partial<DecodedConfig>): DecodedConfig {
     usdcMint: DEFAULT_DEVNET_USDC_MINT,
     vaultTokenAccount: Keypair.generate().publicKey.toBase58(),
     pythBtcFeedIdHex: PYTH_BTC_USD_FEED_ID_HEX,
+    pythSolFeedIdHex: ZERO_FEED_ID_HEX,
     vaultBalanceUnits: 1_000_000_000n,
     bondBalanceUnits: 10_000_000n,
     totalFeesCollectedUnits: 250_000n,
@@ -135,6 +137,7 @@ function makeMarket(overrides?: Partial<DecodedMarket>): DecodedMarket {
     arbitrated: false,
     swept: false,
     bump: 254,
+    feedIdHex: ZERO_FEED_ID_HEX,
     evidenceHash: "",
     counterEvidenceHash: "",
     ...overrides,
@@ -187,7 +190,7 @@ describe("P4 Guardian Auto-Pause & Extended Operational Watcher Alerts", () => {
         bump: 255,
         vault_bump: 254,
         event_seq: new BN(1),
-        _reserved: new Array(32).fill(0),
+        pyth_sol_feed_id: new Array(32).fill(0),
       });
 
     let vaultTokenUnits = 1_000_000_000n;

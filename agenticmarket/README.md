@@ -33,7 +33,7 @@ bun run dev
 - **Consumer & Trading-Terminal Pages:**
   - `/` — Full-viewport Hero with **Explore Markets** + 1-click **Setup AI Agent** (`AgentSetupCopyButton`), Live Orderboard (`MarketIcon`, `MiniSparkline`, `ShareMarketButton`), `InteractiveOrderDemo`, `SecurityStatsStrip`, `RoadmapSection`, `FaqSection`, and closing CTA.
   - `/market` — Live Market Stats Strip (`LiveStreamBadge`), category + **Watchlist** filter pills, search, sort, SSE live odds updates, and per-route loading skeleton (`app/market/loading.tsx`).
-  - `/market/[id]` — Code-split `MarketChartsDynamic` (`lightweight-charts` Live BTC/USD Candlestick/Area + dashed Target Price line + Yes/No Probability History), `RecentActivity` live trade tape, plain-English rules, collapsed `"On-Chain Proof & Developer Details"` drawer (with `agentic_market` Program ID, Solscan Devnet link, SPL USDC mint, Pyth feed, and unsigned Anchor transaction preview), sticky `QuoteAndPromptPanel`, mobile sticky `MobileTradeBar`, and per-route loading skeleton (`app/market/[id]/loading.tsx`).
+  - `/market/[id]` — Code-split `MarketChartsDynamic` (`lightweight-charts` Live BTC/USD & SOL/USD Candlestick/Area + dashed Target Price line + Yes/No Probability History), `RecentActivity` live trade tape, plain-English rules, collapsed `"On-Chain Proof & Developer Details"` drawer (with `agentic_market` Program ID, Solscan Devnet link, SPL USDC mint, Pyth BTC/SOL feeds, and unsigned Anchor transaction preview), sticky `QuoteAndPromptPanel`, mobile sticky `MobileTradeBar`, and per-route loading skeleton (`app/market/[id]/loading.tsx`).
   - `/resolved`, `/leaderboard` (with `app/leaderboard/loading.tsx`), `/portfolio`, `/agents/[address]` (Base58 lookup), `/developers`, `/risk`, `/terms`, plus `/markets` and `/markets/[id]` redirects.
 - **1-Click AI Agent Setup Endpoints:**
   - `GET /agent-setup/prompt.md` — 4-step agent bootstrap Markdown instructions (Solana Devnet program discovery, MCP config + 10 tools, skill install, verification, non-custodial guardrails).
@@ -52,5 +52,6 @@ Public configuration variables only (zero private keys):
 - `NEXT_PUBLIC_PROGRAM_ID` — `agentic_market` Program ID (default `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`)
 - `NEXT_PUBLIC_USDC_MINT` — SPL USDC Mint (default `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`)
 - `NEXT_PUBLIC_PYTH_BTC_USD_FEED` — Pyth BTC/USD Feed (default `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`)
+- `NEXT_PUBLIC_PYTH_SOL_USD_FEED` — Pyth SOL/USD Feed (default `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`)
 - `NEXT_PUBLIC_SITE_URL` — Canonical storefront origin (`https://agenticmarket.fun` in production)
 - Optional `NEXT_PUBLIC_SOCIAL_*` overrides for footer community & forum links (`lib/social.ts`).

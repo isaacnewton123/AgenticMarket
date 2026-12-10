@@ -63,18 +63,18 @@ export default function HowItWorkPage() {
   );
 
   const claudeCliCommand = `claude mcp add --transport http agentic-market ${mcpUrl}`;
-  const verifyMcpPrompt = `List the currently active Bitcoin markets on Agentic Market using ${mcpUrl}.`;
+  const verifyMcpPrompt = `List the currently active Bitcoin and Solana markets on Agentic Market using ${mcpUrl}.`;
 
   const talkPrompts = [
     {
-      title: "Analyze Bitcoin & find a market",
+      title: "Analyze prices & find a market",
       prompt:
-        "Check Bitcoin's recent price movement and show me the best active 1-hour or 4-hour Bitcoin market on Agentic Market right now, along with the current prices and end time.",
+        "Check Bitcoin and Solana's recent price movements and show me the best active 1-hour or 4-hour BTC or SOL market on Agentic Market right now, along with the current prices and end time.",
     },
     {
       title: "Place a trade for me",
       prompt:
-        "I want to put $10 USDC on UP for the active 1-hour Bitcoin market. Get a fresh quote first, check my wallet balance, and build the transaction for me to confirm.",
+        "I want to put $10 USDC on UP for the active 1-hour Bitcoin or Solana market. Get a fresh quote first, check my wallet balance, and build the transaction for me to confirm.",
     },
     {
       title: "Check results & claim winnings",
@@ -391,8 +391,8 @@ export default function HowItWorkPage() {
                   How to verify it worked
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                  Send this quick check to your AI. If it replies with live Bitcoin market titles
-                  and prices, your MCP connection is active:
+                  Send this quick check to your AI. If it replies with live Bitcoin and Solana
+                  market titles and prices, your MCP connection is active:
                 </p>
                 <pre className="mt-2.5 overflow-auto rounded-base border border-border bg-secondary-background p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
                   {verifyMcpPrompt}

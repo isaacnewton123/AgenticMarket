@@ -11,6 +11,12 @@ describe("Share Market Helpers & Icon Inference", () => {
   test("infers crisp iconKey from explicit metadata, marketType, title, or category", () => {
     expect(inferMarketIconKey({ iconKey: "esports" })).toBe("esports");
     expect(inferMarketIconKey({ marketType: 0 })).toBe("btc");
+    expect(
+      inferMarketIconKey({ marketType: 0, title: "Will SOL be above $59.09 at 16:00 UTC?" }),
+    ).toBe("sol");
+    expect(
+      inferMarketIconKey({ marketType: 1, title: "Will SOL be above $60.00 at 20:00 UTC?" }),
+    ).toBe("sol");
     expect(inferMarketIconKey({ title: "Will Bitcoin close above $100k?" })).toBe("btc");
     expect(inferMarketIconKey({ title: "Will Solana reach $300?" })).toBe("sol");
     expect(inferMarketIconKey({ title: "Will USDC stay at $1.00?" })).toBe("usdc");

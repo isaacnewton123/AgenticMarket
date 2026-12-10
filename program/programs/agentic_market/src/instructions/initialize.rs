@@ -5,7 +5,9 @@ use anchor_spl::token_2022::spl_token_2022::extension::{
 use anchor_spl::token_2022::spl_token_2022::state::Mint as SplMint2022;
 use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
-use crate::constants::{CONFIG_SEED, MAX_ALLOWED_CONF_BPS, MIN_SEED, USDC_DECIMALS, VAULT_SEED};
+use crate::constants::{
+    CONFIG_SEED, MAX_ALLOWED_CONF_BPS, MIN_SEED, PYTH_SOL_USD_FEED_ID, USDC_DECIMALS, VAULT_SEED,
+};
 use crate::error::ErrorCode;
 use crate::events::ConfigInitialized;
 use crate::state::{Config, InitializeParams};
@@ -142,7 +144,7 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> 
     config.vault_bump = ctx.bumps.vault_token_account;
     config.event_seq = 0;
     config.guardian = authority_key;
-    config._reserved = [0u8; 32];
+    config.pyth_sol_feed_id = PYTH_SOL_USD_FEED_ID;
 
     let seq = config.next_seq()?;
     config.assert_solvency(ctx.accounts.vault_token_account.amount)?;

@@ -9,9 +9,9 @@ const ROADMAP_PHASES = [
     status: "Live Today",
     active: true,
     badgeClass: "bg-chart-4 text-black",
-    title: "Bitcoin Hourly Markets & Chat Trading",
+    title: "Bitcoin & Solana Hourly Markets + Chat Trading",
     summary:
-      "1-hour and 4-hour Bitcoin price markets run automatically with zero gaps between hours. Your AI connects in one prompt to check live prices, trade from your wallet, and claim winnings.",
+      "1-hour and 4-hour Bitcoin and Solana price markets run automatically with zero gaps between hours. Your AI connects in one prompt to check live prices, trade from your wallet, and claim winnings.",
   },
   {
     phase: "Now Live · Stage 2",

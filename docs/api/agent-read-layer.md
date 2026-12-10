@@ -8,7 +8,7 @@
 
 ## 1. Module Layout (`app/src/`)
 
-- `config/env.ts` — Validates cluster (`devnet` | `localnet` | `mainnet-beta`), `PROGRAM_ID`, `USDC_MINT`, `PYTH_BTC_USD_FEED`, rate limits, and optional static catalog overrides.
+- `config/env.ts` — Validates cluster (`devnet` | `localnet` | `mainnet-beta`), `PROGRAM_ID`, `USDC_MINT`, `PYTH_BTC_USD_FEED`, `PYTH_SOL_USD_FEED`, rate limits, and optional static catalog overrides.
 - `solana/program.ts` + `solana/idl/agentic_market.json` — Synchronized Anchor IDL via `bun scripts/export-idl.ts`; `BorshCoder` serialization, deterministic PDA derivations (`deriveConfigPda`, `deriveVaultPda`, `deriveMarketPda`, `derivePriceRingPda`, `derivePositionPda`, `deriveUsdcAta`), `sha256` Commit-to-ID hasher (`computeMarketId`), Base58 address validation (`isValidSolanaAddress`), and `PriceUpdateV2` parser.
 - `lib/solana.ts` — `SolanaReadClient` pooling primary + fallback RPC endpoints, fetching fresh blockhashes, Anchor accounts, parsed SPL token accounts (`getParsedTokenAccountsByOwner`), and program logs.
 - `lib/math.ts` — Exact 6-decimal `BigInt` mirror of `program/programs/agentic_market/src/math.rs` (`calcBuy`, `calcSell`, `effectiveFeeBps`, `spotPricesBinary`, `redeem_void` prorating).
@@ -21,7 +21,7 @@
 
 | Method & Path | Freshness / Cache | Description |
 | --- | --- | --- |
-| `GET /health` | `no-store` | Returns `chainId` (`"devnet"`), `cluster`, `version`, `gitSha`, `programId`, `programDeployed`, `rpcHealthy`, `latestSlot`, `lastIndexedSlot`, `indexerLagSlots`, `latestBlock`/`lastIndexedBlock`, and `contracts` (`programId`, `usdcMint`, `pythBtcUsdFeed`, `configPda`, `vaultPda`) |
+| `GET /health` | `no-store` | Returns `chainId` (`"devnet"`), `cluster`, `version`, `gitSha`, `programId`, `programDeployed`, `rpcHealthy`, `latestSlot`, `lastIndexedSlot`, `indexerLagSlots`, `latestBlock`/`lastIndexedBlock`, and `contracts` (`programId`, `usdcMint`, `pythBtcUsdFeed`, `pythSolUsdFeed`, `configPda`, `vaultPda`) |
 | `GET /docs` | Static/Dynamic | Interactive Scalar API Reference |
 | `GET /openapi.json` | Dynamic | OpenAPI `3.1.2` schema generated from TypeBox route models |
 | `GET /llms.txt` | `max-age=300` | Machine-readable Solana manifest |

@@ -12,8 +12,9 @@ export function inferMarketIconKey(params: {
   title?: string;
 }): MarketIconKey {
   if (params.iconKey) return params.iconKey;
-  if (params.marketType === 0 || params.marketType === 1) return "btc";
+  if (params.title && /\b(sol|solana)\b/i.test(params.title)) return "sol";
   if (params.title && /\b(btc|bitcoin)\b/i.test(params.title)) return "btc";
+  if (params.marketType === 0 || params.marketType === 1) return "btc";
   if (params.title && /\b(eth|ethereum)\b/i.test(params.title)) return "eth";
   if (params.title && /\b(sol|solana)\b/i.test(params.title)) return "sol";
   if (params.title && /\busdc\b/i.test(params.title)) return "usdc";
