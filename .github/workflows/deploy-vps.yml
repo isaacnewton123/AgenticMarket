@@ -5,9 +5,12 @@ on:
     branches:
       - main
     paths:
+      - .dockerignore
       - app/**
       - workers/**
+      - scripts/**
       - deploy/**
+      - .github/workflows/deploy-vps.yml
   workflow_dispatch:
 
 permissions:
@@ -120,13 +123,30 @@ jobs:
           set -euo pipefail
           cd "$HOME/agenticmarket"
 
-          for f in deploy/docker-compose.yml deploy/.env.api deploy/.env.watcher deploy/.env.keeper deploy/.env.resolver deploy/.env.tunnel; do
-            test -f "$f"
+          for f in \
+            deploy/docker-compose.yml \
+            deploy/.env.api \
+            deploy/.env.watcher \
+            deploy/.env.keeper \
+            deploy/.env.resolver \
+            deploy/.env.arbiter \
+            deploy/.env.curator \
+            deploy/.env.guardian \
+            deploy/.env.faucet \
+            deploy/.env.tunnel
+          do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing required VPS env file: $f"
+              exit 1
+            fi
           done
 
           git fetch origin main
           git checkout main
           git pull --ff-only origin main
+
+          GIT_SHA=$(git rev-parse --short HEAD 2>/dev/null || echo dev)
+          export GIT_SHA
 
           # Preserve previous runtime image tag for instant rollback
           if docker image inspect agenticmarket-runtime:latest >/dev/null 2>&1; then
@@ -134,7 +154,17 @@ jobs:
           fi
 
           # Shared host RAM is constrained: build sequentially, never in parallel
-          DOCKER_BUILDKIT=1 docker compose --parallel 1 -f deploy/docker-compose.yml build agenticmarket-api
+          DOCKER_BUILDKIT=1 docker compose --parallel 1 -f deploy/docker-compose.yml build --build-arg GIT_SHA="$GIT_SHA" agenticmarket-api
+
+          # Cleanly take over legacy standalone agenticmarket-faucet container from separate project
+          faucet_cfg=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' agenticmarket-faucet 2>/dev/null || true)
+          if [ -n "$faucet_cfg" ] && ! printf '%s' "$faucet_cfg" | grep -q 'deploy/docker-compose.yml'; then
+            echo "Removing standalone legacy agenticmarket-faucet container (${faucet_cfg})..."
+            docker rm -f agenticmarket-faucet
+          fi
+          if [ -f deploy/docker-compose.faucet.yml ] && docker compose -p agenticmarket-faucet -f deploy/docker-compose.faucet.yml ps -q >/dev/null 2>&1; then
+            docker compose -p agenticmarket-faucet -f deploy/docker-compose.faucet.yml down --remove-orphans || true
+          fi
 
           # Scoped strictly to ~/agenticmarket/deploy/docker-compose.yml services
           docker compose -f deploy/docker-compose.yml up -d --no-build --remove-orphans
@@ -173,6 +203,10 @@ jobs:
             agenticmarket-watcher \
             agenticmarket-workers \
             agenticmarket-resolver \
+            agenticmarket-arbiter \
+            agenticmarket-curator \
+            agenticmarket-guardian \
+            agenticmarket-faucet \
             agenticmarket-cloudflared \
             point-ai \
             bitpredict-api \
@@ -186,7 +220,7 @@ jobs:
               exit 1
             fi
           done
-          echo "ACCEPTANCE_OK: All 5 agenticmarket containers and 5 pre-existing VPS services are running."
+          echo "ACCEPTANCE_OK: All 9 agenticmarket containers and 5 pre-existing VPS services are running."
           EOF
 
       - name: Cleanup ephemeral SSH private key

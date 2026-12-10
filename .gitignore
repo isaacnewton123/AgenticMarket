@@ -13,6 +13,7 @@ Secrets & Environment Variables (NEVER commit)
 *.key
 *.p12
 *.keystore
+operator-keys/
 
 # Bun & Logs
 
