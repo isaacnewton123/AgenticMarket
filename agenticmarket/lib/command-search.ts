@@ -63,9 +63,9 @@ export const COMMAND_PAGES: readonly CommandItem[] = [
     id: "page-how-it-work",
     kind: "page",
     label: "How It Works",
-    subtitle: "Step-by-step setup for Muse, Binance AI Pro, Grok Bot & AI agents",
+    subtitle: "Step-by-step setup for Muse, Claude, Grok Bot & AI agents",
     href: "/how-it-work",
-    keywords: "guide setup muse grok mcp agent tutorial",
+    keywords: "guide setup muse claude grok cursor mcp agent tutorial",
   },
   {
     id: "page-developers",

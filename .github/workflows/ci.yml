@@ -225,7 +225,7 @@ jobs:
             // 3. Zero legacy branding or prohibited product-brand strings
             checkFiles(
               [...apiSourceFiles, ...webSourceFiles, ...walk("agenticmarket/public"), ...docsSourceFiles],
-              /binance(?!\s+ai\s+pro)|\bbnb\b|agentpredict|agentic predict/i,
+              /binance|\bbnb\b|agentpredict|agentic predict/i,
               "FORBIDDEN_BRAND_TERM",
             );
 

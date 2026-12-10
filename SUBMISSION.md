@@ -48,7 +48,7 @@
    - **Guardian (`--mode=guardian`) & Watcher (`--mode=watcher`):** Guardian executes automatic `pause` strictly via private RPC on `INV-1` solvency deficit or ledger drift; Watcher audits `INV-1` and fires 6 operational webhook alerts (`RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, `WORKER_HEARTBEAT_STALE`); every worker exposes HTTP `/health` (`GIT_SHA` + heartbeat).
    - **Devnet Faucet (`--mode=faucet`) & Ops CLIs:** Devnet-locked `25.00 mock USDC + 0.02 SOL` faucet (`https://agenticmarket.fun/faucet`) enforcing atomic SQLite wallet + visitor + salted client IP rate limits (`ip_hash`); full operator CLI suite (`scripts/fund-vault.ts`, `scripts/pause.ts`, `scripts/unpause.ts`, `scripts/rotate-roles.ts`).
 5. **Consumer Storefront (`agenticmarket/`, `35/35` Tests):**
-   - `/how-it-work` beginner onboarding (Muse, Binance AI Pro, Grok Bot, Claude/OpenClaw/Cursor), `/developers` in Footer, official `@web3icons/react` per-token icons (`BTC`, `ETH`, `SOL`, `USDC`), and clickable `/api/v1/rules/:rulesHash` proof links on every market page.
+   - `/how-it-work` beginner onboarding (Muse, Claude, Grok Bot, Cursor/OpenClaw/ChatGPT) with `@lobehub/icons` brand marks, `/developers` in Footer, official `@web3icons/react` per-token icons (`BTC`, `ETH`, `SOL`, `USDC`), and clickable `/api/v1/rules/:rulesHash` proof links on every market page.
 
 ---
 
