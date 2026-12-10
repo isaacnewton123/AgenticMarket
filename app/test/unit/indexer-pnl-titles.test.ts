@@ -62,13 +62,14 @@ describe("Indexer SQLite Persistence, Realized/Unrealized PnL & Trend Titles", (
         twapWindow: 1800,
         seedUnits: 100_000_000n,
         initialProbUpBps: 5000,
-        rulesHashHex: `0x${"11".repeat(32)}`,
+        rulesHashHex: `0x${"11".repeat(32)}` as const,
       };
       const priceId = computeMarketId(priceInput).marketIdHex;
       const priceMarketPda = deriveMarketPda(programId, priceId);
       const pricePositionAlice = derivePositionPda(programId, priceMarketPda, alice);
 
-      const trendRulesHex = "0xf146baad8f0e5ce42bdf4c123865681af5536cf0361d5450ba9db31359f3de6f";
+      const trendRulesHex =
+        "0xf146baad8f0e5ce42bdf4c123865681af5536cf0361d5450ba9db31359f3de6f" as const;
       const trendInput = {
         kind: "TrendBinary" as const,
         startTime: 1796725649,
@@ -85,7 +86,7 @@ describe("Indexer SQLite Persistence, Realized/Unrealized PnL & Trend Titles", (
       const trendMarketPda = deriveMarketPda(programId, trendId);
       const trendPositionBob = derivePositionPda(programId, trendMarketPda, bob);
 
-      const unknownTrendRulesHex = `0x${"99".repeat(32)}`;
+      const unknownTrendRulesHex = `0x${"99".repeat(32)}` as const;
       const unknownTrendInput = {
         kind: "TrendBinary" as const,
         startTime: nowSec - 60,
@@ -622,7 +623,7 @@ describe("Indexer SQLite Persistence, Realized/Unrealized PnL & Trend Titles", (
       twapWindow: 1800,
       seed: "100000000",
       maxPosition: "150000000",
-      initialProbBps: [5000, 5000, 0, 0, 0],
+      initialProbBps: [5000, 5000, 0, 0, 0] as [number, number, number, number, number],
       startPrice: "9500000000000",
       rulesHash: `0x${"11".repeat(32)}` as const,
     };

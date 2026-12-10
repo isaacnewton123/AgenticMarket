@@ -338,8 +338,8 @@ describe("Dec 9 Audit Remediation — Read Layer API, Quoting, Disputes, Validat
     });
 
     const mockClient: SolanaReadClient = {
-      cluster: "devnet",
       endpoints: ["mock"],
+      primary: {} as SolanaReadClient["primary"],
       getSlot: async () => 500,
       getBlockTime: async () => nowSec,
       getLatestBlockhash: async () => ({
