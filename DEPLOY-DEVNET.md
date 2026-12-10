@@ -5,7 +5,12 @@
 > **Status:** **LIVE & VERIFIED ON DEVNET (Dec 10, 2026)** — Program upgraded (Dec 9–10 sniper guard + early-open slots), `Config` + `Vault` live (`5,000` mock USDC seed), full 12-tx BTC 1h smoke lifecycle settled, P1 deterministic Pyth arbitration (`0x243b...` -> `Final / DOWN`) verified live, P2 live multi-source LLM event resolution (`0x4e2583cc...` -> `YES` via `coingecko.com` + `theblock.co`) verified live, and P3 operator-gated crypto/macro curator pipeline ready.
 
 > [!IMPORTANT]
-> **Devnet Role-Key Disclosure (P6 Code Complete, Pending Operator Upgrade):** P6 role separation (`Config.guardian` carved from `_reserved`, `update_roles` instruction, and `scripts/rotate-roles.ts`) along with P4 guardian/watcher and P5 unified Compose (`deploy/redeploy.sh`) are **implemented and verified in code (`25/25` Rust/LiteSVM)**. On the currently live Devnet cluster, `authority`, `keeper`, `resolver`, `arbiter`, and `guardian` still share `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` until the operator runs `anchor upgrade` + `bun scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
+> **P6 Role-Key Separation — Live On-Chain (Dec 10, 2026):** `agentic_market` was upgraded in-place on Devnet ([`3dPNAjVD...`](https://solscan.io/tx/3dPNAjVDfAKPQLiFXZwNHL9SAYRY37bDDH8Si18zikC6jbeEYWWhUtLwNTDfbBmHUjyhKNEeVYbbVQRcd9WFinnU?cluster=devnet)) and roles were rotated on-chain via `update_roles` ([`qJrPFNcZ...`](https://solscan.io/tx/qJrPFNcZnW2iriYm36odJYMYKPJ5ouewcAjyMSuGuSmVyYV9TtB1gFJJUDprDmBQuBiqippjp9uy7xyx6emNMBJ?cluster=devnet)):
+> - `authority`: `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`
+> - `keeper`: `9a1sHHLnrVAhp8q8fuhRWDMzfnsji478Gmhu8rTfwRLY`
+> - `resolver`: `GGQ3xp8L2qCtKp6awwgsjZhADd5epc1vZw3aQQWt73W8`
+> - `arbiter`: `BJ7cBMycruYcpB67TWPghoNo85kGTBzv6e4bnGpJyNmX`
+> - `guardian`: `GX11Qit5ESV3C9Z2qEAS1qjaHnNhWn3fEpHGnZUCf8eJ`
 
 ---
 

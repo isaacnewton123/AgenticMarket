@@ -36,7 +36,12 @@ if [ "$MISSING_ENV" -ne 0 ]; then
   exit 1
 fi
 
-# Tear down legacy standalone faucet compose project if present so ports/names never collide
+# Tear down legacy standalone faucet container/project if present so names never collide
+FAUCET_CFG=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' agenticmarket-faucet 2>/dev/null || true)
+if [ -n "$FAUCET_CFG" ] && ! printf '%s' "$FAUCET_CFG" | grep -q 'deploy/docker-compose.yml'; then
+  echo "Removing standalone legacy agenticmarket-faucet container ($FAUCET_CFG)..."
+  docker rm -f agenticmarket-faucet
+fi
 if docker compose -p agenticmarket-faucet -f docker-compose.faucet.yml ps -q >/dev/null 2>&1; then
   docker compose -p agenticmarket-faucet -f docker-compose.faucet.yml down --remove-orphans || true
 fi
