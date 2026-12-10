@@ -40,8 +40,18 @@ $$
 
    Zero/low-fee markets pay `0` or `fees_collected` without ever reverting or touching user collateral.
 4. **Single-Round Dispute (`dispute`):** Before `dispute_deadline` (`24h` default for unresolved windows, or `6h` for rapid `VOID` on paused markets), any third party (`disputer != proposer`) may post an equal **Dispute Bond** and `counter_evidence_hash`, moving `Proposed -> Disputed`. A second dispute always reverts (`AlreadyDisputed`).
-5. **Arbitration (`arbitrate`):** Only `Config.arbiter` may rule a `Disputed` market. When `refund_both_bonds = false`, the losing bond is slashed **50% to the winner** (returning `1.5x` bond to winner) and **50% to `Config.vault_balance`**.
+5. **Arbitration (`arbitrate` — P1 Automated on Price Markets / Manual CLI on Event Markets):** Only `Config.arbiter` may rule a `Disputed` market. For disputed BTC price markets, `workers/ --mode=arbiter` reads the recorded `PriceRing` checkpoints and deterministically rules **UP** (`end_price >= start_price`), **DOWN** (`end_price < start_price`), or **VOID** (`2`) — upheld on Devnet market `0x243b...` (`Final / DOWN`). Disputed `TrendBinary` markets are routed to the operator via `scripts/arbitrate.ts`. When `refund_both_bonds = false`, the losing bond is slashed **50% to the winner** (`1.5x` payout) and **50% to `Config.vault_balance`**.
 6. **Permissionless Finalization & Sweep (`finalize_and_sweep`):** Runnable once `now > dispute_deadline`, immediately after `arbitrate`, at the **7-day arbiter dead-man switch** (`dispute_time + 604_800` -> `Void`, returning both bonds with zero slash), or at **72-hour pause expiry** (`pause_time + 259_200` -> `Void`). Locks `Final` or `Void`, credits `Config.vault_balance`, credits the leaky bucket, and leaves exact user obligations in `Market.collateral`.
+
+---
+
+## Event Market (`TrendBinary`) Resolution (P2)
+
+Event markets settle via `--mode=resolver` (`workers/src/services/event-evidence.ts`) using **parallel per-source allowlisted HTTP fetch + LLM assessment** (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` default, `gemini-3.5-flash` failover, `temperature = 0.0`):
+
+- **Quorum (`>= 2` Domains, `>= 1` Non-Wiki):** Requires unanimous outcome (`YES`/`NO`) across at least `2` distinct allowlisted domains including `1+` non-wiki source, attaching the compact SHA-256 `evidenceHash` to `propose_outcome`. Verified live on Devnet event market `0x4e2583cc...` (`YES` over `coingecko.com` + `theblock.co`).
+- **`sourceTimeout` Void Protection:** Markets lacking quorum back off for `15m` (`EVENT_RESOLVER_BACKOFF_SEC=900`, capped per tick) and only propose `OUTCOME_VOID` (`2`) once `now >= end_time + source_timeout`.
+- **Source Viability Rules:** Recommend `3` fetch-tested sources per market; Cloudflare-protected (`SOURCE_BLOCKED_CLOUDFLARE` on `farside.co.uk`/`sosovalue.com`) or JS-rendered (`pyth.network`) pages do not yield extractable evidence.
 
 ---
 

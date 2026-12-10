@@ -12,7 +12,7 @@ const FAQ_ITEMS = [
   {
     question: "How are my funds protected?",
     answer:
-      "Smart contracts are 100% immutable with no proxy upgrades and no admin withdrawal path. Funds stay in your wallet until your agent signs, and selling or claiming winnings is permanently open.",
+      "Program logic enforces zero proxies and zero admin collateral withdrawal (Devnet upgrade authority is revoked before any mainnet launch). Test funds stay in your wallet until you sign, and selling or claiming winnings stays open.",
   },
   {
     question: "How do markets resolve?",
@@ -22,7 +22,7 @@ const FAQ_ITEMS = [
   {
     question: "What happens if an event is canceled?",
     answer:
-      "Canceled or voided markets settle fairly using historical average market prices rather than last-second spot prices, protecting participants from manipulation.",
+      "Canceled or voided markets refund each trader's net cost basis cleanly with zero fees rather than settling on stale last-second prices.",
   },
   {
     question: "What are the fees and minimum order size?",

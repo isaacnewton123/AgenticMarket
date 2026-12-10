@@ -20,10 +20,10 @@ export function renderLlmsTxt(config: AppConfig): string {
 - Anchor Program ID (agentic_market): ${config.programId} (${programSolscan})
 - Singleton Config PDA: ${configPda}
 - PDA Collateral Vault: ${vaultPda}
-- Collateral: SPL USDC (${config.usdcMint}; 6 decimals: 1.00 USDC = 1000000 base units)
+- Collateral: ${config.chainId === "devnet" ? "Devnet mock SPL USDC" : "SPL USDC"} (${config.usdcMint}; 6 decimals: 1.00 USDC = 1000000 base units)
 - BTC/USD Oracle: Pyth PriceUpdateV2 (${config.pythBtcUsdFeed})
 - Multi-Outcome Engine: ${multiLine}
-- Open Solana Access: Zero Agent Gate, zero ERC-20 approve() required — any Solana wallet with SPL USDC can call buy(), sell(), redeem(), and redeem_void().
+- Open Solana Access: Permissionless wallet access with zero token approvals or allowlists — any Solana wallet with SPL USDC can call buy(), sell(), redeem(), redeem_void(), and dispute(). No public create_market endpoint exists.
 
 ## Discovery & Machine Interfaces
 
@@ -57,21 +57,21 @@ export function renderLlmsTxt(config: AppConfig): string {
 3. Position Cap: Each market enforces maxPosition on your saturating net_cost_basis (min(1.5 * seed, 500 USDC)). Check preflight.remainingQuotaUnits before buying.
 4. Fees: Symmetric dynamic fee ramps 1% -> 3% toward cutoffTime (plus 2.5% -> 1% opening fee during the first 2 minutes of price markets). Fees always round up (ceil).
 5. Commit-to-ID MarketKey: Every Market PDA is keyed by sha256("agentic_market:v5:market_id" || params).
-6. Unstoppable Exits: Zero Agent Gate anywhere. sell(), redeem(), and redeem_void() never check any allowlist and are never blocked by Config.paused.
+6. Unstoppable Exits: Open permissionless access everywhere. sell(), redeem(), and redeem_void() never check any allowlist and are never blocked by Config.paused.
 7. Non-Transferable Shares: Position PDAs (["position", market, trader]) are bound to the trader and closed for SOL rent refund upon redemption.
 8. Multi-Claim Redemptions: Use /api/v1/build-redeem-batch-tx to bundle up to 8 settled claims into one unsigned Solana transaction.
 
 ## Settlement, Disputes & Void Refunds
 
-- Price Markets (BTC 1h/4h): Settled deterministically using per-market PriceRing Pyth checkpoints bracketing end_time (end_price >= start_price resolves UP) + 24h dispute window.
-- Trend Markets: Settled via bonded proposal (clamp(max(10, 1% * vol), 10, 250) USDC) + single-round dispute + Arbiter ruling (7d timeout -> Void).
-- Void Settlement: Logs frozen on-chain TWAP up to t_stop = min(now, cutoff_time, pause_time) and refunds Position.net_cost_basis proportionally from Market.void_pool via redeem_void().
+- Price Markets (BTC 1h/4h): Keeper launches slots early (+20m on 1h, +60m on 4h) with zero dead window, enforcing 20m / 60m anti-sniper cutoffs and an on-chain Pyth sniper toxicity guard. Settled deterministically from per-market PriceRing Pyth checkpoints (end_price >= start_price -> UP) + 24h dispute window + automatic Pyth arbitration (--mode=arbiter).
+- Event Markets (TrendBinary): Drafted for crypto + macro via key-less LLM curator (--mode=curator, operator approval required — never auto-launched or LLM-signed) and launched by operator CLI. Settled via >=2-domain allowlisted source evidence (live LLM quorum or sourceTimeout -> VOID) + 24h dispute window + manual operator arbitration.
+- Void Settlement: Logs frozen TWAP up to t_stop = min(now, cutoff_time, pause_time) and refunds Position.net_cost_basis proportionally from Market.void_pool via redeem_void().
 
 ## Risk & Governance Disclosures
 
-- Prediction markets involve real financial risk, including total loss of capital on losing outcomes.
+- ${config.chainId === "devnet" ? "Live Devnet beta uses mock SPL USDC test tokens (no real monetary value); prediction markets involve full loss risk on losing outcomes in production." : "Prediction markets involve real financial risk, including total loss of capital on losing outcomes."}
 - All /build-* endpoints return UNSIGNED transactions only. Verify programId, accounts, minOutUnits, and recentBlockhash in Phantom, Solflare, or your local signer before signing.
-- Program immutability: Zero proxy / zero delegatecall; devnet iterations are managed via operator deployment policy prior to final lock.
+- Devnet operator & roadmap disclosure: On Devnet during judging, all on-chain program roles (authority, keeper, resolver, arbiter) share one operator key (3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY) and upgrade authority remains open for testing prior to mainnet --final lock. Guardian auto-pause (P4), compose hardening (P5), and role-key separation (P6) are roadmap items.
 `;
 }
 

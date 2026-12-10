@@ -54,6 +54,6 @@ Fetch and execute the appropriate instructions to set me up for Agentic Market f
 <Callout type="warn" title="Mandatory Non-Custodial Guardrails">
   - **Never request private keys or seed phrases** in chat.
   - **Always fetch fresh `/quote`** immediately before `/build-tx` and check `preflight.canExecute`, `preflight.usdcAccountExists`, and `preflight.blockingReasons`.
-  - **Create SPL USDC ATA if missing:** If `preflight.usdcAccountExists === false`, call `/api/v1/build-approve-tx?address=<PUBKEY>&amount=<units>` for an idempotent Associated Token Account creation instruction (no ERC-20 `approve` exists on Solana).
+  - **Create SPL USDC ATA if missing:** If `preflight.usdcAccountExists === false`, call `/api/v1/build-approve-tx?address=<PUBKEY>&amount=<units>` for an idempotent Associated Token Account creation instruction (Solana requires zero token approvals).
   - **Present a human-readable summary** (market, chosen side, USDC amount, estimated fee, slippage, blockhash expiry, Program ID) before handing the unsigned base64 transaction to the user's Solana wallet.
 </Callout>

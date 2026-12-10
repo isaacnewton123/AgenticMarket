@@ -18,7 +18,7 @@ Every core V5.0 economic parameter (`OD-1` through `OD-12`) from `SPEC-v5.md` is
 | **OD-5** | Position & Min Trade Caps | `MIN_TRADE_AMOUNT = 1 USDC` (full exits exempt via `u64::MAX`); `max_position = min(1.5 * seed, 500 USDC)`. | Locked & Implemented |
 | **OD-6** | Adaptive Seed Bounds | `DEEP_SEED_THRESHOLD = 100 USDC`; lean `[15%, 85%]`, deep `[10%, 90%]`; hard floor `R_MIN = 5 USDC`. | Locked & Implemented |
 | **OD-7** | Bond Formula | Symmetric `clamp(max(10 USDC, 1% * total_volume), 10 USDC, 250 USDC)` (`BOND_BPS = 100`). | Locked & Implemented |
-| **OD-8** | Schedule & TWAP | BTC 1h cutoff `55m` (`twap_window = 1800s`); BTC 4h cutoff `3h45m` (`twap_window = 3600s`); `120s` keeper checkpoint cadence, 64-slot per-market ring. | Locked & Implemented |
+| **OD-8** | Schedule & TWAP | BTC 1h early open `+20m` (`cutoff = 20m` pre-end, `twap_window = 1800s`); BTC 4h early open `+60m` (`cutoff = 60m` pre-end, `twap_window = 3600s`); `120s` keeper checkpoint cadence, 64-slot per-market ring. | Locked & Implemented |
 | **OD-9** | Hard Timeouts | `RAPID_VOID = 6h`, `dispute = 24h`, `FALLBACK_PROPOSE_DELAY = 12h`, `PAUSE_EXPIRY = 72h`, `ARBITER_TIMEOUT = 7d`. | Locked & Implemented |
 | **OD-10** | Vault Leaky Bucket | Rolling `7d` `max_outflow_per_window` (`25%` of Active Float recommended). | Locked & Implemented |
 | **OD-11** | Scope & Governance Trigger | Binary-First Solana V5.0 (`agentic_market`). Phase 0 Operator transitions to independent multisig + timelock at `$100k` cumulative volume or `60 days`. | Locked |

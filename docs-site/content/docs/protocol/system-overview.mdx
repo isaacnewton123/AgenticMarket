@@ -1,55 +1,53 @@
 ---
 title: System Overview
-description: Actors, deterministic vs. AI division of labor, market lifecycle state machine, and Solana Anchor V5.0 architecture.
+description: Actors, deterministic vs. AI division of labor, market lifecycle state machine, P1-P3 live workers, and P4-P6 roadmap on Solana Devnet.
 ---
 
-Agentic Market V5.0 on Solana is engineered around a strict division between **deterministic on-chain Anchor instructions (`agentic_market`)**, **stateless public read APIs (`app/`)**, and **isolated off-chain operational workers (`workers/`)**.
+Agentic Market on Solana Devnet is engineered around a strict division between **deterministic on-chain Anchor instructions (`agentic_market`)**, **stateless public read APIs (`app/`)**, and **isolated off-chain operational workers (`workers/`)**.
+
+<Callout type="info" title="Devnet Role-Key & Roadmap Honesty">
+  During Devnet judging (through Dec 15, 2026), all on-chain program role pubkeys (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`) using mock SPL USDC. **Guardian auto-pause (`P4`)**, **production Compose consolidation (`P5`)**, and **on-chain role-key separation (`P6`)** are explicit roadmap milestones.
+</Callout>
 
 ---
 
 ## System Actors & Trust Boundaries
 
-| Actor | Role | Execution Environment |
-| --- | --- | --- |
-| **Autonomous AI Agents & Users** | Discover markets, quote via fresh Solana RPC, authorize unsigned trades & redemptions locally | User-controlled Solana wallets (direct `agentic_market` calls; zero Agent Gate) |
-| **Storefront (`agenticmarket.fun`) & Read API (`api.agenticmarket.fun`)** | Strictly read-only discovery, live charts, quotes, and unsigned Anchor transaction generation | Stateless public servers (**zero private keys, zero auth**) |
-| **Price Engine + Keeper (`Config.keeper`)** | Launches UTC-aligned BTC 1h/4h markets (`create_market`) and writes Pyth observations into each market's `PriceRing` (`post_price_checkpoint`) | Isolated worker (`workers/ --mode=keeper`) |
-| **AI Curator & Resolver (`Config.resolver`)** | Drafts trend markets and submits bonded proposals (`propose_outcome`) through deterministic validation firewalls | Isolated worker (`workers/ --mode=resolver` / `--mode=curator`) |
-| **Guardian (`Config.authority`)** | Submits emergency `pause` over dedicated low-latency/private Solana RPC | Isolated worker (`workers/ --mode=guardian`) |
-| **Solvency Watcher** | Continuously verifies `INV-1` ledger accounting vs. `Vault` SPL USDC token balance | Isolated read-only worker (`workers/ --mode=watcher`) |
-| **Authority & Arbiter (`Config.arbiter`)** | Manages vault funding, leaky bucket limits, and single-round trend disputes (`arbitrate`) | Phase 0 Operator → Phase 1 Multisig + Timelock (`OD-11`) |
+| Actor | Status | Role | Execution Environment |
+| --- | --- | --- | --- |
+| **Autonomous AI Agents & Users** | **Live** | Discover markets, quote via fresh Solana RPC, authorize unsigned txs locally | Any Solana wallet (`buy`, `sell`, `dispute`, `redeem`, `redeem_void` — zero allowlists or approvals) |
+| **Storefront (`agenticmarket.fun`) & Read API (`api.agenticmarket.fun`)** | **Live** | Public discovery, SQLite event indexer, live charts, quotes & unsigned Anchor tx serialization | Stateless public HTTP servers (**zero keys, zero auth, no public `create_market`**) |
+| **Price Engine + Keeper (`Config.keeper`)** | **Live** | Slot-idempotent early-open BTC 1h/4h markets (`+20m` / `+60m`), Pyth `PriceRing` checkpoints, `close_trading` | Isolated worker (`workers/ --mode=keeper`) |
+| **Resolver (`Config.resolver`)** | **Live (P2)** | `PriceRing` Pyth proposals + parallel allowlisted LLM event proposals (`>= 2` domains) or `sourceTimeout` `VOID` | Isolated worker (`workers/ --mode=resolver`) |
+| **Arbiter (`Config.arbiter` + `scripts/arbitrate.ts`)** | **Live (P1)** | Automatic deterministic Pyth arbitration on disputed BTC markets; operator CLI for disputed event markets | Isolated worker (`--mode=arbiter`) + Operator CLI |
+| **AI Curator (`--mode=curator` + `scripts/curator-queue.ts`)** | **Live (P3)** | Drafts crypto + macro event candidates into persistent approval queue (`CURATOR_DRAFTS_PATH`), pre-flight checks truth sources — **zero keys, zero auto-launch** | Key-less worker + Operator Approval CLI |
+| **Solvency Watcher** | **Live** | Continuously verifies `INV-1` ledger accounting vs. `Vault` SPL USDC balance | Key-less read-only worker (`workers/ --mode=watcher`) |
+| **Devnet Demo Faucet** | **Live** | Isolated Devnet-only keypair dripping `25.00 mock USDC + 0.02 SOL` per cooldown | Isolated worker (`workers/ --mode=faucet`) |
+| **Guardian Auto-Pause & Deploy Consolidation** | **Roadmap (`P4–P6`)** | Automated private-RPC `pause()` (`P4`), unified Compose stack (`P5`), role-key rotation (`P6`) | Future post-judging phases |
 
 ---
 
 ## Deterministic Code vs. AI Division
 
-- **100% Deterministic (Zero LLM):** All FPMM math, dynamic/opening fees, Vault Leaky Bucket enforcement, BTC 1h/4h Price Engine scheduling, Pyth `PriceRing` bracketing resolution, cost-basis `redeem_void` payouts, and `INV-1` global solvency verification.
-- **AI-Assisted (Firewalled):** Trend market ideation and external truth-source summarization. Every AI output must pass a deterministic TypeBox + rule-engine firewall (domain allowlist, adaptive probability/seed bounds, MECE slot-5 `"Other"`, pre-match cutoff buffers, cross-source quorum, and prompt-injection stripping) before touching the chain.
+- **100% Deterministic (Zero LLM):** All FPMM math, dynamic/opening/sniper-guard fees, Vault Leaky Bucket enforcement, BTC 1h/4h scheduling & slot idempotency, Pyth `PriceRing` bracketing & P1 price arbitration, cost-basis `redeem_void` payouts, and `INV-1` global solvency verification.
+- **AI-Assisted & Operator-Gated (Never Holds Keys or Signs):**
+  - **P2 Event Resolution (`--mode=resolver`):** Parallel per-source LLM evidence evaluation (`temperature = 0.0`, `<untrusted_source_data>` tags) requiring `>= 2` agreeing allowlisted non-wiki domains.
+  - **P3 Event Drafting (`--mode=curator`):** Crypto + macro drafting (`temperature <= 0.2`) gated by deterministic firewall + live HTTP fetch checks + deduplication + explicit operator approval (`scripts/curator-queue.ts`) before `create_market`.
 
 ---
 
 ## Market Lifecycle State Machine
 
-Every market starts as `Active` upon `create_market` (alongside its dedicated `PriceRing` PDA) and reaches a permanent terminal state (`Final` or `Void`):
-
 ```text
 Active ──(now >= cutoff_time -> close_trading)──> Closed
   │                                                  │
   │ (pause(Some(market)))                            ├──(Price: Pyth PriceRing bracketing)──> Final
-  ▼                                                  ├──(Trend: bonded propose + 24h)───────> Proposed ──> Final
+  ▼                                                  ├──(Trend: P2 evidence / VOID + 24h)───> Proposed ──> Final
 Paused                                               │                                           │
   ├──(Rapid VOID proposal + 6h window)──> Void       │                              (1-round dispute)
   └──(72h PAUSE_EXPIRY permissionless)──> Void       │                                           ▼
                                                      │                                       Disputed
-                                                     │                                        ├──(Arbiter)──> Final / Void
-                                                     │                                        └──(7d timeout)──> Void
+                                                     │                                        ├──(P1 Pyth Arbiter / CLI)──> Final / Void
+                                                     │                                        └──(7d timeout)───────────────> Void
                                                      └──(12h fallback + void/propose)──> Final / Void
 ```
-
----
-
-## Solana Anchor Program Overview (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`)
-
-- **Phases 1–3 Complete on `solana/full-port`:** `agentic_market` (15 instructions, Anchor `1.2.2`, `20/20` Rust/LiteSVM tests) paired with the Solana off-chain read layer (`app/`), workers (`workers/`), and storefront (`agenticmarket/`).
-- **Two Distinct Pause Switches:** Per-market `pause(Some(market))` is strictly one-way (`PauseIsOneWay`, `72h` max → permissionless `Void`); global `pause(None)` / `unpause(None)` is a protocol-level authority switch blocking only `create_market` and `buy` (`72h` auto-expiry). Neither ever blocks `sell`, `redeem`, or `redeem_void`.
-- **Full Settlement Matrix:** See [Smart Contracts](/protocol/smart-contracts) and [Resolution, Disputes & Void Settlement](/protocol/resolution-and-twap-void).

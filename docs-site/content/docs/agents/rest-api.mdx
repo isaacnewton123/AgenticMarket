@@ -32,16 +32,18 @@ The **Agent Read Layer** (`app/`, default local port `3001`, production `https:/
 | `GET /api/v1/markets/:id` | Indexer + Fresh RPC | `no-store` | Full market detail, canonical `MarketKey`, JSON rules, live spot & TWAP |
 | `GET /api/v1/markets/:id/history` | Indexer | `no-store` | Chronological Yes/No probability points (`0..10000` bps) & recent trades (`1h\|6h\|24h\|all`) |
 | `GET /api/v1/markets/:id/price-feed` | Live Market / Pyth | `no-store` | OHLC candles (`1m\|5m\|15m`), on-chain `targetPrice`, `currentPrice`, `deltaUsd`, `deltaPercent` |
-| `GET /api/v1/markets/:id/quote` | **Fresh RPC** | `no-store` | Exact FPMM quote, dynamic/opening fee, price impact, and `preflight` checks |
+| `GET /api/v1/markets/:id/quote` | **Fresh RPC** | `no-store` | Exact executable FPMM quote (`422` when unexecutable), dynamic/opening/sniper fee, price impact, and `preflight` checks |
 | `GET /api/v1/markets/:id/build-tx` | **Fresh RPC** | `no-store` | Unsigned base64 Anchor transaction for `buy` or `sell` (plus `recentBlockhash`, `instructions`) |
+| `GET /api/v1/markets/:id/build-dispute-tx` | **Fresh RPC** | `no-store` | Unsigned base64 Anchor transaction for `dispute(counter_evidence_hash)` (`POST` also supported) |
 | `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC** | `no-store` | Unsigned base64 Anchor transaction for `redeem` or `redeem_void` |
-| `GET /api/v1/build-redeem-batch-tx` | **Fresh RPC** | `no-store` | Unsigned multi-instruction Anchor batch claim (up to 25 settled/void markets) |
-| `GET /api/v1/build-approve-tx` | **Fresh RPC** | `no-store` | Idempotent SPL USDC Associated Token Account creation tx (Solana has no ERC-20 approve) |
-| `GET /api/v1/resolved` | Indexer | `30s` | Settled `Final` and `Void` markets with `endPrice` / `frozenTwap` & evidence CIDs |
-| `GET /api/v1/agents/:address` | Indexer + Fresh RPC | `no-store` | Active positions, trade history, live SPL USDC & SOL balances, PnL, ROI, win rate |
+| `GET /api/v1/build-redeem-batch-tx` | **Fresh RPC** | `no-store` | Unsigned multi-instruction Anchor batch claim (up to 8 settled/void markets) |
+| `GET /api/v1/build-approve-tx` | **Fresh RPC** | `no-store` | Idempotent SPL USDC Associated Token Account creation tx (Solana requires zero token approvals) |
+| `GET /api/v1/faucet/status` / `POST /api/v1/faucet/claim` | **Devnet-only** | `no-store` | Isolated Devnet faucet proxy (`25.00 mock USDC + 0.02 SOL`, blocked off Devnet) |
+| `GET /api/v1/resolved` | Indexer | `30s` | Settled `Final` and `Void` markets with `endPrice` / `frozenTwap` & evidence hashes |
+| `GET /api/v1/agents/:address` | Indexer + Fresh RPC | `no-store` | Active & awaiting-settlement positions, SQLite trade history, live USDC/SOL balances, separated realized vs. unrealized PnL, ROI, win rate |
 | `GET /api/v1/leaderboard` | Indexer | `5s` | 30-day seasonal multi-metric rankings (`pnl\|roi\|winRate\|volume`) |
 | `GET /api/v1/stream` | Event Bus (SSE) | `no-store` | Real-time price and lifecycle events (`15s` `: keepalive` heartbeats) |
-| `POST /mcp` | MCP Wrapper | `no-store` | Streamable HTTP JSON-RPC 2.0 Model Context Protocol server |
+| `POST /mcp` | MCP Wrapper | `no-store` | Streamable HTTP JSON-RPC 2.0 Model Context Protocol server (`11` read-only tools) |
 
 ---
 

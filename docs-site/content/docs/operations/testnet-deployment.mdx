@@ -3,10 +3,10 @@ title: Solana Devnet Deployment
 description: Operator runbook for manual Anchor 1.2.2 Devnet deployment, IDL sync, VPS Compose workers, and INV-1 verification.
 ---
 
-Agentic Market is **LIVE on Solana Devnet** (`devnet`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`, deployed at slot `530791809`). Full manifests and live smoke-cycle signatures live in `docs/DEVNET.md` and `DEPLOY-DEVNET.md` in the repository root.
+Agentic Market is **LIVE on Solana Devnet** (`devnet`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`, initial deploy slot `530791809`, upgraded in-place with sniper guard & early-open slots). Full manifests and live P1/P2/smoke-cycle signatures live in `docs/DEVNET.md` and `DEPLOY-DEVNET.md` in the repository root.
 
-<Callout type="warn" title="Manual Program Deployment Only">
-  CI **never** runs `anchor deploy`. Deployments to Solana Devnet (and future `mainnet-beta` releases) are executed manually in one command by the Operator after confirming the program ID. Devnet iterations may retain upgrade authority (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`); `mainnet-beta` will revoke upgrade authority (`--final`).
+<Callout type="warn" title="Manual Deploy, Devnet Mock Collateral & Shared Key Notice">
+  CI **never** runs `anchor deploy`. Deployments are executed manually by the Operator. On Devnet through Dec 15 judging, all on-chain privileged roles (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share the single operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`), and collateral is **mock Devnet SPL USDC** (`29d6BumZ...`). Role separation (`P6`) and `--final` upgrade lock happen prior to mainnet.
 </Callout>
 
 ---
@@ -63,7 +63,7 @@ bun scripts/export-idl.ts
   </Step>
   <Step>
     ### Confirm Live Devnet Health & Worker Dry-Runs
-    Run `bun scripts/dev-local.ts --smoke-test` or run `workers/` `--mode=keeper|resolver|watcher --once --dry-run` against Devnet RPC.
+    Run `bun scripts/dev-local.ts --smoke-test` or run `workers/` `--mode=keeper|resolver|arbiter|curator|watcher --once --dry-run` against Devnet RPC.
   </Step>
 </Steps>
 

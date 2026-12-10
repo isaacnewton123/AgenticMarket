@@ -11,6 +11,16 @@ All notable changes to **Agentic Market** (`agenticmarket.fun`) are tracked here
 
 ---
 
+## `[Unreleased]` — December 9–10, 2026 (`P1–P3` Live Devnet Completeness)
+
+- **P3 Operator-Gated Event Curator (`--mode=curator` + `scripts/curator-queue.ts`):** Added Phase-1 (`crypto` + `macro` only) LLM candidate drafting into a persistent JSON queue (`CURATOR_DRAFTS_PATH`), live pre-flight truth-source fetch checks (with `SOURCE_BLOCKED_CLOUDFLARE` detection), topic deduplication, rate limits, zero-key isolation, and strict operator CLI approval/signing prior to `launchTrendMarket`.
+- **P2 Live Multi-Source Event Resolution & Early-Open Price Keeper (`PR #37`):** Integrated concurrent allowlisted source fetching (`SOURCE_FETCH_TIMEOUT_MS=12000`) + `invokeLlmJson` (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` -> `gemini-3.5-flash` failover, `15m` durable backoff, per-tick call cap) into `--mode=resolver` with `>= 2`-domain non-wiki quorum + SHA-256 `evidenceHash` — verified live on Devnet event market `0x4e2583cc...` (`YES` across `coingecko.com` + `theblock.co`). Added early-open `Price1h` (`+20m`) and `Price4h` (`+60m`) keeper slots eliminating dead trading windows.
+- **P1 Deterministic Pyth Arbitration (`PR #36`):** Added `--mode=arbiter` polling disputed BTC price markets from recorded `PriceRing` checkpoints + `scripts/arbitrate.ts` operator CLI for event disputes — verified live on Devnet market `0x243b...` (`Final / DOWN`).
+- **December 9 Remediation, Anti-Sniper Guard & Devnet Faucet (`PR #35`):** Deployed on-chain Pyth sniper toxicity guard + `20m`/`60m` cutoffs, pre-signed Devnet faucet idempotency (`/faucet`, `25.00 mock USDC + 0.02 SOL`), executable-only `/quote` (`422`), `build_dispute_tx` (MCP tool #11), separated realized vs. unrealized PnL, SQLite trade indexing, and responsive Neobrutalism Blue UI.
+- **Verified Suites (`134` Passing Tests):** `program/` `23/23` (`5` unit + `18` LiteSVM), `workers/` `51/51`, `app/` `28/28`, `agenticmarket/` `32/32`.
+
+---
+
 ## `v0.5.0` — 2026-12-08
 
 Full **Solana Anchor (`1.2.2`)** overhaul, complete removal of the Agent ID gate, live **Solana Devnet** deployment, funded end-to-end settlement verification, and hackathon launch (`agenticmarket.fun`, `api.agenticmarket.fun`, `docs.agenticmarket.fun`).

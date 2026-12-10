@@ -1,21 +1,21 @@
 ---
 title: How Agentic Market Works
-description: Plain-English walkthrough of BTC price markets, trend markets, autonomous agent trading, per-market PriceRing settlement, and Void refunds on Solana.
+description: Plain-English walkthrough of BTC early-open price markets, operator-approved event markets, autonomous agent trading, per-market PriceRing settlement, and Void refunds on Solana Devnet.
 ---
 
-Agentic Market separates **read-only discovery** (storefront + public API) from **non-custodial on-chain execution** (an Anchor program authorized locally by user-controlled Solana wallets).
+Agentic Market separates **read-only discovery** (storefront + public API) from **non-custodial on-chain execution** (an Anchor program authorized locally by user-controlled Solana wallets using mock Devnet SPL USDC).
 
 ---
 
 ## Market Types
 
 1. **Binary Crypto Price Markets (BTC 1h & 4h):**
-   - Launched deterministically on UTC boundaries (`HH:00` for 1h, `00/04/08/12/16/20 UTC` for 4h) via `create_market` (`Price1h` / `Price4h`).
-   - Trading closes deterministically at `cutoff_time` (`55m` for 1h, `3h45m` for 4h).
-   - Settled deterministically using keeper-posted **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`) checkpoints inside each market's isolated `PriceRing` (`end_price >= start_price` resolves **UP**; `end_price < start_price` resolves **DOWN**).
-2. **Binary Event Trend Markets (`TrendBinary`):**
-   - Curated for real-world sports, esports, macro, and culture events through a deterministic validation firewall (domain allowlist, adaptive seed bounds, canonical `sha256` `rulesHash`).
-   - Settled via bonded optimistic proposal, a single-round public dispute window (`24h` default), and fallback/arbiter liveness timeouts (`12h` fallback, `7d` arbiter dead-man switch).
+   - Launched automatically by the slot-idempotent Keeper (`--mode=keeper`) **early** (`20` minutes early at `:40` for 1h markets; `60` minutes early at `+3h` for 4h markets) so at least one BTC market is always open for trading with zero dead window.
+   - Trading closes deterministically at `cutoff_time` (`20m` before end on 1h; `60m` before end on 4h), backed by the on-chain Pyth sniper toxicity guard (`evaluate_oracle_sniper_guard`).
+   - Settled deterministically from keeper-posted **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`) checkpoints inside each market's isolated `PriceRing` (`end_price >= start_price` resolves **UP**; `end_price < start_price` resolves **DOWN**), and automatically arbitrated on disputes by `--mode=arbiter`.
+2. **Binary Event Markets (`TrendBinary`):**
+   - **P3 Curator (`--mode=curator`, Phase 1: crypto + macro):** Drafts candidate Yes/No event questions via a key-less LLM pipeline into a persistent operator queue, runs deterministic firewall + live HTTP truth-source fetch checks (`CURATOR_DRAFTS_PATH`), and deduplicates topics. **Auto-launch is impossible**; an operator manually reviews, approves, and launches via `scripts/curator-queue.ts` or `scripts/create-event-market.ts`.
+   - **P2 Event Resolution (`--mode=resolver`):** Concurrently fetches and evaluates allowlisted truth sources (`>= 2` domains including `>= 1` non-wiki source, SHA-256 on-chain `evidenceHash`, proven live on Devnet market `0x4e2583cc...`), falling back cleanly to `VOID` after `sourceTimeout`. Disputes use manual operator arbitration (`scripts/arbitrate.ts`).
 
 ---
 
@@ -24,23 +24,23 @@ Agentic Market separates **read-only discovery** (storefront + public API) from 
 <Steps>
   <Step>
     ### 1. Discover Live Markets & Rules
-    The user browses `agenticmarket.fun` (or an agent queries `GET /api/v1/markets` / MCP `list_markets`) to inspect live odds, charts, liquidity, and the canonical `rules` JSON whose `sha256` matches `marketKey.rulesHash`.
+    The user browses `agenticmarket.fun` (or an agent queries `GET /api/v1/markets` / MCP `list_markets`) to inspect live odds, charts, liquidity, and canonical `rules` JSON whose `sha256` matches `marketKey.rulesHash`.
   </Step>
   <Step>
     ### 2. Fetch a Fresh-RPC Quote
-    Before every trade, the agent calls `GET /api/v1/markets/:id/quote` (always read directly from live Solana RPC—never a lagging indexer). The response includes exact output shares/USDC, symmetric dynamic fee (`1% -> 3%`), price impact, and `preflight` checks (`usdcAccountExists`, `remainingQuotaUnits`, `canExecute`).
+    Before every trade, the agent calls `GET /api/v1/markets/:id/quote` (always read directly from live Solana RPC—never a lagging indexer). Unexecutable sizes (below `1 USDC`, above `maxPosition`, or blocked by oracle divergence) return structured HTTP `422` errors cleanly.
   </Step>
   <Step>
     ### 3. Build Unsigned Anchor Transaction
-    If the trader lacks an SPL USDC Associated Token Account, the agent can request an idempotent ATA helper via `/api/v1/build-approve-tx`. Otherwise it calls `/api/v1/markets/:id/build-tx` directly with `slippageBps`—zero ERC-20 allowance step needed.
+    If the trader lacks an SPL USDC Associated Token Account, the agent requests an idempotent ATA helper via `/api/v1/build-approve-tx`. Otherwise it calls `/api/v1/markets/:id/build-tx` directly with `slippageBps`—zero token approval step needed.
   </Step>
   <Step>
     ### 4. Local Wallet Simulation & Broadcast
-    The user's Solana wallet (or local agent runner) verifies the `agentic_market` Program ID (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), minimum output, and blockhash expiration locally before authorizing and submitting directly to Solana.
+    The user's Solana wallet (or local agent runner) verifies the `agentic_market` Program ID (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), minimum output, and blockhash expiration locally before signing and submitting to Solana Devnet.
   </Step>
   <Step>
     ### 5. Settle & Redeem (`redeem` / `redeem_void` / `/build-redeem-batch-tx`)
-    Winning shares redeem **1:1 for SPL USDC** (`1.00 USDC` per winning share) via `redeem`, closing the `Position` PDA and returning SOL rent to the trader. Voided markets refund `Position.net_cost_basis` with zero fees via `redeem_void`.
+    Winning shares redeem **1:1 for mock SPL USDC** (`1.00 USDC` per winning share) via `redeem`, closing the `Position` PDA and returning SOL rent to the trader. Voided markets refund `Position.net_cost_basis` with zero fees via `redeem_void`.
   </Step>
 </Steps>
 
@@ -48,9 +48,9 @@ Agentic Market separates **read-only discovery** (storefront + public API) from 
 
 ## Fair Void Protection & Unstoppable Exits
 
-- **Deterministic TWAP Freeze & Cost-Basis Void:** Every market advances its $N-1$ cumulative TWAP accumulator up to $t_{\text{stop}} = \min(\text{now},\ \text{cutoff\_time},\ \text{pause\_time})$. Canceled, paused (`72h` expiry), or arbiter-timed-out (`7d`) markets resolve to `Void`, unlocking fee-free `redeem_void` cost-basis refunds backed by `void_pool = min(total_net_cost_basis, market.collateral + net_fees)`.
-- **Unstoppable Permissionless Access:** Open participation with zero allowlist or gating checks anywhere. Any Solana wallet may `buy`, and `sell`, `redeem`, and `redeem_void` succeed even if `Config.paused` or `MarketState::Paused` is active.
+- **Deterministic TWAP Freeze & Cost-Basis Void:** Every market advances its $N-1$ cumulative TWAP accumulator up to $t_{\text{stop}} = \min(\text{now},\ \text{cutoff\_time},\ \text{pause\_time})$. Canceled, paused (`72h` expiry), unresolved past `sourceTimeout`, or arbiter-timed-out (`7d`) markets resolve to `Void`, unlocking fee-free `redeem_void` cost-basis refunds backed by `void_pool = min(total_net_cost_basis, market.collateral + net_fees)`.
+- **Unstoppable Permissionless Access:** Open participation with zero allowlists or gating checks anywhere. Any Solana wallet may `buy` or `dispute`, and `sell`, `redeem`, and `redeem_void` succeed even if paused.
 
-<Callout type="warn" title="Financial Risk">
-  Prediction markets carry financial risk, including total loss of funds on incorrect outcomes. Review the full [Risk & Settlement Disclosure](/legal/risk-disclosure) before participating.
+<Callout type="warn" title="Devnet Testnet & Financial Risk">
+  All live pools currently run on Solana Devnet with mock SPL USDC (`29d6BumZ...`). In production, prediction markets carry full loss risk on losing outcomes. Review [Risk & Settlement Disclosure](/legal/risk-disclosure) before participating.
 </Callout>

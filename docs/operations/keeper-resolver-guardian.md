@@ -1,62 +1,81 @@
-# Off-Chain Operations: Keeper, Resolver, Watcher, Guardian & Curator (`workers/`)
+# Off-Chain Operations: Keeper, Resolver, Arbiter, Curator & Watcher (`workers/`)
 
 > **Runtime:** Bun + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token`  
-> **Security Mandate:** Run each `--mode` as an isolated process with at most its single-role Solana keypair (or zero keys for `watcher`). Never share role keys across services or expose keys in `app/` / `agenticmarket/`.
+> **Test Status:** `51 / 51` passing across `10` test files (`workers/`)  
+> **Security & Honesty Mandate:** Each `--mode` runs as an isolated worker process. `watcher` and `curator` hold **zero private keys**. On Devnet today during hackathon judging (through Dec 15, 2026), on-chain role pubkeys (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`); only `--mode=faucet` holds a separate low-balance Devnet keypair. Role-key separation (`P6`), Guardian auto-pause (`P4`), and Compose consolidation (`P5`) are roadmap items.
 
 ---
 
 ## 1. Worker Modes (`workers/src/index.ts`)
 
-| Mode | On-Chain Role | Responsibilities | RPC Routing |
+| Mode | Status | Keypair / Role | Responsibilities |
 | --- | --- | --- | --- |
-| `--mode=watcher` | *Read-only (no keypair)* | Audits `INV-1` (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), verifies exact 6-decimal scaling, tracks active float & leaky-bucket utilization | Primary + fallback Solana RPC |
-| `--mode=keeper` | `Config.keeper` | Launches UTC-aligned BTC 1h/4h `Price1h`/`Price4h` markets (`create_market`), writes monotonic Pyth observations into each market's per-market `PriceRing` (`post_price_checkpoint` every `~120s`), and calls `close_trading` | Primary + fallback Solana RPC |
-| `--mode=resolver` | `Config.resolver` | Evaluates closed BTC markets via per-market `PriceRing` bracketing (`<= 2x heartbeat`) and finalized trend drafts, submits bonded `propose_outcome`, and triggers `finalize_and_sweep` | Primary + fallback Solana RPC |
-| `--mode=guardian` | `Config.authority` | Sends emergency `pause` via private/low-latency Solana RPC (`PRIVATE_RPC_URL` + `PRIVATE_RPC_FALLBACK_URL`) | Private/dedicated RPC |
-| `--mode=curator` | *Off-chain / `resolver`* | Runs 3-tier LLM failover (`Nemotron 3 Ultra` -> `NVIDIA NIM` -> `Gemini Flash`) strictly through `workers/src/lib/validator.ts` | Read-only + webhook/draft queue |
+| `--mode=watcher` | **Live** | *Zero keys (read-only)* | Audits `INV-1` (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), verifies exact 6-decimal scaling, tracks active float & leaky-bucket utilization |
+| `--mode=keeper` | **Live** | `Config.keeper` | Early-open UTC-aligned BTC 1h/4h `Price1h`/`Price4h` launches (`+20m` / `+60m`), posts Pyth observations into each market's `PriceRing` (`~120s`), and calls `close_trading` |
+| `--mode=resolver` | **Live** | `Config.resolver` | Resolves closed BTC markets via `PriceRing` bracketing and `TrendBinary` event markets via parallel allowlisted LLM evidence + SHA-256 `evidenceHash` (`>= 2`-domain quorum) or `VOID` past `sourceTimeout` |
+| `--mode=arbiter` | **Live (P1)** | `Config.arbiter` | Polls `Disputed` markets: deterministically arbitrates `Price1h`/`Price4h` markets from recorded `PriceRing` checkpoints (`arbitrate` + `finalize_and_sweep`); emits `ARBITER_MANUAL_REQUIRED` alerts for `TrendBinary` markets (`scripts/arbitrate.ts`) |
+| `--mode=curator` | **Live (P3)** | *Zero keys (draft-only)* | Drafts Phase-1 (`crypto` + `macro` only) event candidates via LLM into persistent JSON store (`CURATOR_DRAFTS_PATH`), pre-flight checks truth sources, deduplicates topics, rate-limits calls — **never auto-launches** |
+| `--mode=faucet` | **Live (Devnet-only)** | Isolated `FAUCET_KEYPAIR` | Serves `25.00 mock USDC + 0.02 SOL` test drips on `devnet` only (`CHAIN_ID=devnet` + Devnet genesis hash enforced) with SQLite cooldowns and pre-signed idempotency |
+| `--mode=guardian` | **Roadmap (`P4`)** | `Config.authority` | Currently initializes & verifies `PRIVATE_RPC_URL` config only; automated `pause()` on solvency deficits/ledger drift + watcher alerting ship in `P4` |
 
 ---
 
-## 2. Deterministic Pyth & `PriceRing` Rules (`workers/src/lib/pyth.ts`)
+## 2. Deterministic Pyth, Early-Open Keeper & `PriceRing` (`workers/src/services/price-engine.ts`)
 
-- Parses `PriceUpdateV2` owner (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`), 8-byte discriminator `[34, 241, 35, 99, 157, 126, 244, 205]`, `verificationLevelTag === 1`, BTC/USD feed ID, staleness (`feedMaxStalenessSec`), and confidence (`maxConfBps = 100`).
-- Scans per-market circular 64-entry `PriceRing` (`findBracketingCheckpoint`) for `prev.timestamp <= endTime < next.timestamp` within `2 * heartbeatSec`.
-
-### Keeper Slot Idempotency, Ring Retention & Automated Settlement (`workers/src/services/price-engine.ts`, `workers/src/services/curator-resolver.ts`)
-
-- **Slot-Level Deduplication:** Because `marketId` is a SHA-256 hash of market parameters (which include the live Pyth strike price in `rulesHash`), price movement between keeper ticks produces a distinct `marketId` and PDA for the same UTC slot. Before launching any `Price1h` or `Price4h` slot, `runKeeperTick` scans all on-chain `Market` accounts via `rpcPool.getProgramAccounts` (filtered by the `Market` discriminator) and indexes active/existing `(kind, endTime)` slot keys. If a market already exists on-chain for `(kind, endTime)`, the slot is skipped (`Slot already has a market`). Because the check queries on-chain program accounts directly (and fails closed if `getProgramAccounts` errors in live mode), the single-market-per-slot guarantee survives worker restarts and multi-host failovers.
-- **Anti-Sniping Cutoffs & On-Chain Oracle Sniper Guard:** `Price1h` markets close trading `20` minutes before resolution (`startTime + 2400`) and `Price4h` markets close trading `60` minutes before resolution (`startTime + 10_800`). In addition, `buy()` accepts Pyth `PriceUpdateV2` (`pyth_price_update`) on price markets and enforces `evaluate_oracle_sniper_guard` on-chain (`OraclePriceDivergence` circuit breaker past `25%` lag, plus dynamic toxicity fee surges up to `15%` when AMM spot odds lag live Pyth spot prices).
-- **Curated `TrendBinary` Event Markets (`--mode=curator` & `scripts/create-event-market.ts`):** `launchTrendMarket` validates drafts through `validateTrendDraft`, derives canonical `rulesHash` + `Market` PDA, signs `create_market(TrendBinary)` via `Config.authority`, registers structured human-readable metadata + `truthSources` atomically to `MARKET_METADATA_PATH`, and enables automated `runResolverTick` quorum proposal (`OUTCOME_YES`/`OUTCOME_NO`) or `OUTCOME_VOID` `sourceTimeout` fallback.
-- **Title Format:** Newly launched price markets format `question` as `Will BTC be above $... at HH:MM UTC?` (for example, `Will BTC be above $46,543.97 at 16:00 UTC?`).
-- **Explicit `close_trading` & `PriceRing` Eviction Guard:** `runKeeperTick` explicitly invokes `close_trading` on `Active` markets once `nowSec >= cutoffTime`, and unconditionally halts `post_price_checkpoint` writes to any market's `PriceRing` as soon as `ring.lastTimestamp > endTime` (regardless of whether `state` is `Active` or `Closed`), preserving the `endTime` bracketing pair in the 64-entry circular ring permanently.
-- **Automated Outcome & `OUTCOME_VOID` Fallback Proposals:** `evaluatePriceMarketResolution` (`workers/src/lib/pyth.ts`) proposes `OUTCOME_UP` (`0`) or `OUTCOME_DOWN` (`1`) once a valid `(prev, next)` pair brackets `endTime` within `2 * priceHeartbeatSecs`, waits briefly right after `endTime` when a fresh `prev` is awaiting `next`, and automatically proposes `OUTCOME_VOID` (`2`) (`includePriceRing = false`) whenever `endTime` checkpoints are permanently unbracketable or timed out—followed by permissionless `finalize_and_sweep` past `disputeDeadline`. `loadWorkerConfig` accepts both `*_KEYPAIR` and `*_KEYPAIR_JSON` env vars while preserving per-mode role isolation.
+- **Slot-Level Deduplication:** Because `marketId` is a SHA-256 hash of market parameters (including live Pyth strike price in `rulesHash`), live BTC price moves produce different IDs for the same UTC slot. Before launching any `Price1h` or `Price4h` slot, `runKeeperTick` scans all on-chain `Market` accounts via `rpcPool.getProgramAccounts` (failing closed on RPC error) and skips any `(kind, endTime)` slot that already exists (`Slot already has a market`).
+- **Early-Open Zero-Gap Schedule & Anti-Sniper Cutoffs:**
+  - `Price1h` markets open `20` minutes before the previous slot ends (`start_time - 20m`, e.g., `:40` for the upcoming `:00` hour) while closing trading `20` minutes before `end_time` (`:40`).
+  - `Price4h` markets open `60` minutes before the previous 4h slot ends (`+3h`) while closing trading `60` minutes before `end_time`.
+  - Program validation (`MAX_EARLY_OPEN_1H = 1200`, `MAX_EARLY_OPEN_4H = 3600`) and on-chain `evaluate_oracle_sniper_guard` prevent stale-odds last-minute sniping while ensuring continuous liquidity with zero dead window.
+- **Title Format:** `Will BTC be above $... at HH:MM UTC?` (for example, `Will BTC be above $46,543.97 at 16:00 UTC?`).
+- **Explicit `close_trading` & `PriceRing` Eviction Guard:** `runKeeperTick` submits `close_trading` once `nowSec >= cutoffTime`, and halts `post_price_checkpoint` writes whenever `ring.lastTimestamp > endTime` so `endTime` bracketing checkpoints stay intact inside the 64-entry ring.
+- **Automated Settlement & `VOID` Fallback (`workers/src/lib/pyth.ts`):** `evaluatePriceMarketResolution` proposes `OUTCOME_UP` (`0`) or `OUTCOME_DOWN` (`1`) when a valid `(prev, next)` pair brackets `endTime` within `2 * priceHeartbeatSecs`, or `OUTCOME_VOID` (`2`) if permanently unbracketable/timed out, followed by permissionless `finalize_and_sweep`.
 
 ---
 
-## 3. Validation & Prompt-Injection Firewall (`workers/src/lib/validator.ts`)
+## 3. P1 Arbitration (`--mode=arbiter` & `scripts/arbitrate.ts`)
 
-- Adaptive seed bounds (`[15%, 85%]` `< 100 USDC`; `[10%, 90%]` `>= 100 USDC`; `R_MIN >= 5 USDC`).
-- MECE slot-5 `"Other"` enforcement whenever `contestantsCount > 5`.
-- Domain allowlist & `>= 2` independent non-wiki sources for cross-source quorum + `>= 10m` pre-match cutoff buffer.
-- Strips `<script>` / hidden HTML and neutralizes imperative prompt-injection strings.
-- Canonical `sha256` `rulesHash` computation in `workers/src/lib/market-rules.ts`.
+- **Price Markets (`Price1h` / `Price4h`):** `runArbiterTick` (`workers/src/services/arbiter.ts`) inspects each `Disputed` price market's `PriceRing` checkpoints and deterministically evaluates `endPrice >= startPrice` (`UP`) vs. `endPrice < startPrice` (`DOWN`), or `VOID` if checkpoints cannot bracket `endTime`. If the proposal matched Pyth, `arbitrate` upholds the proposal and forfeits the disputer's bond per program rules; if wrong, it flips the outcome. Verified live on Devnet market `0x243b10b8d60d6fb352dd58d4510b0fdb73ea03abba5e674570c854ea19608f30` (`Final / DOWN`).
+- **Event Markets (`TrendBinary`):** Automated arbitration refuses to rule `TrendBinary` disputes (`ARBITER_MANUAL_REQUIRED` JSON alert); the operator resolves disputes manually using `bun scripts/arbitrate.ts`.
 
 ---
 
-## 4. Event Market Truth Sources, Live Fetchability & Resolver Backoff (`workers/src/services/event-evidence.ts`)
+## 4. P2 Event Resolution, Live Fetchability & Backoff (`workers/src/services/event-evidence.ts`)
 
 - **LLM Failover & Timeouts:**
-  - `LLM_PRIMARY_MODEL` / `LLM_NIM_MODEL` default to `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` (fast, conclusive reasoning; `nvidia/nemotron-3.5-lightning-30b-a3b` and `nvidia/nemotron-3-ultra-550b-a55b` are also valid catalog IDs). `LLM_GEMINI_MODEL` defaults to `gemini-3.5-flash`.
+  - `LLM_PRIMARY_MODEL` / `LLM_NIM_MODEL` default to `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` (`nvidia/nemotron-3.5-lightning-30b-a3b` and `nvidia/nemotron-3-ultra-550b-a55b` are also valid catalog IDs). `LLM_GEMINI_MODEL` defaults to `gemini-3.5-flash`.
   - `LLM_TIMEOUT_MS` defaults to `120000` (`120s`), kept strictly separate from `SOURCE_FETCH_TIMEOUT_MS` (default `12000`, `12s`).
+- **Parallel Multi-Source Assessment & Quorum (`>= 2` Domains, `>= 1` Non-Wiki):**
+  - Deduplicated allowlisted `truthSources` are fetched and evaluated concurrently (`Promise.all`), each isolated inside `<untrusted_source_data>` tags with deterministic `sanitizeUntrustedText` stripping and `0.0` resolver temperature.
+  - Unanimous agreement across `>= 2` distinct allowlisted domains (including `>= 1` non-wiki source) produces a compact SHA-256 `evidenceHash` and submits `propose_outcome`. Verified live on Devnet event market `0x4e2583ccacd2f55466f70054a7259ea5309c0218dc60a33acd95fcaf02094438` (`YES` across `coingecko.com` + `theblock.co`, tx `2bo5AxtG...`).
+  - Expired markets lacking quorum only fall back to `OUTCOME_VOID` (`2`) once `now >= endTime + sourceTimeout`.
 - **Source Selection Rules (Pre-Flight From Resolver Host):**
-  - Configure **3 allowlisted truth sources** per `TrendBinary` event market so quorum (`>= 2` agreeing independent domains) succeeds cleanly even if 1 source returns an HTTP error or challenge. Test every URL directly from the resolver's network before creating the market.
-  - **Works reliably (SSR HTML / public data pages):** `www.coingecko.com`, `www.theblock.co/data/crypto-markets/prices`, and `en.wikipedia.org` (wiki domains require corroboration by at least one non-wiki official domain).
-  - **Do NOT rely on for automated HTTP resolution:**
-    - Cloudflare-challenged pages (`farside.co.uk`, `sosovalue.com` → detected distinctly as `SOURCE_BLOCKED_CLOUDFLARE` on HTTP 403/503 challenge responses).
-    - Bot-blocking news portals (`reuters.com` HTTP 401, `apnews.com` HTTP 403).
-    - Client-side JS-rendered pages that omit live values in initial HTML (`pyth.network` pages render no price without JS → correctly assessed as `INCONCLUSIVE`).
-    - Hosts blocked or hanging inside Bun `fetch` on the resolver host (`api.kraken.com` / `www.kraken.com`, `api.coinbase.com`).
-- **Per-Source Concurrency, Durable Backoff & Per-Tick Budget:**
-  - Within each event market, all deduplicated truth sources are fetched and assessed concurrently via `Promise.all` (still isolated in separate `<untrusted_source_data>` LLM calls).
-  - Markets failing quorum record a persistent failure timestamp in `EVENT_RESOLVER_STATE_PATH` (default `data/event-resolver-state.json`) and skip re-assessment for `EVENT_RESOLVER_BACKOFF_SEC` (`900s` = 15 minutes) to prevent dead-market provider throttling, while still executing `OUTCOME_VOID` fallback once `now >= endTime + sourceTimeout`.
-  - `EVENT_RESOLVER_MAX_LLM_CALLS_PER_TICK` (default `6`) caps total LLM requests per resolver tick.
+  - Configure **3 allowlisted, fetch-tested truth sources** per `TrendBinary` market (`2` needed for quorum + `1` spare).
+  - **Viable (SSR HTML / open pages):** `www.coingecko.com`, `www.theblock.co/data/crypto-markets/prices`, `www.federalreserve.gov`, `www.bls.gov`, `coinmarketcap.com`, `en.wikipedia.org` (wiki must be paired with non-wiki official sources).
+  - **Not viable for automated HTTP fetch:** Cloudflare-challenged sites (`farside.co.uk`, `sosovalue.com` -> detected as `SOURCE_BLOCKED_CLOUDFLARE`), auth/bot-blocked news (`reuters.com` 401, `apnews.com` 403), client-side JS-rendered pages without prices in initial HTML (`pyth.network` -> `INCONCLUSIVE`), and hosts timing out in Bun `fetch` (`api.kraken.com`, `api.coinbase.com`).
+- **Durable Backoff & Per-Tick LLM Cap:**
+  - Quorum failures persist to `EVENT_RESOLVER_STATE_PATH` (`data/event-resolver-state.json`) and skip re-assessment for `EVENT_RESOLVER_BACKOFF_SEC` (`900s` = `15m`), capped by `EVENT_RESOLVER_MAX_LLM_CALLS_PER_TICK` (default `6`).
+
+---
+
+## 5. P3 Approval-Gated Event Curator (`workers/src/services/curator-drafter.ts`, `workers/src/services/curator-store.ts`, `scripts/curator-queue.ts`)
+
+- **Phase-1 Scope (`crypto` + `macro` Only):** `--mode=curator` fetches Phase-1 crypto + macro feeds (default: CoinGecko, TheBlock, Federal Reserve FOMC calendar, BLS CPI schedule), calls `invokeLlmJson` (`temperature <= 0.2`) to draft unambiguous binary Yes/No event candidates with 3 recommended truth sources, and runs `validateTrendDraft` (seed/prob bounds, MECE, domain allowlist, injection sanitization).
+- **Zero-Key Isolation & Zero Auto-Launch:** `loadWorkerConfig("curator")` forcefully strips all private key env vars (`authorityKeypairRaw = null`, `resolverKeypairRaw = null`). `--mode=curator` never holds keys, never signs, and **never launches markets** under any configuration.
+- **Persistent Queue, Pre-Flight Source Checks, Deduplication & Rate Limits:**
+  - Drafts persist in `CURATOR_DRAFTS_PATH` (`data/curator-drafts.json`) with statuses `pending` -> `approved` -> `launched` (or `rejected` with reason).
+  - Deduplicates candidates against both existing non-rejected drafts and active on-chain `TrendBinary` markets (`>= 0.65` normalized token similarity within `12h` window or identical `rulesHash`).
+  - Rate-limited by `CURATOR_DRAFT_INTERVAL_SEC` (`3600s` default), `CURATOR_MAX_PENDING_DRAFTS` (`5` default), and `CURATOR_MAX_LLM_CALLS_PER_TICK` (`4` default). Logs `CURATOR_LLM_UNCONFIGURED` cleanly without crashing if no LLM keys are set.
+  - Every proposed truth source is pre-flight checked with `fetchAllowlistedSourceContent`; any draft with `< 2` fetchable allowlisted non-wiki sources (e.g., Cloudflare `403` challenges) is flagged and **blocked from approval**.
+- **Operator Review & Launch CLI (`scripts/curator-queue.ts`):**
+
+```bash
+bun scripts/curator-queue.ts list [--status pending|approved|rejected|launched]
+bun scripts/curator-queue.ts show <draftId>
+bun scripts/curator-queue.ts check-sources <draftId>
+bun scripts/curator-queue.ts approve <draftId> --reason "Verified sources"
+bun scripts/curator-queue.ts reject <draftId> --reason "Ambiguous cutoff"
+bun scripts/curator-queue.ts launch <draftId> --keypair <operator-keypair> [--dry-run]
+```
+
+*(Direct operator event launch remains available via `bun scripts/create-event-market.ts`.)*

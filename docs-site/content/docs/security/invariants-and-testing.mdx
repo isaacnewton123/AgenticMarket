@@ -1,6 +1,6 @@
 ---
 title: 11 Mandatory Invariants & Testing
-description: Formal mathematical invariants (INV-1 through INV-11) and 20 Rust/LiteSVM unit & adversarial integration tests on Solana.
+description: Formal mathematical invariants (INV-1 through INV-11) and 23 Rust/LiteSVM unit & adversarial integration tests on Solana.
 ---
 
 Every instruction in `agentic_market` (`program/programs/agentic_market/src/`) is designed and tested against **11 formal security invariants** inside `program/programs/agentic_market/tests/agentic_market.rs` and unit math suites in `math.rs`.
@@ -53,6 +53,6 @@ Every non-terminal `MarketState` has a deterministic permissionless progression 
 
 ## Verification Suites (`program/`, `app/`, `workers/`, `agenticmarket/`)
 
-- **Rust Math Unit Tests (`4 / 4` passing):** Exact `calc_seed`, FPMM $k$-invariant, ceil fee rounding, opening + dynamic fee curves, and bond + proposer reward bounds.
-- **LiteSVM Program Integration Tests (`16 / 16` passing):** Full buy/sell/redeem lifecycle, Trend `[15%, 85%]` & `[10%, 90%]` bounds, position cap & sell relief, `1 USDC` min-trade + `u64::MAX` full exit, Pyth `PriceUpdateV2` spoof/staleness/confidence rejections, leaky bucket recovery, both arbitration outcomes (`50/50` slash), single-round dispute guard, `12h` fallback + `Proposer Reward`, `7d` arbiter timeout, global vs one-way pause behavior, stale `PriceRing` rejection, `redeem_void` cost-basis refund, and per-market `PriceRing` cross-market isolation.
-- **Off-Chain Suites:** `workers/` (`13/13` passing), `app/` (`21/21` passing), and `agenticmarket/` (`21/21` passing + `next build` across `24/24` routes).
+- **Rust Math Unit Tests (`5 / 5` passing):** Exact `calc_seed`, FPMM $k$-invariant, ceil fee rounding, opening + dynamic + sniper-toxicity fee curves, and bond + proposer reward bounds.
+- **LiteSVM Program Integration Tests (`18 / 18` passing):** Full buy/sell/redeem lifecycle, Trend `[15%, 85%]` & `[10%, 90%]` bounds, position cap & sell relief, `1 USDC` min-trade + `u64::MAX` full exit, early-open bounds + oracle sniper divergence guard, Pyth `PriceUpdateV2` spoof/staleness/confidence rejections, leaky bucket recovery, both arbitration outcomes (`50/50` slash), single-round dispute guard, `12h` fallback + `Proposer Reward`, `7d` arbiter timeout, global vs one-way pause behavior, stale `PriceRing` rejection, `redeem_void` cost-basis refund, and per-market `PriceRing` cross-market isolation.
+- **Off-Chain Suites:** `workers/` (`51/51` passing across `10` files), `app/` (`28/28` passing across `10` files), and `agenticmarket/` (`32/32` passing across `7` files + `next build`).

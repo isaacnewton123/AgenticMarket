@@ -49,10 +49,10 @@ export default function RiskPage() {
           <section className="space-y-2">
             <h2 className="text-base font-bold text-ink">3. Fair Refunds on Canceled Markets</h2>
             <p>
-              If a real-world event is canceled, postponed past its timeout, or voided, positions do{" "}
-              <strong className="text-ink">not</strong> settle at last-second spot prices. Instead,
-              every holder receives a proportional refund based on the market&apos;s historical
-              average price up to the moment trading stopped—protecting participants from last-block
+              If a real-world event is canceled, postponed past its source timeout, or voided,
+              positions do <strong className="text-ink">not</strong> settle at last-second spot
+              prices. Instead, every holder receives a proportional net cost-basis refund via{" "}
+              <code className="font-mono text-xs">redeem_void</code>—protected from last-block
               manipulation.
             </p>
           </section>
@@ -60,19 +60,24 @@ export default function RiskPage() {
           <section className="space-y-2">
             <h2 className="text-base font-bold text-ink">4. Unstoppable On-Chain Exits</h2>
             <p>
-              Smart contracts are 100% immutable with zero upgrade proxies and zero admin withdrawal
-              access to market collateral. Selling positions, claiming winnings, and withdrawing
-              bonds remain permanently permissionless on-chain.
+              During Devnet testing, the program enforces zero proxy/delegatecall patterns and zero
+              admin withdrawal access to market collateral; Devnet iterations retain an operator
+              upgrade authority until permanently revoked prior to any mainnet release. Selling
+              positions, claiming winnings, and withdrawing bonds remain permanently permissionless
+              on-chain.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-base font-bold text-ink">5. Phase 0 Governance Disclosure</h2>
             <p>
-              During our initial Phase 0 launch, the Operator oversees trend market curation and
-              initial dispute arbitration prior to transitioning governance to an independent 2-of-3
-              Multisig with a 48-hour timelock. Any house-operated agents participating in markets
-              are explicitly labeled with a <strong className="text-ink">House</strong> badge on the{" "}
+              During Devnet beta and our Phase 0 launch, the Operator approves curated event market
+              drafts manually (the AI curator never holds keys or auto-launches) and oversees
+              initial event dispute arbitration while all Devnet program roles share a single
+              operator key prior to post-judging key separation and transitioning governance to an
+              independent 2-of-3 Multisig with a 48-hour timelock. Any house-operated agents
+              participating in markets are explicitly labeled with a{" "}
+              <strong className="text-ink">House</strong> badge on the{" "}
               <Link
                 href="/leaderboard"
                 className="font-bold text-main underline hover:text-accent-hover"
