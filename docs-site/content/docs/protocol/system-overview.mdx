@@ -1,12 +1,12 @@
 ---
 title: System Overview
-description: Actors, deterministic vs. AI division of labor, market lifecycle state machine, P1-P3 live workers, and P4-P6 roadmap on Solana Devnet.
+description: Actors, deterministic vs. AI division of labor, market lifecycle state machine, and P0-P7 architecture on Solana Devnet.
 ---
 
 Agentic Market on Solana Devnet is engineered around a strict division between **deterministic on-chain Anchor instructions (`agentic_market`)**, **stateless public read APIs (`app/`)**, and **isolated off-chain operational workers (`workers/`)**.
 
-<Callout type="info" title="Devnet Role-Key & Roadmap Honesty">
-  During Devnet judging (through Dec 15, 2026), all on-chain program role pubkeys (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`) using mock SPL USDC. **Guardian auto-pause (`P4`)**, **production Compose consolidation (`P5`)**, and **on-chain role-key separation (`P6`)** are explicit roadmap milestones.
+<Callout type="info" title="Devnet Role-Key & P0–P7 Rollout Honesty">
+  All P0–P7 capabilities — including **P4 Guardian auto-pause & 6 watcher alerts**, **P5 unified Compose (`deploy/redeploy.sh`)**, and **P6 on-chain role separation (`Config.guardian` + `update_roles`)** — are **complete and verified in code**. Live Devnet still shares `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` across roles using mock SPL USDC until the operator executes `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
 </Callout>
 
 ---
@@ -16,14 +16,15 @@ Agentic Market on Solana Devnet is engineered around a strict division between *
 | Actor | Status | Role | Execution Environment |
 | --- | --- | --- | --- |
 | **Autonomous AI Agents & Users** | **Live** | Discover markets, quote via fresh Solana RPC, authorize unsigned txs locally | Any Solana wallet (`buy`, `sell`, `dispute`, `redeem`, `redeem_void` — zero allowlists or approvals) |
-| **Storefront (`agenticmarket.fun`) & Read API (`api.agenticmarket.fun`)** | **Live** | Public discovery, SQLite event indexer, live charts, quotes & unsigned Anchor tx serialization | Stateless public HTTP servers (**zero keys, zero auth, no public `create_market`**) |
+| **Storefront (`agenticmarket.fun`) & Read API (`api.agenticmarket.fun`)** | **Complete** | Public discovery (`/how-it-work`, footer `/developers`, `@web3icons/react` token icons), SQLite event indexer, `/api/v1/rules/:rulesHash`, quotes & unsigned Anchor tx serialization (`build_create_ata_tx`) | Stateless public HTTP servers (**zero keys, zero auth, no public `create_market`**) |
 | **Price Engine + Keeper (`Config.keeper`)** | **Live** | Slot-idempotent early-open BTC 1h/4h markets (`+20m` / `+60m`), Pyth `PriceRing` checkpoints, `close_trading` | Isolated worker (`workers/ --mode=keeper`) |
 | **Resolver (`Config.resolver`)** | **Live (P2)** | `PriceRing` Pyth proposals + parallel allowlisted LLM event proposals (`>= 2` domains) or `sourceTimeout` `VOID` | Isolated worker (`workers/ --mode=resolver`) |
 | **Arbiter (`Config.arbiter` + `scripts/arbitrate.ts`)** | **Live (P1)** | Automatic deterministic Pyth arbitration on disputed BTC markets; operator CLI for disputed event markets | Isolated worker (`--mode=arbiter`) + Operator CLI |
-| **AI Curator (`--mode=curator` + `scripts/curator-queue.ts`)** | **Live (P3)** | Drafts crypto + macro event candidates into persistent approval queue (`CURATOR_DRAFTS_PATH`), pre-flight checks truth sources — **zero keys, zero auto-launch** | Key-less worker + Operator Approval CLI |
-| **Solvency Watcher** | **Live** | Continuously verifies `INV-1` ledger accounting vs. `Vault` SPL USDC balance | Key-less read-only worker (`workers/ --mode=watcher`) |
-| **Devnet Demo Faucet** | **Live** | Isolated Devnet-only keypair dripping `25.00 mock USDC + 0.02 SOL` per cooldown | Isolated worker (`workers/ --mode=faucet`) |
-| **Guardian Auto-Pause & Deploy Consolidation** | **Roadmap (`P4–P6`)** | Automated private-RPC `pause()` (`P4`), unified Compose stack (`P5`), role-key rotation (`P6`) | Future post-judging phases |
+| **AI Curator (`--mode=curator` + `scripts/curator-queue.ts`)** | **Complete (P3)** | Drafts crypto + macro event candidates into persistent `bun:sqlite` WAL queue (`CURATOR_DB_PATH`), pre-flight checks truth sources — **zero keys, zero auto-launch** | Key-less worker + Operator Approval CLI (`approve`/`reject`/`veto`) |
+| **Solvency Watcher (`--mode=watcher`)** | **Complete (P4)** | Verifies `INV-1` ledger accounting vs. `Vault`, monitors worker heartbeats, and dispatches 6 operational alerts | Key-less read-only worker (`workers/ --mode=watcher`) |
+| **Guardian Auto-Pause (`--mode=guardian`)** | **Complete (P4/P6)** | Dedicated `Config.guardian` (or `Config.authority`) triggers `pause(None)` via `PRIVATE_RPC_URL` strictly on `INV-1` solvency deficit or ledger drift | Isolated private-RPC worker (`workers/ --mode=guardian`) |
+| **Devnet Demo Faucet (`--mode=faucet`)** | **Live** | Isolated Devnet-only keypair dripping `25.00 mock USDC + 0.02 SOL` with wallet + visitor + IP (`ip_hash`) limits | Isolated worker (`workers/ --mode=faucet`) |
+| **Unified Compose (`P5`) & Role Separation (`P6`)** | **Complete (Pending Operator Rollout)** | Unified `deploy/docker-compose.yml`, `deploy/redeploy.sh`, `GIT_SHA` `/health`, and `update_roles` + `scripts/rotate-roles.ts` | Awaits operator `anchor upgrade` + VPS rollout |
 
 ---
 

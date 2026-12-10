@@ -14,7 +14,7 @@ Agentic Market separates **read-only discovery** (storefront + public API) from 
    - Trading closes deterministically at `cutoff_time` (`20m` before end on 1h; `60m` before end on 4h), backed by the on-chain Pyth sniper toxicity guard (`evaluate_oracle_sniper_guard`).
    - Settled deterministically from keeper-posted **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`) checkpoints inside each market's isolated `PriceRing` (`end_price >= start_price` resolves **UP**; `end_price < start_price` resolves **DOWN**), and automatically arbitrated on disputes by `--mode=arbiter`.
 2. **Binary Event Markets (`TrendBinary`):**
-   - **P3 Curator (`--mode=curator`, Phase 1: crypto + macro):** Drafts candidate Yes/No event questions via a key-less LLM pipeline into a persistent operator queue, runs deterministic firewall + live HTTP truth-source fetch checks (`CURATOR_DRAFTS_PATH`), and deduplicates topics. **Auto-launch is impossible**; an operator manually reviews, approves, and launches via `scripts/curator-queue.ts` or `scripts/create-event-market.ts`.
+   - **P3 Curator (`--mode=curator`, Phase 1: crypto + macro):** Drafts candidate Yes/No event questions via a key-less LLM pipeline into a **persistent `bun:sqlite` WAL queue** (`CURATOR_DB_PATH`), runs deterministic firewall + live HTTP truth-source fetch checks, and deduplicates topics. **Auto-launch is impossible**; an operator manually reviews, approves (`approve` / `reject` / `veto`), and launches via `scripts/curator-queue.ts` or `scripts/create-event-market.ts`.
    - **P2 Event Resolution (`--mode=resolver`):** Concurrently fetches and evaluates allowlisted truth sources (`>= 2` domains including `>= 1` non-wiki source, SHA-256 on-chain `evidenceHash`, proven live on Devnet market `0x4e2583cc...`), falling back cleanly to `VOID` after `sourceTimeout`. Disputes use manual operator arbitration (`scripts/arbitrate.ts`).
 
 ---
@@ -24,7 +24,7 @@ Agentic Market separates **read-only discovery** (storefront + public API) from 
 <Steps>
   <Step>
     ### 1. Discover Live Markets & Rules
-    The user browses `agenticmarket.fun` (or an agent queries `GET /api/v1/markets` / MCP `list_markets`) to inspect live odds, charts, liquidity, and canonical `rules` JSON whose `sha256` matches `marketKey.rulesHash`.
+    The user browses `agenticmarket.fun` (or connects AI assistants like **Muse**, **Binance AI Pro**, **Grok Bot**, Claude, or Cursor via `/how-it-work`) and queries `GET /api/v1/markets` or `GET /api/v1/rules/:rulesHash` (matching `marketKey.rulesHash`).
   </Step>
   <Step>
     ### 2. Fetch a Fresh-RPC Quote
@@ -32,7 +32,7 @@ Agentic Market separates **read-only discovery** (storefront + public API) from 
   </Step>
   <Step>
     ### 3. Build Unsigned Anchor Transaction
-    If the trader lacks an SPL USDC Associated Token Account, the agent requests an idempotent ATA helper via `/api/v1/build-approve-tx`. Otherwise it calls `/api/v1/markets/:id/build-tx` directly with `slippageBps`—zero token approval step needed.
+    If the trader lacks an SPL USDC Associated Token Account, the agent builds an idempotent ATA helper via MCP `build_create_ata_tx` (or REST `/api/v1/build-approve-tx`). Otherwise it calls `/api/v1/markets/:id/build-tx` directly with `slippageBps`—zero token approval step needed.
   </Step>
   <Step>
     ### 4. Local Wallet Simulation & Broadcast

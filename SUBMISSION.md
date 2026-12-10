@@ -35,34 +35,32 @@
 ## Core Architecture & Capabilities
 
 1. **Zero Auth, Zero Custody, Permissionless Solana Access:**
-   - Any Solana wallet can execute `buy`, `sell`, `dispute`, `redeem`, and `redeem_void` directly against `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`). There is no Agent ID gate, no allowlist, no login, and no server-side signing in `agenticmarket/` or `app/`. No public `create_market` API/MCP endpoint exists.
-2. **Anchor `1.2.2` On-Chain Engine (`program/`, `23/23` Tests: 5 Unit + 18 LiteSVM):**
-   - Fixed-Product Market Maker (FPMM) binary pools (`15` instructions), Commit-to-ID `sha256` PDAs (`Market`, `PriceRing`, `Position`, `Config`, `Vault`), native 6-decimal SPL USDC (`transfer_checked`), Pyth `PriceUpdateV2` oracle validation with on-chain sniper toxicity guard, 7-day Vault Leaky Bucket, `24h` dispute windows, `7d` arbiter dead-man switch -> `Void`, `72h` pause expiry -> `Void`, and fee-free `net_cost_basis` `redeem_void` refunds.
+   - Any Solana wallet can execute `buy`, `sell`, `dispute`, `redeem`, and `redeem_void` directly against `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`). There is no Agent Gate, no allowlist, no login, and no server-side signing in `agenticmarket/` or `app/`. No public `create_market` API/MCP endpoint exists.
+2. **Anchor `1.2.2` On-Chain Engine (`program/`, `25/25` Tests: 5 Unit + 20 LiteSVM):**
+   - Fixed-Product Market Maker (FPMM) binary pools (`16` instructions including P6 `update_roles`), Commit-to-ID `sha256` PDAs (`Market`, `PriceRing`, `Position`, `Config` with dedicated `guardian` pubkey, `Vault`), native 6-decimal SPL USDC (`transfer_checked`), Pyth `PriceUpdateV2` oracle validation with on-chain sniper toxicity guard, 7-day Vault Leaky Bucket, `24h` dispute windows, `7d` arbiter dead-man switch -> `Void`, `72h` pause expiry -> `Void`, and fee-free `net_cost_basis` `redeem_void` refunds.
 3. **Stateless Agent Read Layer (`app/`, `28/28` Tests) & Read-Only MCP (`POST /mcp`, 11 Tools):**
-   - Fresh-RPC `/quote`, `/build-tx`, `/build-dispute-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`, SQLite-persisted on-chain activity/trade history (`TradeExecuted` + `PositionRedeemed`), realized vs. unrealized mark-to-spot PnL, `/openapi.json`, Scalar `/docs`, `/llms.txt`, and SSE live stream.
-4. **Operational Workers (`workers/`, `51/51` Tests) & Human-Gated P3 Curator:**
+   - Fresh-RPC `/quote`, `/build-tx`, `/build-dispute-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, `/build-approve-tx` (plus `build_create_ata_tx` MCP tool), `GET /api/v1/rules/:rulesHash` (serving full published rules JSON for every market), SQLite-persisted on-chain activity/trade history (`TradeExecuted` + `PositionRedeemed`), realized vs. unrealized mark-to-spot PnL, `/openapi.json`, Scalar `/docs`, `/llms.txt`, and SSE live stream.
+4. **Operational Workers (`workers/`, `54/54` Tests), Guardian Alerts & Operator Tooling (`scripts/`):**
    - **Keeper (`--mode=keeper`):** Slot-idempotent BTC 1h/4h early-open creation + `PriceRing` checkpoints + `close_trading`.
    - **Resolver (`--mode=resolver`):** Pyth bracketing for price markets + allowlisted parallel multi-source LLM evidence (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` -> `gemini-3.5-flash` failover, `>= 2`-domain non-wiki quorum, Cloudflare block detection, `15m` backoff, per-tick call cap) for `TrendBinary` markets.
    - **Arbiter (`--mode=arbiter` + `scripts/arbitrate.ts`):** Automatic deterministic Pyth arbitration for disputed price markets; operator CLI for manual event arbitration.
-   - **Curator (`--mode=curator` + `scripts/curator-queue.ts`):** Drafts Phase-1 **crypto + macro** candidates via LLM into a persistent JSON queue, pre-flight fetch-tests all truth sources, deduplicates against active markets & drafts, holds **zero private keys**, and **never auto-launches**. Every event market requires explicit operator approval and signing via `scripts/curator-queue.ts` or `scripts/create-event-market.ts`.
-   - **Watcher (`--mode=watcher`) & Devnet Faucet (`--mode=faucet`):** Key-less `INV-1` solvency auditor + Devnet-locked `25.00 mock USDC + 0.02 SOL` faucet (`https://agenticmarket.fun/faucet`).
+   - **Curator (`--mode=curator` + `scripts/curator-queue.ts`):** Drafts Phase-1 **crypto + macro** candidates via LLM into a **persistent `bun:sqlite` WAL queue** (`CURATOR_DB_PATH`), pre-flight fetch-tests all truth sources, deduplicates against active markets & drafts, holds **zero private keys**, and **never auto-launches**. Every event market requires explicit operator `approve`/`veto`/`reject` and signing via `scripts/curator-queue.ts` or `scripts/create-event-market.ts`.
+   - **Guardian (`--mode=guardian`) & Watcher (`--mode=watcher`):** Guardian executes automatic `pause` strictly via private RPC on `INV-1` solvency deficit or ledger drift; Watcher audits `INV-1` and fires 6 operational webhook alerts (`RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, `WORKER_HEARTBEAT_STALE`); every worker exposes HTTP `/health` (`GIT_SHA` + heartbeat).
+   - **Devnet Faucet (`--mode=faucet`) & Ops CLIs:** Devnet-locked `25.00 mock USDC + 0.02 SOL` faucet (`https://agenticmarket.fun/faucet`) enforcing atomic SQLite wallet + visitor + salted client IP rate limits (`ip_hash`); full operator CLI suite (`scripts/fund-vault.ts`, `scripts/pause.ts`, `scripts/unpause.ts`, `scripts/rotate-roles.ts`).
+5. **Consumer Storefront (`agenticmarket/`, `35/35` Tests):**
+   - `/how-it-work` beginner onboarding (Muse, Binance AI Pro, Grok Bot, Claude/OpenClaw/Cursor), `/developers` in Footer, official `@web3icons/react` per-token icons (`BTC`, `ETH`, `SOL`, `USDC`), and clickable `/api/v1/rules/:rulesHash` proof links on every market page.
 
 ---
 
-## Honest Operational Disclosures & Roadmap (As of Dec 10, 2026)
+## Honest Operational Disclosures (P0–P7 Code Complete vs. Live Devnet State)
 
-To ensure complete accuracy for hackathon judges:
-
-- **Devnet & Mock Collateral:** Everything live runs on **Solana Devnet** with **mock SPL USDC** (`29d6BumZ...`). No real user funds or mainnet pools are live yet.
-- **Single Operator Key During Judging:** All on-chain role pubkeys (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) currently share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`) on Devnet.
-- **Explicit Roadmap (Not Yet Deployed in Production):**
-  - **P4 — Guardian Auto-Pause & Ops Alerting:** Automated private-RPC `pause()` execution on solvency deficits/ledger drift and operational low-balance/stuck-market alerts (currently Guardian initializes config readiness only).
-  - **P5 — Production Compose Hardening:** Consolidating curator/arbiter/faucet/metadata volumes into one Docker Compose stack with commit-fingerprint health endpoints.
-  - **P6 — On-Chain Role Key Separation (Deferred Past Dec 15 Judging):** Rotating `Config.keeper`, `Config.resolver`, `Config.arbiter`, and `Config.authority` into distinct dedicated keys and revoking upgrade authority before any future mainnet deployment.
+- **Devnet & Mock Collateral:** Everything live runs on **Solana Devnet** with **mock SPL USDC** (`29d6BumZ...`). No real user funds or mainnet pools are live.
+- **P0–P7 Implemented in Repo:** All completeness items `P0` through `P7` — including P6 on-chain role separation (`Config.guardian` + `update_roles`), P4 auto-pause guardian + 6 watcher alerts, P5 unified Docker Compose (`deploy/redeploy.sh` with curator, arbiter, guardian, faucet, shared metadata volume, and `GIT_SHA` health), P3 SQLite curator, and P7 IP faucet protection + `/api/v1/rules/:rulesHash` + `build_create_ata_tx` + ops CLIs + CI 20-test LiteSVM suite — are **implemented and verified locally (`25/25` Rust/LiteSVM, `54/54` workers, `28/28` API, `35/35` UI)**.
+- **Pending Operator Execution on Live Devnet / VPS:** Updating the already-running Devnet program & VPS containers requires the operator's SSH/deployer key (`3whrds...`): `anchor upgrade` (to activate `update_roles` on-chain), `bun scripts/rotate-roles.ts` (to split dedicated keys), and `deploy/redeploy.sh` (to roll the unified Compose stack onto the VPS).
 
 ---
 
 ## Pre-Existing Concept vs. New Solana Hackathon Work
 
 - **Pre-Existing Concept:** An earlier EVM prototype (`.sol` contracts, `viem` backend, Chainlink feeds, and ERC-721 Agent ID gate) introduced the initial AMM equations.
-- **Built for Solana Hackathon:** Complete from-scratch Anchor `1.2.2` Rust program (`program/`, `23/23` tests), `PriceRing` Pyth `PriceUpdateV2` oracle architecture + on-chain sniper guard, complete removal of all identity/adapter gating, ElysiaJS + TypeBox + `web3.js` Read Layer (`app/`, `28/28`), operational workers + Devnet faucet + P1/P2/P3 settlement & curation pipelines (`workers/`, `51/51`), Next.js 16 storefront (`agenticmarket/`, `32/32`), Fumadocs docs portal (`docs-site/`), and verified Devnet deployments & live market resolutions (`DEPLOY-DEVNET.md`).
+- **Built for Solana Hackathon:** Complete from-scratch Anchor `1.2.2` Rust program (`program/`, `25/25` tests), `PriceRing` Pyth `PriceUpdateV2` oracle architecture + on-chain sniper guard, P6 `Config.guardian` & `update_roles`, complete removal of all identity/adapter gating, ElysiaJS + TypeBox + `web3.js` Read Layer (`app/`, `28/28`), operational workers + Devnet faucet + P1–P7 automation (`workers/`, `54/54`), Next.js 16 storefront with `/how-it-work` + `@web3icons/react` (`agenticmarket/`, `35/35`), Fumadocs docs portal (`docs-site/`), and verified Devnet deployments & live market resolutions (`DEPLOY-DEVNET.md`).

@@ -3,10 +3,10 @@ title: Off-Chain Workers
 description: Operational workers for Early-Open Keeper, Multi-Source LLM Resolver, Deterministic Pyth Arbiter, Approval-Gated Curator, Solvency Watcher, and Devnet Faucet.
 ---
 
-All off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token`, **`51 / 51` passing tests across 10 files**). None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
+All off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token` + `bun:sqlite`, **`54 / 54` passing tests across 11 files**). Every worker exposes HTTP `/health` (`GIT_SHA` + tick heartbeat). None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
 
-<Callout type="info" title="Devnet Operator Key Disclosure & Roadmap">
-  `--mode=watcher` and `--mode=curator` hold **zero private keys**. On Devnet during hackathon judging (through Dec 15, 2026), on-chain role pubkeys (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`); `--mode=faucet` uses an isolated low-balance keypair. Guardian auto-pause (`P4`), Compose consolidation (`P5`), and role-key separation (`P6`) remain roadmap items.
+<Callout type="info" title="Role Key Isolation & Devnet Rollout Status">
+  `--mode=watcher` and `--mode=curator` hold **zero private keys**. Code for P4 Guardian auto-pause & 6-signal watcher alerting, P5 unified Compose (`deploy/docker-compose.yml` + `deploy/redeploy.sh`), and P6 on-chain role separation (`Config.guardian` + `update_roles` + `scripts/rotate-roles.ts`) is **complete and verified**. On live Devnet today, roles continue sharing `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` until the operator executes `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
 </Callout>
 
 ---
@@ -15,13 +15,13 @@ All off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@a
 
 | Mode Flag | Status | Keypair / Role | Allowed Operations |
 | --- | --- | --- | --- |
-| `--mode=watcher` | **Live** | *Zero keys (read-only)* | Continuous `INV-1` solvency audit (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), exact 6-decimal parity, Vault & Leaky Bucket checks |
+| `--mode=watcher` | **Complete (`P4`)** | *Zero keys (read-only)* | Continuous `INV-1` solvency audit (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), leaky-bucket checks, worker heartbeat monitoring, and 6 operational alerts (`RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, `WORKER_HEARTBEAT_STALE`) |
 | `--mode=keeper` | **Live** | `Config.keeper` | Slot-idempotent early-open BTC 1h/4h launches (`+20m` / `+60m`), Pyth per-market `PriceRing` checkpoints (`~120s`), and `close_trading` triggers |
 | `--mode=resolver` | **Live (P2)** | `Config.resolver` | Bracketing Pyth BTC/USD `PriceRing` proposals, concurrent allowlisted multi-source LLM event proposals (`>= 2` domains + SHA-256 `evidenceHash`, `15m` backoff, per-tick cap), `VOID` timeout fallbacks, and `finalize_and_sweep` |
 | `--mode=arbiter` | **Live (P1)** | `Config.arbiter` | Automatic deterministic Pyth arbitration on disputed BTC price markets (proven live on `0x243b...`); alerts for manual CLI arbitration (`scripts/arbitrate.ts`) on `TrendBinary` disputes |
-| `--mode=curator` | **Live (P3)** | *Zero keys (draft-only)* | Drafts Phase-1 **crypto + macro** candidates into a persistent JSON store (`CURATOR_DRAFTS_PATH`), live source-fetch validation, topic deduplication, rate limits — **never auto-launches or signs** |
-| `--mode=faucet` | **Live (Devnet)** | Isolated `FAUCET_KEYPAIR` | Devnet-locked demo faucet (`25.00 mock USDC + 0.02 SOL` with SQLite caps & pre-signed transaction reconciliation) |
-| `--mode=guardian` | **Roadmap (`P4`)** | `Config.authority` | Initializes config telemetry only today; automated `pause()` on solvency deficits/ledger drift + alerts ship in `P4` |
+| `--mode=curator` | **Complete (`P3`)** | *Zero keys (draft-only)* | Drafts Phase-1 **crypto + macro** candidates into a persistent `bun:sqlite` WAL store (`CURATOR_DB_PATH`), live source-fetch validation, topic deduplication, rate limits — **never auto-launches or signs** |
+| `--mode=faucet` | **Live (Devnet)** | Isolated `FAUCET_KEYPAIR` | Devnet-locked demo faucet (`25.00 mock USDC + 0.02 SOL` with SQLite wallet + visitor + salted `ip_hash` caps & pre-signed transaction reconciliation) |
+| `--mode=guardian` | **Complete (`P4`/`P6`)** | `Config.guardian` or `Config.authority` | Reads solvency on `publicRpcPool` and triggers global `pause(None)` via `PRIVATE_RPC_URL` **only** on `INV1_SOLVENCY_DEFICIT` or `MARKET_LEDGER_DRIFT` |
 
 Add `--once --dry-run` for zero-write Devnet verification runs:
 
@@ -31,6 +31,7 @@ CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mod
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=resolver --once --dry-run
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=arbiter --once --dry-run
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=curator --once --dry-run
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=guardian --once --dry-run
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=watcher --once --dry-run
 ```
 
@@ -46,12 +47,13 @@ CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mod
    - Configure **3 allowlisted, fetch-tested truth sources** per event market so 2-domain quorum tolerates single-source outages.
    - **Viable:** SSR / open data pages like `coingecko.com`, `theblock.co/data/crypto-markets/prices`, `federalreserve.gov`, `bls.gov`, `coinmarketcap.com`, `en.wikipedia.org` (wiki requires a non-wiki primary domain).
    - **Avoid:** Cloudflare-challenged sites (`farside.co.uk`, `sosovalue.com` -> detected as `SOURCE_BLOCKED_CLOUDFLARE`), bot-blocked news (`reuters.com` 401, `apnews.com` 403), and JS-rendered SPAs (`pyth.network` -> `INCONCLUSIVE`).
-3. **Human-Gated Curator CLI (`scripts/curator-queue.ts`):**
-   - Operators run `list`, `show`, `check-sources`, `approve`, `reject`, and `launch` (`launchTrendMarket` using the operator's signing key). Approval refuses any draft with fewer than `2` fetchable allowlisted non-wiki sources.
+3. **Human-Gated Curator & Operator CLI Suite (`scripts/`):**
+   - Operators run `curator-queue.ts` (`list`, `show`, `check-sources`, `approve`, `reject` / `veto`, and `launch` using the operator's signing key). Approval refuses any draft with fewer than `2` fetchable allowlisted non-wiki sources.
+   - Dedicated operator CLIs manage Vault liquidity, emergency pauses, and P6 role separation: `scripts/fund-vault.ts`, `scripts/pause.ts`, `scripts/unpause.ts`, and `scripts/rotate-roles.ts`.
 
 ---
 
-## Verification (`51 / 51` Passing Across 10 Files)
+## Verification (`54 / 54` Passing Across 11 Files)
 
 ```bash
 cd workers

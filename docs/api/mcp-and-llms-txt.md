@@ -13,7 +13,7 @@ Every tool strictly inspects chain state or builds **unsigned base64 Anchor tran
 2. `get_market`
 3. `get_quote` _(alias: `quote_trade`)_
 4. `build_trade_tx`
-5. `build_approve_tx` _(idempotent SPL USDC ATA creation helper; zero token approvals required)_
+5. `build_create_ata_tx` _(idempotent SPL USDC ATA creation helper; zero token approvals required; legacy alias: `build_approve_tx`)_
 6. `build_redeem_tx`
 7. `build_redeem_batch_tx`
 8. `build_dispute_tx` _(locks equal bond + `counterEvidenceHash` on `Proposed` markets)_
@@ -29,7 +29,7 @@ Generated live on every request (`Cache-Control: public, max-age=300`) exposing:
 - Active Solana cluster (`devnet` / `localnet` / `mainnet-beta`)
 - Canonical `PROGRAM_ID` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), `Config` PDA, `Vault` PDA, SPL USDC Mint (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`), and Pyth BTC/USD Feed (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`)
 - Open permissionless trading notice (zero allowlist gating)
-- Full REST endpoint & MCP Quickstart directory.
+- Full REST endpoint (including `GET /api/v1/rules/:rulesHash`), `build_create_ata_tx`, and MCP Quickstart directory.
 
 ---
 

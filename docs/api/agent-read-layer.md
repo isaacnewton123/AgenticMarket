@@ -21,12 +21,13 @@
 
 | Method & Path | Freshness / Cache | Description |
 | --- | --- | --- |
-| `GET /health` | `no-store` | Returns `chainId` (`"devnet"`), `cluster`, `programId`, `programDeployed`, `rpcHealthy`, `latestSlot`, `lastIndexedSlot`, `indexerLagSlots`, `latestBlock`/`lastIndexedBlock`, and `contracts` (`programId`, `usdcMint`, `pythBtcUsdFeed`, `configPda`, `vaultPda`) |
+| `GET /health` | `no-store` | Returns `chainId` (`"devnet"`), `cluster`, `version`, `gitSha`, `programId`, `programDeployed`, `rpcHealthy`, `latestSlot`, `lastIndexedSlot`, `indexerLagSlots`, `latestBlock`/`lastIndexedBlock`, and `contracts` (`programId`, `usdcMint`, `pythBtcUsdFeed`, `configPda`, `vaultPda`) |
 | `GET /docs` | Static/Dynamic | Interactive Scalar API Reference |
 | `GET /openapi.json` | Dynamic | OpenAPI `3.1.2` schema generated from TypeBox route models |
 | `GET /llms.txt` | `max-age=300` | Machine-readable Solana manifest |
 | `GET /api/v1/markets` | `max-age=3` | Market directory with category, status, spot/TWAP probabilities, sparkline |
 | `GET /api/v1/markets/:id` | `no-store` | Full `MarketDetail`, `marketKey`, structured `rules`, reserves, resolution metadata |
+| `GET /api/v1/rules/:rulesHash` | `max-age=60` | Canonical published JSON resolution specification (`question`, `outcomes`, `truthSources`, `resolutionLogic`, `tieRule`, `voidConditions`) matching a market's SHA-256 `rulesHash` |
 | `GET /api/v1/markets/:id/history` | `no-store` | Probability history & recent trades (`1h\|6h\|24h\|all`) |
 | `GET /api/v1/markets/:id/price-feed` | `no-store` | Live OHLC candles (`source: "live-market" | "pyth-sim"`), `targetPrice`, `currentPrice` |
 | `GET /api/v1/markets/:id/quote` | **Fresh RPC (`no-store`)** | FPMM quote + `preflight` (`minTradeOk`, `usdcAccountExists`, `engineAllowanceOk`, `remainingQuotaUnits`, `fullExitApplied`, `canExecute`, `blockingReasons` — returns `422` when unexecutable) |
@@ -34,7 +35,7 @@
 | `GET /api/v1/markets/:id/build-dispute-tx` | **Fresh RPC (`no-store`)** | Unsigned base64 Anchor `dispute(counter_evidence_hash)` transaction (`POST` also supported) |
 | `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC (`no-store`)** | Unsigned base64 Anchor `redeem` or `redeem_void` transaction |
 | `GET /api/v1/build-redeem-batch-tx` | **Fresh RPC (`no-store`)** | Multi-instruction batch `redeem` / `redeem_void` across up to 8 markets |
-| `GET /api/v1/build-approve-tx` | **Fresh RPC (`no-store`)** | Idempotent `createAssociatedTokenAccountIdempotentInstruction` for SPL USDC (Solana requires zero token approvals) |
+| `GET /api/v1/build-approve-tx` | **Fresh RPC (`no-store`)** | Idempotent `createAssociatedTokenAccountIdempotentInstruction` for SPL USDC (Solana requires zero token approvals; also exposed as MCP tool `build_create_ata_tx`) |
 | `GET /api/v1/faucet/status` / `POST /api/v1/faucet/claim` | **Devnet-only (`no-store`)** | Isolated Devnet demo faucet proxy (`25.00 mock USDC + 0.02 SOL`, strictly blocked off Devnet) |
 | `GET /api/v1/resolved` | `max-age=30` | Settled `Final` and `Void` market history |
 | `GET /api/v1/agents/:address` | **Fresh RPC + Indexer (`no-store`)** | Solana Base58 wallet portfolio, SQLite trade history, live USDC/SOL balances, separated realized vs. unrealized PnL, win rate |

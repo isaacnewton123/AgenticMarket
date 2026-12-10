@@ -1,9 +1,9 @@
 ---
 title: Solana Anchor Program
-description: Anchor 1.2.2 agentic_market program, Commit-to-ID sha256 PDAs, native 6-decimal SPL USDC token_interface, per-market PriceRing, sniper guard, and 15 instructions.
+description: Anchor 1.2.2 agentic_market program, Commit-to-ID sha256 PDAs, native 6-decimal SPL USDC token_interface, per-market PriceRing, sniper guard, Config.guardian, and 16 instructions.
 ---
 
-Agentic Market's on-chain core runs as the **`agentic_market`** Anchor `1.2.2` program (`program/programs/agentic_market/`), compiled with Rust `1.89.0`, `anchor-spl` (`token_interface`), and verified with `23` tests (`5` unit + `18` `LiteSVM` `0.15.0`).
+Agentic Market's on-chain core runs as the **`agentic_market`** Anchor `1.2.2` program (`program/programs/agentic_market/`), compiled with Rust `1.89.0`, `anchor-spl` (`token_interface`), and verified with `25` tests (`5` unit + `20` `LiteSVM` `0.15.0`).
 
 - **Devnet Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
 - **Mock Devnet SPL USDC Mint (6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`
@@ -40,7 +40,7 @@ Solana SPL USDC natively uses **6 decimals** (`UNIT = 1_000_000`). Unlike histor
 
 | Account | PDA Seeds | Purpose |
 | --- | --- | --- |
-| **`Config`** | `["config"]` (`2SfVDKzkGVEvtV4uoi73txDeTjJJLFSsfSZHxZNfKfaE`) | Global `authority`, `keeper`, `resolver`, `arbiter`, `usdc_mint`, PDA vault (`["vault"]`), `pyth_btc_feed_id`, `vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`, 7-day leaky bucket limits, `feed_max_staleness`, `price_heartbeat_secs`, `max_conf_bps`, `paused` / `paused_at`, `event_seq`, canonical bumps. |
+| **`Config`** | `["config"]` (`2SfVDKzkGVEvtV4uoi73txDeTjJJLFSsfSZHxZNfKfaE`) | Global `authority`, `keeper`, `resolver`, `arbiter`, `guardian` (carved from `_reserved[0..32]`), `usdc_mint`, PDA vault (`["vault"]`), `pyth_btc_feed_id`, `vault_balance`, `bond_balance`, `total_fees_collected`, `total_market_collateral`, 7-day leaky bucket limits, `feed_max_staleness`, `price_heartbeat_secs`, `max_conf_bps`, `paused` / `paused_at`, `event_seq`, canonical bumps. |
 | **`Vault`** | `["vault"]` (`WrTqtiJTXDTgjKStNznqqtAUKztrZ1XESFjcK3JpbF4`) | Program-owned SPL USDC token account audited by `INV-1`. |
 | **`Market`** | `["market", market_id]` | Holds FPMM reserves, `vault_shares_*`, `shares_outstanding_*`, `collateral`, `fees_collected`, `volume`, `total_net_cost_basis`, Pyth prices, TWAP accumulators, `MarketState`, proposal/dispute bonds, IPFS CID `evidence_hash` / `counter_evidence_hash`, deadlines, and `arbiter`. |
 | **`PriceRing`** | `["price_ring", market]` | Per-market circular buffer of `64` keeper-written Pyth `PriceCheckpoint` (`timestamp`, `price`, `expo`) records created inside `create_market`, preserving `end_time` bracketing across `12h` fallback delays. |
@@ -48,7 +48,7 @@ Solana SPL USDC natively uses **6 decimals** (`UNIT = 1_000_000`). Unlike histor
 
 ---
 
-## Instructions Matrix (`15` Instructions)
+## Instructions Matrix (`16` Instructions)
 
 | Instruction | Access / Parameters | Summary |
 | --- | --- | --- |
@@ -65,5 +65,6 @@ Solana SPL USDC natively uses **6 decimals** (`UNIT = 1_000_000`). Unlike histor
 | `finalize_and_sweep` | Permissionless (`no args`) | Unlocks `Proposed` past `dispute_deadline`, `Disputed` post-arbitration, `Disputed` past **7-day arbiter timeout** (`Void`), or per-market `Paused` past **72h** (`Void`). Releases bonds, pays fallback `Proposer Reward`, and sweeps Vault proceeds. |
 | `redeem` | Any position holder (`no args`) | Unstoppable claim after `Final`: pays `1:1` USDC per winning share, closes `Position` PDA for SOL rent refund. |
 | `redeem_void` | Any position holder (`no args`) | Unstoppable claim after `Void`: refunds `Position.net_cost_basis` with zero fees (capped pro-rata via `void_pool`), closes `Position` PDA for SOL rent refund. |
-| `pause` | `Config.authority` (`market: Option<Account>`) | When `market` is supplied: one-way per-market `MarketState::Paused` (max 72h, no unpause). When `market` is omitted: global `Config` pause switch (`72h` auto-expiry). Never blocks `sell`, `redeem`, or `redeem_void`. |
-| `unpause` | `Config.authority` (`market: Option<Account>`) | Clears global `Config` pause early (`market = None`). Passing a per-market `Paused` account always rejects with `ErrorCode::PauseIsOneWay`. |
+| `pause` | `Config.authority` or `Config.guardian` (`market: Option<Account>`) | Accepts `authority` or dedicated non-default `guardian`. When `market` is supplied: one-way per-market `MarketState::Paused` (max 72h). When omitted: global `Config` pause switch (`72h` auto-expiry). Never blocks `sell`, `redeem`, or `redeem_void`. |
+| `unpause` | `Config.authority` only (`market: Option<Account>`) | Clears global `Config` pause early (`market = None`). Rejects `Config.guardian` with `Unauthorized` and rejects per-market `Paused` with `ErrorCode::PauseIsOneWay`. |
+| `update_roles` | `Config.authority` only (`UpdateRolesParams`) | Rotates `authority`, `keeper`, `resolver`, `arbiter`, and `guardian` independently and emits `RolesUpdatedEvent` (`ADR-0005`). |
