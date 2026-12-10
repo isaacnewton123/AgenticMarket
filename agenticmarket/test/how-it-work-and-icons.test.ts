@@ -78,6 +78,40 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     expect(resolvedSrc).not.toContain("surface-card brutal-press");
   });
 
+  it("places a decorative endless logo marquee between the landing hero and live markets", () => {
+    const homeSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/page.tsx"), "utf8");
+    const marqueeSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/home/LogoMarquee.tsx"),
+      "utf8",
+    );
+    const globalsSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/globals.css"), "utf8");
+
+    const heroIdx = homeSrc.indexOf("Guess if Bitcoin goes up or down.");
+    const marqueeIdx = homeSrc.indexOf("<LogoMarquee />");
+    const liveBoardIdx = homeSrc.indexOf("<HeroOrderBoard />");
+    expect(heroIdx).toBeGreaterThan(-1);
+    expect(marqueeIdx).toBeGreaterThan(heroIdx);
+    expect(liveBoardIdx).toBeGreaterThan(marqueeIdx);
+
+    for (const brand of [
+      "claude",
+      "muse",
+      "grok",
+      "grok-bot",
+      "cursor",
+      "openai",
+      "openclaw",
+      "phantom",
+      "coinbase",
+      "mcp",
+    ]) {
+      expect(marqueeSrc).toContain(`brand: "${brand}"`);
+    }
+    expect(marqueeSrc).toContain("AiBrandIcon");
+    expect(marqueeSrc).not.toMatch(/<button|<Link|<a\b|brutal-press|hover:-translate/i);
+    expect(globalsSrc).toContain("@keyframes brutal-marquee");
+  });
+
   it("covers the 5-step /how-it-work flow with Phantom, Coinbase, Muse, Grok, Claude, and @lobehub/icons", () => {
     const pageSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/how-it-work/page.tsx"), "utf8");
     const aliasSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/how-it-works/page.tsx"), "utf8");
@@ -94,7 +128,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     expect(pageSrc).toContain("https://docs.phantom.com/phantom-mcp-server/account-types");
     expect(pageSrc).toContain("https://docs.cdp.coinbase.com/x402/agentic-accounts/overview");
     expect(pageSrc).toContain("https://muse.ai");
-    expect(pageSrc).toContain("MetaMask");
+    expect(pageSrc).not.toContain("MetaMask");
     expect(pageSrc).toContain("Claude");
     expect(pageSrc).toContain("Grok");
     expect(pageSrc).toContain("/faucet");

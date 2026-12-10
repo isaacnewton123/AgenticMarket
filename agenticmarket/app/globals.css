@@ -230,6 +230,25 @@ h6 {
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes brutal-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+.animate-brutal-marquee {
+  animation: brutal-marquee 30s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-brutal-marquee {
+    animation: none;
+  }
+}
+
 /* Chunky Neobrutalism scrollbars */
 * {
   scrollbar-width: thin;
