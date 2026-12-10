@@ -15,7 +15,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuActivity, LuChartCandlestick, LuTrendingUp } from "react-icons/lu";
 import { API_BASE_URL, fetchMarketHistory, fetchMarketPriceFeed } from "../../lib/api";
-import { formatProbPercent } from "../../lib/format";
+import { formatProbPercent, truncatePrice8ToNumber } from "../../lib/format";
 import type {
   CandleInterval,
   HistoryTimeframe,
@@ -70,6 +70,8 @@ function normalizePoints(points: ProbabilityPoint[]): ProbabilityPoint[] {
 export function MarketCharts({ market, initialHistory, initialPriceFeed }: MarketChartsProps) {
   const { theme } = useTheme();
   const isPriceMarket = market.marketType <= 1 && market.marketKey.startPrice !== "0";
+  const isMarketLive = market.status === "active";
+  const isSettled = market.status === "final" || market.status === "void";
   const symbolLabel = market.assetSymbol ? `${market.assetSymbol}/USD` : "BTC/USD";
 
   const [activeTab, setActiveTab] = useState<"price" | "odds">(isPriceMarket ? "price" : "odds");
@@ -106,7 +108,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
     oddsPointsRef.current = oddsPoints;
   }, [oddsPoints]);
 
-  // Poll live price feed every 3 seconds when viewing Live BTC/USD tab
+  // Poll live price feed every 3 seconds when viewing Live BTC/USD tab on non-settled markets
   useEffect(() => {
     if (!isPriceMarket || activeTab !== "price") return;
     let cancelled = false;
@@ -119,6 +121,11 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
     };
 
     void load();
+    if (!isMarketLive) {
+      return () => {
+        cancelled = true;
+      };
+    }
     const timer = window.setInterval(() => {
       void load();
     }, 3_000);
@@ -127,7 +134,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [isPriceMarket, activeTab, market.marketId, interval]);
+  }, [isPriceMarket, isMarketLive, activeTab, market.marketId, interval]);
 
   // Refetch probability history when timeframe changes
   useEffect(() => {
@@ -145,8 +152,9 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
     };
   }, [activeTab, market.marketId, timeframe]);
 
-  // Subscribe to SSE `price.updated` ticks so Market Odds chart updates live
+  // Subscribe to SSE `price.updated` ticks while market is non-settled
   useEffect(() => {
+    if (isSettled) return;
     const es = new EventSource(`${API_BASE_URL}/api/v1/stream?marketId=${market.marketId}`);
     const onPrice = (ev: MessageEvent) => {
       try {
@@ -171,7 +179,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
       es.removeEventListener("price.updated", onPrice);
       es.close();
     };
-  }, [market.marketId]);
+  }, [market.marketId, isSettled]);
 
   const palette = useMemo(
     () =>
@@ -258,7 +266,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
         priceAreaSeriesRef.current = series;
       }
 
-      const targetNum = Number(BigInt(market.marketKey.startPrice)) / 1e8;
+      const targetNum = truncatePrice8ToNumber(market.marketKey.startPrice);
       const activeSeries = candleSeriesRef.current ?? priceAreaSeriesRef.current;
       if (activeSeries && targetNum > 0) {
         activeSeries.createPriceLine({
@@ -444,7 +452,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
     chartRef.current?.timeScale().fitContent();
   }, [activeTab, oddsPoints]);
 
-  const targetNum = isPriceMarket ? Number(BigInt(market.marketKey.startPrice)) / 1e8 : 0;
+  const targetNum = isPriceMarket ? truncatePrice8ToNumber(market.marketKey.startPrice) : 0;
   const displayPrice = hoveredPrice?.price ?? priceFeed?.currentPrice ?? targetNum;
   const deltaUsd = displayPrice - targetNum;
   const deltaPct = targetNum > 0 ? (deltaUsd / targetNum) * 100 : 0;
@@ -479,7 +487,7 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
                 }`}
               >
                 <LuChartCandlestick className="h-3.5 w-3.5" />
-                <span>Live {symbolLabel}</span>
+                <span>{isMarketLive ? `Live ${symbolLabel}` : symbolLabel}</span>
               </button>
               <button
                 type="button"
@@ -598,10 +606,16 @@ export function MarketCharts({ market, initialHistory, initialPriceFeed }: Marke
                 {formatUsdPrice(deltaUsd)} ({isAboveTarget ? "+" : ""}
                 {deltaPct.toFixed(2)}%) vs Target
               </span>
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-base border-2 border-border bg-chart-3 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-black whitespace-nowrap">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-black" />
-                LIVE
-              </span>
+              {isMarketLive ? (
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-base border-2 border-border bg-chart-3 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-black whitespace-nowrap">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-black" />
+                  LIVE
+                </span>
+              ) : (
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-base border-2 border-border bg-elevated px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-foreground whitespace-nowrap">
+                  {isSettled ? "SETTLED" : "CLOSED"}
+                </span>
+              )}
             </div>
 
             <div className="font-mono text-xs font-bold text-ink-secondary">

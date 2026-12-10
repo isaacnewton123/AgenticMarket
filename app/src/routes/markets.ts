@@ -16,7 +16,7 @@ export function createMarketsRoutes(service: ReadLayerService) {
     .get(
       "/api/v1/markets",
       ({ query, set }) => {
-        set.headers["cache-control"] = "public, max-age=3, stale-while-revalidate=5";
+        set.headers["cache-control"] = "no-store";
         try {
           return service.listMarkets({
             status: query.status,

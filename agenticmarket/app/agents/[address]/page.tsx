@@ -23,7 +23,100 @@ import {
   isValidSolanaAddress,
   truncateAddress,
 } from "../../../lib/format";
-import type { AddressString } from "../../../lib/types";
+import type { AddressString, AgentActivePosition } from "../../../lib/types";
+
+function PositionsTableCard({
+  title,
+  subtitle,
+  positions,
+  emptyText,
+  valueHeader = "Current Value",
+}: {
+  title: string;
+  subtitle?: string;
+  positions: AgentActivePosition[];
+  emptyText: string;
+  valueHeader?: string;
+}) {
+  return (
+    <Card className="min-w-0 bg-secondary-background">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>{title}</CardTitle>
+          {subtitle ? <span className="text-xs text-ink-muted">{subtitle}</span> : null}
+        </div>
+      </CardHeader>
+      <CardContent>
+        {positions.length === 0 ? (
+          <p className="rounded-base border-2 border-border p-8 text-center text-sm font-medium text-ink-muted">
+            {emptyText}
+          </p>
+        ) : (
+          <Table className="min-w-[680px] tabular-nums">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Market</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Outcome 1</TableHead>
+                <TableHead className="text-right">Outcome 2</TableHead>
+                <TableHead className="text-right">Cost Basis</TableHead>
+                <TableHead className="text-right">{valueHeader}</TableHead>
+                <TableHead className="text-right">Est. PnL</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {positions.map((pos) => {
+                const currentValue = pos.currentValueUnits ?? pos.netCostBasisUnits;
+                const posUnrealized = BigInt(
+                  pos.unrealizedPnlUnits ??
+                    (BigInt(currentValue) - BigInt(pos.netCostBasisUnits)).toString(),
+                );
+                return (
+                  <TableRow key={pos.marketId}>
+                    <TableCell>
+                      <Link
+                        href={`/market/${pos.marketId}`}
+                        className="font-bold text-foreground hover:text-main hover:underline"
+                      >
+                        {pos.title}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={pos.status} />
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-bold text-up">
+                      {formatUnits(pos.shares0Units)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-bold text-down">
+                      {formatUnits(pos.shares1Units)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-semibold text-foreground">
+                      {formatUsdc(pos.netCostBasisUnits)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-semibold text-foreground">
+                      {formatUsdc(currentValue)}
+                    </TableCell>
+                    <TableCell
+                      className={`text-right font-mono font-bold ${
+                        posUnrealized > 0n
+                          ? "text-up"
+                          : posUnrealized < 0n
+                            ? "text-down"
+                            : "text-ink-secondary"
+                      }`}
+                    >
+                      {formatUsdc(posUnrealized, { signed: true })}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 async function AgentPortfolioContent({
   paramsPromise,
@@ -51,16 +144,23 @@ async function AgentPortfolioContent({
   }
 
   const p = res.data;
+  const awaitingSettlementPositions = p.awaitingSettlementPositions ?? [];
+  const claimablePositions = p.claimablePositions ?? [];
+  const openCount = p.activePositions.length + awaitingSettlementPositions.length;
   const pnlPositive = BigInt(p.realizedPnlUnits) >= 0n;
-  const totalOpenBasis = p.activePositions.reduce(
+  const computedBasis = [...p.activePositions, ...awaitingSettlementPositions].reduce(
     (acc, pos) => acc + BigInt(pos.netCostBasisUnits),
     0n,
   );
+  const totalOpenBasis = BigInt(p.openCostBasisUnits ?? computedBasis.toString());
   const openPositionsValue = BigInt(p.openPositionsValueUnits ?? totalOpenBasis.toString());
   const unrealizedPnl = BigInt(
     p.unrealizedPnlUnits ?? (openPositionsValue - totalOpenBasis).toString(),
   );
   const unrealizedPositive = unrealizedPnl >= 0n;
+  const openReturnBps =
+    totalOpenBasis > 0n ? Number((unrealizedPnl * 10_000n) / totalOpenBasis) : null;
+  const settledCount = p.settledMarketsCount ?? 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -89,7 +189,7 @@ async function AgentPortfolioContent({
             <div className="flex min-h-6 items-center justify-between gap-2">
               <p className="font-base text-sm text-ink-secondary">Open Positions Value</p>
               <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-3 px-2 py-0.5 text-xs font-bold text-black whitespace-nowrap">
-                {p.activePositions.length} Active
+                {openCount} Open
               </span>
             </div>
             <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
@@ -116,7 +216,7 @@ async function AgentPortfolioContent({
             <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatUsdc(p.realizedPnlUnits, { signed: true })}
             </p>
-            <p className="text-xs text-ink-muted">Settled &amp; closed positions</p>
+            <p className="text-xs text-ink-muted">Settled &amp; closed positions only</p>
           </CardContent>
         </Card>
 
@@ -126,16 +226,22 @@ async function AgentPortfolioContent({
               <p className="font-base text-sm text-ink-secondary">Unrealized PnL</p>
               <span
                 className={`inline-flex w-fit items-center rounded-base border-2 border-border px-2 py-0.5 text-xs font-bold whitespace-nowrap ${
-                  unrealizedPositive ? "bg-chart-4 text-black" : "bg-chart-2 text-white"
+                  openReturnBps === null
+                    ? "bg-background text-foreground"
+                    : unrealizedPositive
+                      ? "bg-chart-4 text-black"
+                      : "bg-chart-2 text-white"
                 }`}
               >
-                {unrealizedPositive ? "Mark +" : "Mark -"}
+                {openReturnBps === null
+                  ? "No Open Trades"
+                  : `${formatBps(openReturnBps, { signed: true })} Open`}
               </span>
             </div>
             <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
               {formatUsdc(unrealizedPnl, { signed: true })}
             </p>
-            <p className="text-xs text-ink-muted">Live spot value vs cost basis</p>
+            <p className="text-xs text-ink-muted">Live market value vs open cost</p>
           </CardContent>
         </Card>
 
@@ -148,89 +254,48 @@ async function AgentPortfolioContent({
               </span>
             </div>
             <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
-              {formatBps(p.winRateBps)}
+              {p.winRateBps === null ? "—" : formatBps(p.winRateBps)}
             </p>
-            <p className="text-xs text-ink-muted">Across settled markets</p>
+            <p className="text-xs text-ink-muted">
+              {settledCount > 0 ? `${settledCount} settled markets` : "No settled markets yet"}
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      <RedeemBatchHandoff address={p.address as AddressString} />
+      <RedeemBatchHandoff
+        address={p.address as AddressString}
+        marketIds={claimablePositions.map((c) => c.marketId)}
+      />
 
-      {/* Open Positions */}
-      <Card className="min-w-0 bg-secondary-background">
-        <CardHeader>
-          <CardTitle>Open Positions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {p.activePositions.length === 0 ? (
-            <p className="rounded-base border-2 border-border p-8 text-center text-sm font-medium text-ink-muted">
-              No open positions for this wallet.
-            </p>
-          ) : (
-            <Table className="min-w-[680px] tabular-nums">
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Market</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Yes Shares</TableHead>
-                  <TableHead className="text-right">No Shares</TableHead>
-                  <TableHead className="text-right">Cost Basis</TableHead>
-                  <TableHead className="text-right">Current Value</TableHead>
-                  <TableHead className="text-right">Unrealized PnL</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {p.activePositions.map((pos) => {
-                  const currentValue = pos.currentValueUnits ?? pos.netCostBasisUnits;
-                  const posUnrealized = BigInt(
-                    pos.unrealizedPnlUnits ??
-                      (BigInt(currentValue) - BigInt(pos.netCostBasisUnits)).toString(),
-                  );
-                  return (
-                    <TableRow key={pos.marketId}>
-                      <TableCell>
-                        <Link
-                          href={`/market/${pos.marketId}`}
-                          className="font-bold text-foreground hover:text-main hover:underline"
-                        >
-                          {pos.title}
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={pos.status} />
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-bold text-up">
-                        {formatUnits(pos.shares0Units)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-bold text-down">
-                        {formatUnits(pos.shares1Units)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-semibold text-foreground">
-                        {formatUsdc(pos.netCostBasisUnits)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-semibold text-foreground">
-                        {formatUsdc(currentValue)}
-                      </TableCell>
-                      <TableCell
-                        className={`text-right font-mono font-bold ${
-                          posUnrealized > 0n
-                            ? "text-up"
-                            : posUnrealized < 0n
-                              ? "text-down"
-                              : "text-ink-secondary"
-                        }`}
-                      >
-                        {formatUsdc(posUnrealized, { signed: true })}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      {/* Open Active Positions */}
+      <PositionsTableCard
+        title="Open Positions"
+        subtitle="Tradable before cutoff"
+        positions={p.activePositions}
+        emptyText="No open active positions for this wallet."
+      />
+
+      {/* Awaiting Settlement Positions */}
+      {awaitingSettlementPositions.length > 0 && (
+        <PositionsTableCard
+          title="Awaiting Settlement"
+          subtitle="Closed or in public dispute window"
+          positions={awaitingSettlementPositions}
+          emptyText="No positions awaiting settlement."
+        />
+      )}
+
+      {/* Claimable Settled / Refund Positions */}
+      {claimablePositions.length > 0 && (
+        <PositionsTableCard
+          title="Claimable Winnings &amp; Refunds"
+          subtitle="Finalized on-chain — ready to redeem 1:1 in USDC"
+          positions={claimablePositions}
+          emptyText="No claimable payouts."
+          valueHeader="Claimable Payout"
+        />
+      )}
 
       {/* Recent Trades */}
       <Card className="min-w-0 bg-secondary-background">

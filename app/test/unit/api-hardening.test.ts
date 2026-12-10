@@ -106,7 +106,7 @@ describe("Solana API Hardening, OpenAPI 3.1, Scalar /docs, /llms.txt & Rate Limi
 
     const marketsRes = await app.handle(new Request("http://localhost/api/v1/markets"));
     expect(marketsRes.status).toBe(200);
-    expect(marketsRes.headers.get("cache-control")).toContain("max-age=3");
+    expect(marketsRes.headers.get("cache-control")).toBe("no-store");
 
     const approveRes = await app.handle(
       new Request(

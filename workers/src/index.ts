@@ -1,6 +1,6 @@
 import { loadWorkerConfig, type WorkerMode } from "./config/env.ts";
 import { createWorkerRpcPool, parseSolanaKeypair } from "./lib/rpc-pool.ts";
-import { DraftVetoQueue, runResolverTick } from "./services/curator-resolver.ts";
+import { DraftVetoQueue, runCuratorTick, runResolverTick } from "./services/curator-resolver.ts";
 import {
   createRpcFaucetChainAdapter,
   DemoFaucetService,
@@ -155,20 +155,18 @@ async function run() {
     return;
   }
 
-  if (mode === "resolver" || mode === "curator") {
+  if (mode === "resolver") {
     const resolverKeypair = config.resolverKeypairRaw
       ? parseSolanaKeypair(config.resolverKeypairRaw)
       : null;
     if (!dryRun && !resolverKeypair) {
-      throw new Error(`RESOLVER_KEYPAIR is required in --mode=${mode} (unless --dry-run).`);
+      throw new Error("RESOLVER_KEYPAIR is required in --mode=resolver (unless --dry-run).");
     }
-    const queue = new DraftVetoQueue();
     console.log(
       JSON.stringify({
         type: "RESOLVER_READY",
         mode,
         llmTiersConfigured: config.llmTiers.map((t) => t.name),
-        queuedDrafts: queue.list().length,
       }),
     );
 
@@ -180,6 +178,46 @@ async function run() {
         dryRun,
       });
       console.log(JSON.stringify({ type: "RESOLVER_TICK", ...res }));
+    };
+
+    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
+    return;
+  }
+
+  if (mode === "curator") {
+    const authorityKeypair = config.authorityKeypairRaw
+      ? parseSolanaKeypair(config.authorityKeypairRaw)
+      : null;
+    const resolverKeypair = config.resolverKeypairRaw
+      ? parseSolanaKeypair(config.resolverKeypairRaw)
+      : authorityKeypair;
+    if (!dryRun && !authorityKeypair && !resolverKeypair) {
+      throw new Error(
+        "AUTHORITY_KEYPAIR or RESOLVER_KEYPAIR is required in --mode=curator (unless --dry-run).",
+      );
+    }
+    const queue = new DraftVetoQueue();
+    console.log(
+      JSON.stringify({
+        type: "CURATOR_READY",
+        mode,
+        metadataPath: config.marketMetadataPath,
+        specsPath: config.curatorSpecsPath,
+        llmTiersConfigured: config.llmTiers.map((t) => t.name),
+        queuedDrafts: queue.list().length,
+      }),
+    );
+
+    const tick = async () => {
+      const res = await runCuratorTick({
+        rpcPool,
+        config,
+        authorityKeypair,
+        resolverKeypair,
+        queue,
+        dryRun,
+      });
+      console.log(JSON.stringify({ type: "CURATOR_TICK", ...res }));
     };
 
     await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });

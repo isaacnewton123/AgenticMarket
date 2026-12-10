@@ -1,16 +1,20 @@
 import type { AppConfig } from "../config/env.ts";
 import {
+  buildDefaultTitleAndRules,
   deriveStatusLabel,
   type HistoryTimeframe,
   type IndexedMarket,
   type MarketCategory,
   type MarketStatusLabel,
   type MarketStore,
+  truncatePrice8ToNumber,
 } from "../indexer/store.ts";
 import { RISK_AND_GOVERNANCE_DISCLOSURE } from "../lib/disclosures.ts";
 import {
   applySlippage,
   calcVoidPayout,
+  evaluateOracleSniperGuard,
+  MAX_U64,
   MIN_TRADE_AMOUNT,
   PRICE_SCALE,
   quoteBinaryBuy,
@@ -19,6 +23,7 @@ import {
 } from "../lib/math.ts";
 import { type CandleInterval, fetchMarketPriceFeed } from "../lib/price-feed.ts";
 import {
+  computeLiveTwap0,
   fetchLivePythSpotUsd,
   fetchLiveSolanaMarketSnapshot,
   type LiveSolanaMarketSnapshot,
@@ -28,10 +33,23 @@ import {
 } from "../lib/solana.ts";
 import {
   buildUnsignedCreateUsdcAtaTransaction,
+  buildUnsignedDisputeTransaction,
   buildUnsignedRedeemTransaction,
   buildUnsignedTradeTransaction,
+  type MarketKeyJson,
 } from "../lib/tx-builder.ts";
-import { isValidSolanaAddress, OUTCOME_UP, PAUSE_EXPIRY_SEC } from "../solana/program.ts";
+import {
+  decodeMarketAccount,
+  deriveMarketPda,
+  isValidMarketIdHex,
+  isValidSolanaAddress,
+  MAX_EVIDENCE_LEN,
+  normalizePythPrice8,
+  OUTCOME_NONE,
+  OUTCOME_UP,
+  PAUSE_EXPIRY_SEC,
+  parsePythPriceUpdateV2,
+} from "../solana/program.ts";
 
 export class ReadLayerError extends Error {
   readonly httpStatus: number;
@@ -81,7 +99,45 @@ export class ReadLayerService {
     this.store = params.store;
   }
 
+  private assertValidSolanaPubkey(address: string, field = "address"): void {
+    if (!isValidSolanaAddress(address)) {
+      throw new ReadLayerError(
+        400,
+        "INVALID_SOLANA_ADDRESS",
+        `Invalid 32-byte Solana Base58 ${field}.`,
+        { [field]: address },
+      );
+    }
+  }
+
+  private assertValidMarketId(marketId: string): void {
+    if (!isValidMarketIdHex(marketId)) {
+      throw new ReadLayerError(
+        400,
+        "VALIDATION_ERROR",
+        `Invalid 32-byte hex marketId: ${marketId}`,
+        { marketId },
+      );
+    }
+  }
+
+  private parseUint64Param(raw: string, field = "amount"): bigint {
+    if (!/^[0-9]+$/.test(raw)) {
+      throw new ReadLayerError(400, "VALIDATION_ERROR", `${field} must be a non-negative integer.`);
+    }
+    const val = BigInt(raw);
+    if (val > MAX_U64) {
+      throw new ReadLayerError(
+        400,
+        "VALIDATION_ERROR",
+        `${field} exceeds unsigned 64-bit maximum.`,
+      );
+    }
+    return val;
+  }
+
   private requireMarket(marketId: string): IndexedMarket {
+    this.assertValidMarketId(marketId);
     const market = this.store.getMarket(marketId);
     if (!market) {
       throw new ReadLayerError(404, "MARKET_NOT_FOUND", `Market ${marketId} was not found.`, {
@@ -89,6 +145,93 @@ export class ReadLayerService {
       });
     }
     return market;
+  }
+
+  private async ensureMarket(marketId: string): Promise<IndexedMarket> {
+    this.assertValidMarketId(marketId);
+    const existing = this.store.getMarket(marketId);
+    if (existing) return existing;
+
+    try {
+      const marketPda = deriveMarketPda(this.config.programId, marketId).toBase58();
+      const [slot, info] = await Promise.all([
+        this.client.getSlot().catch(() => 0),
+        this.client.getAccountInfo(marketPda),
+      ]);
+      if (info) {
+        const decoded = decodeMarketAccount(marketPda, info.data);
+        const startPrice8 =
+          decoded.startPrice > 0n
+            ? normalizePythPrice8(decoded.startPrice, decoded.startPriceExpo)
+            : 0n;
+        const marketKey: MarketKeyJson = {
+          marketType: decoded.marketType,
+          outcomeCount: 2,
+          startTime: decoded.startTime,
+          cutoffTime: decoded.cutoffTime,
+          estimatedEndTime: decoded.endTime,
+          disputeWindow: decoded.disputeWindow,
+          sourceTimeout: decoded.sourceTimeout,
+          twapWindow: decoded.twapWindow,
+          seed: decoded.seedUnits.toString(),
+          maxPosition: decoded.maxPositionUnits.toString(),
+          initialProbBps: [decoded.initialProbUpBps, 10_000 - decoded.initialProbUpBps, 0, 0, 0],
+          startPrice: startPrice8.toString(),
+          rulesHash: decoded.rulesHash,
+        };
+        const defaults = buildDefaultTitleAndRules(marketKey);
+        const spot = spotPricesBinary(decoded.reserveUpUnits, decoded.reserveDownUnits);
+        const nowSec = Math.floor(Date.now() / 1000);
+        const twap0 = computeLiveTwap0(decoded, nowSec);
+        const statusCode = marketStateToStatusCode(decoded.state);
+        const hydrated: IndexedMarket = {
+          marketId: decoded.marketId,
+          marketPda,
+          engine: "binary",
+          engineAddress: this.config.programId,
+          marketType: decoded.marketType,
+          title: defaults.title,
+          category: defaults.category,
+          iconKey: defaults.iconKey,
+          imageUrl: defaults.imageUrl,
+          assetSymbol: defaults.assetSymbol,
+          outcomes: defaults.outcomes,
+          marketKey,
+          statusCode,
+          pauseTime: decoded.pauseTime,
+          reservesUnits: [decoded.reserveUpUnits, decoded.reserveDownUnits],
+          vaultSharesUnits: [decoded.vaultSharesUpUnits, decoded.vaultSharesDownUnits],
+          collateralUnits: decoded.collateralUnits,
+          feeAccUnits: decoded.feesCollectedUnits,
+          volume24hUnits: decoded.volumeUnits,
+          voidPoolUnits: decoded.voidPoolUnits,
+          voidTotalBasisUnits: decoded.voidTotalBasisUnits,
+          spotPrices: spot,
+          twapPrices: [twap0, PRICE_SCALE - twap0],
+          outcome: decoded.resolvedOutcome !== OUTCOME_NONE ? decoded.resolvedOutcome : null,
+          endPrice:
+            decoded.endPrice > 0n
+              ? normalizePythPrice8(decoded.endPrice, decoded.startPriceExpo)
+              : null,
+          frozenTwap0: decoded.frozenTwapUp > 0n ? decoded.frozenTwapUp : null,
+          voidReason: statusCode === 6 ? (decoded.isRapidVoid ? 1 : 0) : null,
+          sweptToVaultUnits: null,
+          resolution: null,
+          rules: defaults.rules,
+          createdBlock: BigInt(slot),
+          createdAt: decoded.startTime,
+          settledAt: statusCode === 5 || statusCode === 6 ? decoded.twapLastTs || nowSec : null,
+        };
+        this.store.upsertMarket(hydrated);
+        return hydrated;
+      }
+    } catch {
+      // Fall through to 404 when RPC lookup does not locate PDA
+    }
+
+    throw new ReadLayerError(404, "MARKET_NOT_FOUND", `Market ${marketId} was not found.`, {
+      marketId,
+    });
   }
 
   listMarkets(query: {
@@ -101,16 +244,24 @@ export class ReadLayerService {
     cursor?: string;
   }) {
     assertBinaryEngine(query.engine);
+    if (query.cursor !== undefined && !/^[0-9]+$/.test(query.cursor)) {
+      throw new ReadLayerError(
+        400,
+        "VALIDATION_ERROR",
+        "cursor must be a non-negative integer string.",
+      );
+    }
     const { items, nextCursor } = this.store.listMarkets(query);
     const nowSec = Math.floor(Date.now() / 1000);
     return {
       items: items.map((m) => this.store.formatMarketSummary(m, nowSec)),
       nextCursor,
+      meta: this.store.getMarketStats(nowSec),
     };
   }
 
   async getMarketDetail(marketId: string) {
-    const market = this.requireMarket(marketId);
+    const market = await this.ensureMarket(marketId);
     let snapshot: LiveSolanaMarketSnapshot;
     try {
       snapshot = await fetchLiveSolanaMarketSnapshot({
@@ -177,7 +328,7 @@ export class ReadLayerService {
     fullExit?: boolean;
     address?: string;
   }) {
-    const market = this.requireMarket(params.marketId);
+    const market = await this.ensureMarket(params.marketId);
     if (params.side !== 0 && params.side !== 1) {
       throw new ReadLayerError(
         400,
@@ -203,8 +354,8 @@ export class ReadLayerService {
         "amount is required unless action=sell and fullExit=true.",
       );
     }
-    if (params.address && !isValidSolanaAddress(params.address)) {
-      throw new ReadLayerError(400, "VALIDATION_ERROR", "Invalid Solana Base58 wallet address.");
+    if (params.address !== undefined) {
+      this.assertValidSolanaPubkey(params.address);
     }
 
     let snapshot: LiveSolanaMarketSnapshot;
@@ -273,7 +424,7 @@ export class ReadLayerService {
       inputUnits = heldShares;
       fullExitApplied = true;
     } else {
-      inputUnits = BigInt(params.amount ?? "0");
+      inputUnits = this.parseUint64Param(params.amount ?? "0", "amount");
       if (inputUnits <= 0n) {
         throw new ReadLayerError(400, "VALIDATION_ERROR", "amount must be greater than zero.");
       }
@@ -287,37 +438,141 @@ export class ReadLayerService {
       }
     }
 
-    const quote =
-      params.action === "buy"
-        ? quoteBinaryBuy({
-            reserve0: snapshot.market.reserveUpUnits,
-            reserve1: snapshot.market.reserveDownUnits,
-            side,
-            collateralIn: inputUnits,
-            marketType: market.marketKey.marketType,
-            startTime: BigInt(market.marketKey.startTime),
-            cutoffTime: BigInt(market.marketKey.cutoffTime),
-            nowTs,
-          })
-        : quoteBinarySell({
-            reserve0: snapshot.market.reserveUpUnits,
-            reserve1: snapshot.market.reserveDownUnits,
-            side,
-            sharesIn: inputUnits,
-            marketType: market.marketKey.marketType,
-            startTime: BigInt(market.marketKey.startTime),
-            cutoffTime: BigInt(market.marketKey.cutoffTime),
-            nowTs,
-          });
+    const maxPos = snapshot.market.maxPositionUnits;
+    const currentBasis = snapshot.position?.netCostBasisUnits ?? 0n;
+    const remainingQuotaUnits = maxPos > currentBasis ? maxPos - currentBasis : 0n;
+
+    let surgeFeeBps = 0n;
+    if (params.action === "buy") {
+      if (inputUnits < MIN_TRADE_AMOUNT) {
+        throw new ReadLayerError(
+          422,
+          "BELOW_MIN_TRADE",
+          "Minimum trade size is 1.00 USDC (1000000 units).",
+          { inputUnits: inputUnits.toString(), minTradeUnits: MIN_TRADE_AMOUNT.toString() },
+        );
+      }
+      if (inputUnits > remainingQuotaUnits) {
+        throw new ReadLayerError(
+          422,
+          "MAX_POSITION_EXCEEDED",
+          "Buy amount exceeds remaining per-market maxPosition cap.",
+          {
+            inputUnits: inputUnits.toString(),
+            maxPositionUnits: maxPos.toString(),
+            remainingQuotaUnits: remainingQuotaUnits.toString(),
+          },
+        );
+      }
+
+      if (market.marketKey.marketType <= 1 && snapshot.market.startPrice > 0n) {
+        const pythInfo = await this.client
+          .getAccountInfo(this.config.pythBtcUsdFeed)
+          .catch(() => null);
+        if (pythInfo) {
+          try {
+            const pyth = parsePythPriceUpdateV2(pythInfo.data, pythInfo.owner.toBase58());
+            const maxStale = Math.max(
+              snapshot.config.feedMaxStalenessSec,
+              snapshot.config.priceHeartbeatSecs * 2,
+            );
+            const age = snapshot.blockTimestamp - pyth.publishTime;
+            if (pyth.price > 0n && age <= maxStale && pyth.publishTime > 0) {
+              const guard = evaluateOracleSniperGuard({
+                marketType: market.marketKey.marketType,
+                side,
+                reserve0: snapshot.market.reserveUpUnits,
+                reserve1: snapshot.market.reserveDownUnits,
+                startPrice: snapshot.market.startPrice,
+                startExpo: snapshot.market.startPriceExpo,
+                livePrice: pyth.price,
+                liveExpo: pyth.exponent,
+                startTime: BigInt(market.marketKey.startTime),
+                endTime: BigInt(market.marketKey.estimatedEndTime),
+                nowTs,
+              });
+              if (!guard.allowed) {
+                throw new ReadLayerError(
+                  422,
+                  "ORACLE_PRICE_DIVERGENCE",
+                  "Pool odds lag live Pyth BTC/USD fair probability beyond the 25% sniper circuit breaker.",
+                  {
+                    lagBps: Number(guard.lagBps),
+                    fairProbBps: Number(guard.fairProbBps),
+                    spotProbBps: Number(guard.spotProbBps),
+                  },
+                );
+              }
+              surgeFeeBps = guard.surgeFeeBps;
+            }
+          } catch (err) {
+            if (err instanceof ReadLayerError) throw err;
+          }
+        }
+      }
+    } else {
+      if (params.address && snapshot.position !== null && inputUnits > heldShares) {
+        throw new ReadLayerError(
+          422,
+          "INSUFFICIENT_SHARES",
+          "Requested sell shares exceed wallet position balance.",
+          { inputUnits: inputUnits.toString(), heldSharesUnits: heldShares.toString() },
+        );
+      }
+    }
+
+    let quote: ReturnType<typeof quoteBinaryBuy>;
+    if (params.action === "buy") {
+      quote = quoteBinaryBuy({
+        reserve0: snapshot.market.reserveUpUnits,
+        reserve1: snapshot.market.reserveDownUnits,
+        side,
+        collateralIn: inputUnits,
+        marketType: market.marketKey.marketType,
+        startTime: BigInt(market.marketKey.startTime),
+        cutoffTime: BigInt(market.marketKey.cutoffTime),
+        nowTs,
+        surgeFeeBps,
+      });
+    } else {
+      try {
+        quote = quoteBinarySell({
+          reserve0: snapshot.market.reserveUpUnits,
+          reserve1: snapshot.market.reserveDownUnits,
+          side,
+          sharesIn: inputUnits,
+          marketType: market.marketKey.marketType,
+          startTime: BigInt(market.marketKey.startTime),
+          cutoffTime: BigInt(market.marketKey.cutoffTime),
+          nowTs,
+        });
+      } catch {
+        throw new ReadLayerError(
+          422,
+          "POOL_LIQUIDITY_EXCEEDED",
+          "Sell size exceeds available pool reserve depth.",
+          { inputUnits: inputUnits.toString() },
+        );
+      }
+    }
 
     const minTradeOk =
       params.action === "buy"
         ? inputUnits >= MIN_TRADE_AMOUNT
         : fullExitApplied || quote.estimatedOutUnits + quote.feeUnits >= MIN_TRADE_AMOUNT;
 
-    const maxPos = snapshot.market.maxPositionUnits;
-    const currentBasis = snapshot.position?.netCostBasisUnits ?? 0n;
-    const remainingQuotaUnits = maxPos > currentBasis ? maxPos - currentBasis : 0n;
+    if (!minTradeOk) {
+      throw new ReadLayerError(
+        422,
+        "BELOW_MIN_TRADE",
+        "Sell output is below 1.00 USDC minimum (use fullExit=true with address to close residual shares).",
+        {
+          inputUnits: inputUnits.toString(),
+          estimatedGrossUnits: (quote.estimatedOutUnits + quote.feeUnits).toString(),
+          minTradeUnits: MIN_TRADE_AMOUNT.toString(),
+        },
+      );
+    }
 
     // SPL Token has no ERC-20 approve() spender allowance; check USDC ATA existence & balance instead
     const usdcBalanceOk =
@@ -443,6 +698,7 @@ export class ReadLayerService {
       side: q.side,
       inputUnits,
       minOutUnits,
+      pythPriceUpdate: q._marketKey.marketType <= 1 ? this.config.pythBtcUsdFeed : null,
       recentBlockhash: recentBlockhash.blockhash,
     });
 
@@ -475,11 +731,123 @@ export class ReadLayerService {
     };
   }
 
-  async buildRedeemTx(params: { marketId: string; address: string }) {
-    const market = this.requireMarket(params.marketId);
-    if (!isValidSolanaAddress(params.address)) {
-      throw new ReadLayerError(400, "VALIDATION_ERROR", "Invalid Solana Base58 wallet address.");
+  async buildDisputeTx(params: { marketId: string; address: string; evidenceHash: string }) {
+    const market = await this.ensureMarket(params.marketId);
+    this.assertValidSolanaPubkey(params.address);
+    const evidenceHash = params.evidenceHash.trim();
+    if (!evidenceHash || Buffer.byteLength(evidenceHash, "utf8") > MAX_EVIDENCE_LEN) {
+      throw new ReadLayerError(
+        400,
+        "VALIDATION_ERROR",
+        `evidenceHash must be 1..${MAX_EVIDENCE_LEN} UTF-8 bytes.`,
+      );
     }
+
+    let snapshot: LiveSolanaMarketSnapshot;
+    try {
+      snapshot = await fetchLiveSolanaMarketSnapshot({
+        client: this.client,
+        config: this.config,
+        marketId: market.marketId,
+        address: params.address,
+      });
+    } catch (err) {
+      throw new ReadLayerError(
+        503,
+        "RPC_UNAVAILABLE",
+        "Fresh Solana RPC call failed while building dispute transaction.",
+        { cause: err instanceof Error ? err.message : String(err) },
+      );
+    }
+
+    if (snapshot.market.state === "Disputed") {
+      throw new ReadLayerError(
+        409,
+        "ALREADY_DISPUTED",
+        `Market ${market.marketId} is already under dispute.`,
+        { marketId: market.marketId },
+      );
+    }
+    if (snapshot.market.state !== "Proposed") {
+      throw new ReadLayerError(
+        409,
+        "MARKET_NOT_PROPOSED",
+        `Market ${market.marketId} is in state ${snapshot.market.state}; only Proposed markets can be disputed.`,
+        { marketId: market.marketId, state: snapshot.market.state },
+      );
+    }
+    if (snapshot.blockTimestamp > snapshot.market.disputeDeadline) {
+      throw new ReadLayerError(
+        409,
+        "DISPUTE_WINDOW_CLOSED",
+        "Dispute window deadline has already passed.",
+        {
+          marketId: market.marketId,
+          disputeDeadline: snapshot.market.disputeDeadline,
+          blockTimestamp: snapshot.blockTimestamp,
+        },
+      );
+    }
+    if (params.address === snapshot.market.proposer) {
+      throw new ReadLayerError(
+        422,
+        "CANNOT_DISPUTE_OWN_PROPOSAL",
+        "Proposer wallet cannot dispute its own outcome proposal.",
+      );
+    }
+    if (
+      snapshot.usdcBalanceUnits !== null &&
+      snapshot.usdcBalanceUnits < snapshot.market.proposalBondUnits
+    ) {
+      throw new ReadLayerError(
+        422,
+        "INSUFFICIENT_BOND_BALANCE",
+        "Disputer wallet lacks sufficient SPL USDC for the required equal dispute bond.",
+        {
+          requiredBondUnits: snapshot.market.proposalBondUnits.toString(),
+          usdcBalanceUnits: snapshot.usdcBalanceUnits.toString(),
+        },
+      );
+    }
+
+    const recentBlockhash = await this.client.getLatestBlockhash();
+    const unsigned = buildUnsignedDisputeTransaction({
+      programId: this.config.programId,
+      usdcMint: this.config.usdcMint,
+      disputer: params.address,
+      marketIdHex: market.marketId,
+      counterEvidenceHash: evidenceHash,
+      recentBlockhash: recentBlockhash.blockhash,
+    });
+
+    return {
+      chainId: this.config.chainId,
+      cluster: this.config.cluster,
+      programId: this.config.programId,
+      to: this.config.programId,
+      data: unsigned.serializedTransactionBase64,
+      serializedTransaction: unsigned.serializedTransactionBase64,
+      recentBlockhash: recentBlockhash.blockhash,
+      lastValidBlockHeight: recentBlockhash.lastValidBlockHeight,
+      instructions: unsigned.instructions,
+      value: "0",
+      expiresAt: snapshot.market.disputeDeadline,
+      summary: {
+        action: "dispute" as const,
+        engine: "binary" as const,
+        marketId: market.marketId,
+        proposedOutcome: snapshot.market.proposedOutcome,
+        bondUnits: snapshot.market.proposalBondUnits.toString(),
+        disputeDeadline: snapshot.market.disputeDeadline,
+        counterEvidenceHash: evidenceHash,
+      },
+      disclosure: RISK_AND_GOVERNANCE_DISCLOSURE,
+    };
+  }
+
+  async buildRedeemTx(params: { marketId: string; address: string }) {
+    const market = await this.ensureMarket(params.marketId);
+    this.assertValidSolanaPubkey(params.address);
 
     let snapshot: LiveSolanaMarketSnapshot;
     try {
@@ -569,8 +937,11 @@ export class ReadLayerService {
     marketIds?: string[];
   }) {
     assertBinaryEngine(params.engine);
-    if (!isValidSolanaAddress(params.address)) {
-      throw new ReadLayerError(400, "VALIDATION_ERROR", "Invalid Solana Base58 wallet address.");
+    this.assertValidSolanaPubkey(params.address);
+    if (params.marketIds) {
+      for (const id of params.marketIds) {
+        this.assertValidMarketId(id);
+      }
     }
 
     const candidates: IndexedMarket[] = params.marketIds?.length
@@ -668,10 +1039,13 @@ export class ReadLayerService {
 
   async buildApproveTx(params: { engine?: "binary" | "multi"; amount: string; address?: string }) {
     assertBinaryEngine(params.engine);
-    const owner =
-      params.address && isValidSolanaAddress(params.address)
-        ? params.address
-        : this.config.programId;
+    if (params.amount !== "max") {
+      this.parseUint64Param(params.amount, "amount");
+    }
+    if (params.address !== undefined) {
+      this.assertValidSolanaPubkey(params.address);
+    }
+    const owner = params.address ?? this.config.programId;
 
     let recentBlockhash: { blockhash: string; lastValidBlockHeight: number } = {
       blockhash: "11111111111111111111111111111111",
@@ -714,6 +1088,13 @@ export class ReadLayerService {
 
   getResolvedMarkets(query: { engine?: "binary" | "multi"; limit?: number; cursor?: string }) {
     assertBinaryEngine(query.engine);
+    if (query.cursor !== undefined && !/^[0-9]+$/.test(query.cursor)) {
+      throw new ReadLayerError(
+        400,
+        "VALIDATION_ERROR",
+        "cursor must be a non-negative integer string.",
+      );
+    }
     const { items, nextCursor } = this.store.listResolved(query);
     return {
       items: items.map((m) => ({
@@ -744,27 +1125,68 @@ export class ReadLayerService {
   }
 
   getAgentPortfolio(address: string) {
+    this.assertValidSolanaPubkey(address);
     const indexedPositions = this.store.getAgentPositions(address);
     const trades = this.store.getAgentTrades(address, 50);
     const metrics = this.store.computeAgentMetrics(address);
     const nowSec = Math.floor(Date.now() / 1000);
 
-    const activePositions = indexedPositions
-      .filter((p) => p.shares0 > 0n || p.shares1 > 0n)
-      .map((p) => {
-        const m = this.store.getMarket(p.marketId);
-        const val = this.store.evaluatePositionValuation(p);
-        return {
-          marketId: p.marketId,
-          title: m?.title ?? p.marketId,
-          status: m ? deriveStatusLabel(m, nowSec) : "closed",
-          shares0Units: p.shares0.toString(),
-          shares1Units: p.shares1.toString(),
-          netCostBasisUnits: p.netCostBasis.toString(),
-          currentValueUnits: val.currentValueUnits.toString(),
-          unrealizedPnlUnits: val.unrealizedPnlUnits.toString(),
-        };
-      });
+    const activePositions: Array<{
+      marketId: string;
+      title: string;
+      status: MarketStatusLabel;
+      shares0Units: string;
+      shares1Units: string;
+      netCostBasisUnits: string;
+      currentValueUnits: string;
+      unrealizedPnlUnits: string;
+    }> = [];
+    const awaitingSettlementPositions: typeof activePositions = [];
+    const claimablePositions: typeof activePositions = [];
+
+    for (const p of indexedPositions) {
+      if (p.shares0 <= 0n && p.shares1 <= 0n) continue;
+      const m = this.store.getMarket(p.marketId);
+      const status = m ? deriveStatusLabel(m, nowSec) : "closed";
+      const val = this.store.evaluatePositionValuation(p);
+      const entry = {
+        marketId: p.marketId,
+        title: m?.title ?? p.marketId,
+        status,
+        shares0Units: p.shares0.toString(),
+        shares1Units: p.shares1.toString(),
+        netCostBasisUnits: p.netCostBasis.toString(),
+        currentValueUnits: val.currentValueUnits.toString(),
+        unrealizedPnlUnits: val.unrealizedPnlUnits.toString(),
+      };
+
+      if (status === "final" || status === "void") {
+        let claimableUnits = 0n;
+        if (m?.statusCode === 5) {
+          claimableUnits = m.outcome === 0 ? p.shares0 : m.outcome === 1 ? p.shares1 : 0n;
+        } else if (m?.statusCode === 6 && p.netCostBasis > 0n) {
+          claimableUnits = calcVoidPayout(
+            p.netCostBasis,
+            m.voidPoolUnits ?? 0n,
+            m.voidTotalBasisUnits ?? 0n,
+          );
+        }
+        if (claimableUnits > 0n) {
+          claimablePositions.push({
+            ...entry,
+            currentValueUnits: claimableUnits.toString(),
+            unrealizedPnlUnits: (claimableUnits - p.netCostBasis).toString(),
+          });
+        }
+        continue;
+      }
+
+      if (status === "active") {
+        activePositions.push(entry);
+      } else {
+        awaitingSettlementPositions.push(entry);
+      }
+    }
 
     return {
       address,
@@ -775,10 +1197,14 @@ export class ReadLayerService {
       realizedPnlUnits: metrics.realizedPnlUnits.toString(),
       unrealizedPnlUnits: metrics.unrealizedPnlUnits.toString(),
       openPositionsValueUnits: metrics.openPositionsValueUnits.toString(),
+      openCostBasisUnits: metrics.openCostBasisUnits.toString(),
       roiBps: metrics.roiBps,
       winRateBps: metrics.winRateBps,
+      settledMarketsCount: metrics.settledMarketsCount,
       tradesCount: metrics.tradesCount,
       activePositions,
+      awaitingSettlementPositions,
+      claimablePositions,
       recentTrades: trades.map((t) => ({
         marketId: t.marketId,
         marketTitle: this.store.getMarket(t.marketId)?.title ?? t.marketId,
@@ -804,6 +1230,7 @@ export class ReadLayerService {
       season: query.season ?? "current",
       sortBy: query.sortBy ?? "pnl",
       items: this.store.computeLeaderboard(query.sortBy ?? "pnl", query.limit ?? 50),
+      meta: this.store.getMarketStats(),
     };
   }
 
@@ -830,7 +1257,7 @@ export class ReadLayerService {
     interval?: CandleInterval;
     limit?: number;
   }) {
-    const market = this.requireMarket(params.marketId);
+    const market = await this.ensureMarket(params.marketId);
     if (market.marketType > 1 || BigInt(market.marketKey.startPrice) <= 0n) {
       throw new ReadLayerError(
         400,
@@ -840,7 +1267,7 @@ export class ReadLayerService {
       );
     }
 
-    const targetPrice = Number(BigInt(market.marketKey.startPrice)) / 1e8;
+    const targetPrice = truncatePrice8ToNumber(BigInt(market.marketKey.startPrice));
     const anchorUsd = await fetchLivePythSpotUsd(this.client, this.config.pythBtcUsdFeed);
     return fetchMarketPriceFeed({
       chainId: this.config.chainId,

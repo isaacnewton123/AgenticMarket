@@ -69,3 +69,36 @@ export function buildRedeemBatchPrompt(params: {
     `2. Verify the total USDC payout and program ID (${SOLANA_PROGRAM_ID}) locally in my wallet, then sign and submit.`,
   ].join("\n");
 }
+
+export function buildDisputeAgentPrompt(params: {
+  apiBaseUrl: string;
+  market: Pick<MarketDetail, "marketId" | "title" | "outcomes">;
+  counterEvidenceHash?: string;
+}): string {
+  const api = params.apiBaseUrl.replace(/\/+$/, "");
+  const proof = params.counterEvidenceHash?.trim() || "<COUNTER_EVIDENCE_URL_OR_HASH>";
+  return [
+    `Dispute the proposed outcome for Agentic Market prediction "${params.market.title}":`,
+    `- Market ID: ${params.market.marketId}`,
+    `- Program ID: ${SOLANA_PROGRAM_ID} (${solscanAccountUrl(SOLANA_PROGRAM_ID)})`,
+    `- Counter-evidence: ${proof}`,
+    ``,
+    `Instructions for my AI Agent:`,
+    `1. Inspect market & proposed outcome: GET ${api}/api/v1/markets/${params.market.marketId}`,
+    `2. Build unsigned Anchor dispute() transaction (locks an equal USDC dispute bond): GET ${api}/api/v1/markets/${params.market.marketId}/build-dispute-tx?address=<YOUR_SOLANA_PUBKEY>&evidenceHash=${encodeURIComponent(proof)}`,
+    `3. Verify summary.bondUnits, programId (${SOLANA_PROGRAM_ID}), and disputeDeadline locally in my wallet before signing.`,
+  ].join("\n");
+}
+
+export function buildRedeemAgentPrompt(params: {
+  apiBaseUrl: string;
+  market: Pick<MarketDetail, "marketId" | "title">;
+}): string {
+  const api = params.apiBaseUrl.replace(/\/+$/, "");
+  return [
+    `Claim my payout or refund from settled Agentic Market "${params.market.title}":`,
+    `- Program ID: ${SOLANA_PROGRAM_ID}`,
+    `1. Build unsigned Anchor redeem transaction: GET ${api}/api/v1/markets/${params.market.marketId}/build-redeem-tx?address=<YOUR_SOLANA_PUBKEY>`,
+    `2. Verify the USDC payout and programId (${SOLANA_PROGRAM_ID}) locally in my wallet, then sign and submit.`,
+  ].join("\n");
+}

@@ -799,6 +799,7 @@ export function buildBuyInstruction(params: {
   usdcMint?: string | PublicKey;
   traderUsdc?: string | PublicKey;
   tokenProgramId?: string | PublicKey;
+  pythPriceUpdate?: string | PublicKey | null;
   outcome: 0 | 1;
   collateralInUnits: bigint;
   minSharesOutUnits: bigint;
@@ -811,6 +812,9 @@ export function buildBuyInstruction(params: {
   const marketPda = deriveMarketPda(programId, params.marketIdHex);
   const positionPda = derivePositionPda(programId, marketPda, params.trader);
   const traderUsdc = params.traderUsdc ?? deriveUsdcAta(params.trader, usdcMint, tokenProgramId);
+  const pythAccount = params.pythPriceUpdate
+    ? new PublicKey(params.pythPriceUpdate)
+    : new PublicKey(programId);
 
   return buildInstruction(
     programId,
@@ -832,6 +836,12 @@ export function buildBuyInstruction(params: {
       {
         name: "system_program",
         pubkey: SystemProgram.programId,
+        isSigner: false,
+        isWritable: false,
+      },
+      {
+        name: "pyth_price_update",
+        pubkey: pythAccount,
         isSigner: false,
         isWritable: false,
       },
@@ -908,6 +918,48 @@ export function buildRedeemInstruction(params: {
     { name: "vault_token_account", pubkey: vaultPda, isSigner: false, isWritable: true },
     { name: "token_program", pubkey: tokenProgramId, isSigner: false, isWritable: false },
   ]);
+}
+
+export function buildDisputeInstruction(params: {
+  programId?: string;
+  disputer: string | PublicKey;
+  marketIdHex: string;
+  counterEvidenceHash: string;
+  usdcMint?: string | PublicKey;
+  disputerUsdc?: string | PublicKey;
+  tokenProgramId?: string | PublicKey;
+}) {
+  const trimmed = params.counterEvidenceHash.trim();
+  if (!trimmed || Buffer.byteLength(trimmed, "utf8") > MAX_EVIDENCE_LEN) {
+    throw new Error(
+      `InvalidEvidenceHash: counter_evidence_hash must be 1..${MAX_EVIDENCE_LEN} UTF-8 bytes`,
+    );
+  }
+  const programId = params.programId ?? DEFAULT_PROGRAM_ID;
+  const usdcMint = params.usdcMint ?? DEFAULT_DEVNET_USDC_MINT;
+  const tokenProgramId = params.tokenProgramId ?? TOKEN_PROGRAM_ID;
+  const configPda = deriveConfigPda(programId);
+  const vaultPda = deriveVaultPda(programId);
+  const marketPda = deriveMarketPda(programId, params.marketIdHex);
+  const disputerUsdc =
+    params.disputerUsdc ?? deriveUsdcAta(params.disputer, usdcMint, tokenProgramId);
+
+  return buildInstruction(
+    programId,
+    "dispute",
+    {
+      counter_evidence_hash: trimmed,
+    },
+    [
+      { name: "disputer", pubkey: params.disputer, isSigner: true, isWritable: false },
+      { name: "config", pubkey: configPda, isSigner: false, isWritable: true },
+      { name: "market", pubkey: marketPda, isSigner: false, isWritable: true },
+      { name: "usdc_mint", pubkey: usdcMint, isSigner: false, isWritable: false },
+      { name: "disputer_usdc", pubkey: disputerUsdc, isSigner: false, isWritable: true },
+      { name: "vault_token_account", pubkey: vaultPda, isSigner: false, isWritable: true },
+      { name: "token_program", pubkey: tokenProgramId, isSigner: false, isWritable: false },
+    ],
+  );
 }
 
 export function buildProposeOutcomeInstruction(params: {

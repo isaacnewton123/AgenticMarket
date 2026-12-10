@@ -50,7 +50,7 @@ describe("GET /agent-setup/prompt.md route handler", () => {
 });
 
 describe("GET /agent-setup/skill.md route handler", () => {
-  it("returns a valid SKILL.md with YAML frontmatter and V5.0 safety rules", async () => {
+  it("returns a valid SKILL.md with YAML frontmatter and Solana safety rules", async () => {
     const req = new Request("https://agenticmarket.fun/agent-setup/skill.md");
     const res = await getSkillMd(req);
 

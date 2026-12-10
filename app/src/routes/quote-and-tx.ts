@@ -18,8 +18,11 @@ function handleRouteError(err: unknown, set: { status?: number | string }) {
 }
 
 function parseBoolQuery(v: string | boolean | undefined): boolean {
+  if (v === undefined) return false;
   if (typeof v === "boolean") return v;
-  return v === "true" || v === "1";
+  if (v === "true" || v === "1") return true;
+  if (v === "false" || v === "0") return false;
+  throw new ReadLayerError(400, "VALIDATION_ERROR", "fullExit must be true or false.");
 }
 
 export function createQuoteAndTxRoutes(service: ReadLayerService) {
@@ -121,6 +124,62 @@ export function createQuoteAndTxRoutes(service: ReadLayerService) {
           summary: "Build unsigned Anchor redeem() or redeem_void() transaction (Fresh RPC)",
           description:
             "Checks live settlement status (Final or Void) and encodes an unsigned Solana redemption transaction for unstoppable permissionless exit.",
+        },
+      },
+    )
+    .get(
+      "/api/v1/markets/:id/build-dispute-tx",
+      async ({ params, query, set }) => {
+        set.headers["cache-control"] = "no-store";
+        try {
+          return await service.buildDisputeTx({
+            marketId: params.id,
+            address: query.address,
+            evidenceHash: query.evidenceHash,
+          });
+        } catch (err) {
+          return handleRouteError(err, set);
+        }
+      },
+      {
+        params: t.Object({ id: HexBytes32Schema }),
+        query: t.Object({
+          address: AddressSchema,
+          evidenceHash: t.String({ minLength: 1, maxLength: 160 }),
+        }),
+        detail: {
+          tags: ["Quote & Tx Builder"],
+          summary: "Build unsigned Anchor dispute() transaction (Fresh RPC)",
+          description:
+            "Checks live Proposed state, disputeDeadline, and equal proposalBond requirements, then returns an unsigned Solana dispute transaction.",
+        },
+      },
+    )
+    .post(
+      "/api/v1/markets/:id/build-dispute-tx",
+      async ({ params, body, set }) => {
+        set.headers["cache-control"] = "no-store";
+        try {
+          return await service.buildDisputeTx({
+            marketId: params.id,
+            address: body.address,
+            evidenceHash: body.evidenceHash,
+          });
+        } catch (err) {
+          return handleRouteError(err, set);
+        }
+      },
+      {
+        params: t.Object({ id: HexBytes32Schema }),
+        body: t.Object({
+          address: AddressSchema,
+          evidenceHash: t.String({ minLength: 1, maxLength: 160 }),
+        }),
+        detail: {
+          tags: ["Quote & Tx Builder"],
+          summary: "Build unsigned Anchor dispute() transaction via POST (Fresh RPC)",
+          description:
+            "Checks live Proposed state, disputeDeadline, and equal proposalBond requirements, then returns an unsigned Solana dispute transaction.",
         },
       },
     )

@@ -159,6 +159,9 @@ pub enum ErrorCode {
     #[msg("Required permissionless timeout has not been reached yet")]
     TimeoutNotReached,
 
+    #[msg("AMM pool odds lag too far behind live Pyth oracle price for in-the-money buy")]
+    OraclePriceDivergence,
+
     #[msg("Market has not settled into expected Final or Void state")]
     MarketNotSettled,
 

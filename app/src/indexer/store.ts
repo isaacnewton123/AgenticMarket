@@ -163,7 +163,7 @@ export interface AgentComputedMetrics {
   openPositionsValueUnits: bigint;
   openCostBasisUnits: bigint;
   roiBps: number;
-  winRateBps: number;
+  winRateBps: number | null;
   avgEdgeBps: number;
   volumeUnits: bigint;
   tradesCount: number;
@@ -178,7 +178,7 @@ export interface LeaderboardEntry {
   unrealizedPnlUnits?: string;
   openPositionsValueUnits?: string;
   roiBps: number;
-  winRateBps: number;
+  winRateBps: number | null;
   volumeUnits: string;
   avgEdgeBps: number;
   tradesCount: number;
@@ -202,6 +202,35 @@ export function deriveStatusLabel(market: IndexedMarket, nowSec: number): Market
     default:
       return "closed";
   }
+}
+
+export function truncatePrice8ToNumber(price: bigint): number {
+  return Number(price / 10n ** 6n) / 100;
+}
+
+export function formatDurationHuman(seconds: number): string {
+  const s = Math.max(0, Math.trunc(seconds));
+  if (s >= 86_400 && s % 86_400 === 0) {
+    const d = s / 86_400;
+    return `${d * 24} hours`;
+  }
+  if (s >= 3600 && s % 3600 === 0) {
+    const h = s / 3600;
+    return `${h} hour${h === 1 ? "" : "s"}`;
+  }
+  if (s >= 60 && s % 60 === 0) {
+    const m = s / 60;
+    return `${m} minute${m === 1 ? "" : "s"}`;
+  }
+  return `${s} seconds`;
+}
+
+function parseCursorOffset(cursor?: string): number {
+  if (cursor === undefined) return 0;
+  if (!/^[0-9]+$/.test(cursor)) {
+    throw new Error("INVALID_CURSOR");
+  }
+  return Number.parseInt(cursor, 10);
 }
 
 function formatPrice8(price: bigint): string {
@@ -282,11 +311,11 @@ export const DEFAULT_TREND_METADATA_CATALOG: Readonly<Record<string, MarketMetad
       outcomes: ["YES", "NO"],
       truthSources: ["https://farside.co.uk/btc/", "https://sosovalue.com/assets/etf/us-btc-spot"],
       resolutionLogic:
-        "Resolves YES (outcome 0) if aggregate net inflows across US Spot Bitcoin ETFs for the Dec 8–Dec 9, 2026 24h window ending Dec 9, 11:28 UTC exceed $0; otherwise NO (outcome 1).",
+        "Resolves YES if aggregate net inflows across US Spot Bitcoin ETFs for the Dec 8–Dec 9, 2026 24-hour window ending Dec 9, 11:28 UTC exceed $0; otherwise resolves NO.",
       tieRule:
-        "Exact $0 net flow or unavailable sources past sourceTimeout resolves VOID (outcome 2).",
+        "Exact $0 net flow or unavailable sources past the 24-hour fallback timeout resolves VOID.",
       voidConditions: [
-        "Whitelisted ETF flow sources unavailable past sourceTimeout (86400s)",
+        "Whitelisted ETF flow sources unavailable past 24-hour fallback timeout",
         "Authority pause followed by Rapid Void or Arbiter Void ruling",
       ],
     },
@@ -305,6 +334,8 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
   if (key.marketType === MARKET_TYPE_PRICE_BTC_1H || key.marketType === MARKET_TYPE_PRICE_BTC_4H) {
     const startPriceStr = formatPrice8(BigInt(key.startPrice));
     const endIso = new Date(key.estimatedEndTime * 1000).toISOString().slice(11, 16);
+    const endWindowStr = formatUtcMonthDayTime(key.estimatedEndTime);
+    const timeoutHuman = formatDurationHuman(key.sourceTimeout);
     const title = `Will BTC be above ${startPriceStr} at ${endIso} UTC?`;
     return {
       title,
@@ -317,11 +348,11 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
         question: title,
         outcomes: ["UP", "DOWN"],
         truthSources: ["https://pyth.network/price-feeds/crypto-btc-usd"],
-        resolutionLogic: `Resolves UP (outcome 0) if the bracketing Pyth BTC/USD checkpoint at estimatedEndTime (${key.estimatedEndTime}) >= startPrice (${startPriceStr}); otherwise DOWN (outcome 1).`,
-        tieRule: "UP (outcome 0)",
+        resolutionLogic: `Resolves UP if the bracketing Pyth BTC/USD price checkpoint at ${endWindowStr} is at or above ${startPriceStr}; otherwise resolves DOWN.`,
+        tieRule: "Exact tie at the target price resolves UP.",
         voidConditions: [
-          `Pyth checkpoints missing or stale past 2x heartbeat / fallback timeout (${key.sourceTimeout}s)`,
-          "Authority pause followed by Rapid Void or 72h pause expiry",
+          `Pyth BTC/USD checkpoints missing or stale past 2x heartbeat or ${timeoutHuman} fallback timeout`,
+          "Emergency protocol pause followed by Rapid Void or 72-hour pause expiry",
         ],
       },
     };
@@ -342,6 +373,7 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
 
   const endWindowStr = formatUtcMonthDayTime(key.estimatedEndTime);
   const windowLabel = formatTrendWindowLabel(key.startTime, key.estimatedEndTime);
+  const timeoutHuman = formatDurationHuman(key.sourceTimeout);
   const title = `Will this ${windowLabel} event outcome resolve YES by ${endWindowStr}?`;
   return {
     title,
@@ -356,8 +388,8 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
       resolutionLogic: `Resolves via bonded proposal and single-round dispute in the ${windowLabel} window ending ${endWindowStr}.`,
       tieRule: "VOID",
       voidConditions: [
-        `Source unavailable past sourceTimeout (${key.sourceTimeout}s)`,
-        "Authority pause followed by Rapid Void or Arbiter Void ruling",
+        `Truth sources unavailable past ${timeoutHuman} fallback timeout`,
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling",
       ],
     },
   };
@@ -471,12 +503,17 @@ export class MarketStore {
   }): { items: IndexedMarket[]; nextCursor: string | null } {
     const nowSec = filters.nowSec ?? Math.floor(Date.now() / 1000);
     const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);
-    const offset = filters.cursor ? Math.max(0, Number.parseInt(filters.cursor, 10) || 0) : 0;
+    const offset = parseCursorOffset(filters.cursor);
 
-    const all = [...this.marketOrder]
-      .reverse()
-      .map((id) => this.markets.get(id.toLowerCase()))
-      .filter((m): m is IndexedMarket => Boolean(m));
+    const statusPriority = (m: IndexedMarket): number => {
+      const label = deriveStatusLabel(m, nowSec);
+      if (label === "active") return 0;
+      if (label === "proposed" || label === "disputed") return 1;
+      if (label === "closed" || label === "paused") return 2;
+      return 3;
+    };
+
+    const all = [...this.markets.values()];
 
     const filtered = all.filter((m) => {
       if (filters.engine && m.engine !== filters.engine) return false;
@@ -490,9 +527,66 @@ export class MarketStore {
       return true;
     });
 
+    filtered.sort((a, b) => {
+      if (!filters.status) {
+        const pa = statusPriority(a);
+        const pb = statusPriority(b);
+        if (pa !== pb) return pa - pb;
+      }
+      if (b.marketKey.startTime !== a.marketKey.startTime) {
+        return b.marketKey.startTime - a.marketKey.startTime;
+      }
+      if (b.createdAt !== a.createdAt) {
+        return b.createdAt - a.createdAt;
+      }
+      return a.marketId.localeCompare(b.marketId);
+    });
+
     const slice = filtered.slice(offset, offset + limit);
     const nextCursor = offset + limit < filtered.length ? String(offset + limit) : null;
     return { items: slice, nextCursor };
+  }
+
+  getMarketStats(nowSec = Math.floor(Date.now() / 1000)): {
+    totalMarketsCount: number;
+    activeCount: number;
+    closedCount: number;
+    resolvingCount: number;
+    settledCount: number;
+    protocolTotalVolumeUnits: string;
+    activeLiquidityUnits: string;
+  } {
+    let activeCount = 0;
+    let closedCount = 0;
+    let resolvingCount = 0;
+    let settledCount = 0;
+    let protocolTotalVolumeUnits = 0n;
+    let activeLiquidityUnits = 0n;
+
+    for (const m of this.markets.values()) {
+      protocolTotalVolumeUnits += m.volume24hUnits;
+      const status = deriveStatusLabel(m, nowSec);
+      if (status === "active") {
+        activeCount += 1;
+        activeLiquidityUnits += m.collateralUnits;
+      } else if (status === "proposed" || status === "disputed") {
+        resolvingCount += 1;
+      } else if (status === "final" || status === "void") {
+        settledCount += 1;
+      } else {
+        closedCount += 1;
+      }
+    }
+
+    return {
+      totalMarketsCount: this.markets.size,
+      activeCount,
+      closedCount,
+      resolvingCount,
+      settledCount,
+      protocolTotalVolumeUnits: protocolTotalVolumeUnits.toString(),
+      activeLiquidityUnits: activeLiquidityUnits.toString(),
+    };
   }
 
   listResolved(filters: { engine?: "binary" | "multi"; limit?: number; cursor?: string }): {
@@ -500,15 +594,20 @@ export class MarketStore {
     nextCursor: string | null;
   } {
     const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);
-    const offset = filters.cursor ? Math.max(0, Number.parseInt(filters.cursor, 10) || 0) : 0;
+    const offset = parseCursorOffset(filters.cursor);
 
-    const settled = [...this.marketOrder]
-      .reverse()
-      .map((id) => this.markets.get(id.toLowerCase()))
-      .filter(
-        (m): m is IndexedMarket => m !== undefined && (m.statusCode === 5 || m.statusCode === 6),
-      )
-      .filter((m) => !filters.engine || m.engine === filters.engine);
+    const settled = [...this.markets.values()]
+      .filter((m) => m.statusCode === 5 || m.statusCode === 6)
+      .filter((m) => !filters.engine || m.engine === filters.engine)
+      .sort((a, b) => {
+        const sa = a.settledAt ?? a.marketKey.estimatedEndTime;
+        const sb = b.settledAt ?? b.marketKey.estimatedEndTime;
+        if (sb !== sa) return sb - sa;
+        if (b.marketKey.startTime !== a.marketKey.startTime) {
+          return b.marketKey.startTime - a.marketKey.startTime;
+        }
+        return a.marketId.localeCompare(b.marketId);
+      });
 
     const slice = settled.slice(offset, offset + limit);
     const nextCursor = offset + limit < settled.length ? String(offset + limit) : null;
@@ -767,12 +866,24 @@ export class MarketStore {
     let volumeUnits = 0n;
     let wins = 0;
     let settledMarketsCount = 0;
+    let nonEmptyPositionsCount = 0;
     let edgeSumBps = 0;
     let edgeCount = 0;
 
     if (posMap) {
       for (const pos of posMap.values()) {
-        volumeUnits += pos.totalSpentUnits + pos.totalReceivedUnits;
+        const hasActivity =
+          pos.totalSpentUnits > 0n ||
+          pos.totalReceivedUnits > 0n ||
+          pos.redeemedUnits > 0n ||
+          pos.shares0 > 0n ||
+          pos.shares1 > 0n ||
+          pos.netCostBasis > 0n;
+        if (!hasActivity) continue;
+
+        nonEmptyPositionsCount += 1;
+        const posVol = pos.totalSpentUnits + pos.totalReceivedUnits;
+        volumeUnits += posVol > 0n ? posVol : pos.netCostBasis;
         const val = this.evaluatePositionValuation(pos);
 
         if (val.isRealized) {
@@ -800,11 +911,11 @@ export class MarketStore {
       }
     }
 
-    const tradesCount = this.getAgentTradeCount(address);
+    const tradesCount = Math.max(this.getAgentTradeCount(address), nonEmptyPositionsCount);
     const roiBps =
       realizedSpentUnits > 0n ? Number((realizedPnlUnits * 10_000n) / realizedSpentUnits) : 0;
     const winRateBps =
-      settledMarketsCount > 0 ? Math.round((wins * 10_000) / settledMarketsCount) : 0;
+      settledMarketsCount > 0 ? Math.round((wins * 10_000) / settledMarketsCount) : null;
     const avgEdgeBps = edgeCount > 0 ? Math.round(edgeSumBps / edgeCount) : 0;
 
     return {
@@ -844,9 +955,10 @@ export class MarketStore {
     for (const address of this.agentPositions.keys()) {
       const metrics = this.computeAgentMetrics(address);
       if (
-        metrics.volumeUnits === 0n &&
-        metrics.openPositionsValueUnits === 0n &&
-        metrics.tradesCount === 0
+        metrics.tradesCount === 0 ||
+        (metrics.volumeUnits === 0n &&
+          metrics.openPositionsValueUnits === 0n &&
+          metrics.settledMarketsCount === 0)
       ) {
         continue;
       }
@@ -866,14 +978,45 @@ export class MarketStore {
       });
     }
 
+    const compareUnrealizedAndVol = (
+      a: Omit<LeaderboardEntry, "rank">,
+      b: Omit<LeaderboardEntry, "rank">,
+    ): number => {
+      const uDiff = BigInt(b.unrealizedPnlUnits ?? "0") - BigInt(a.unrealizedPnlUnits ?? "0");
+      if (uDiff !== 0n) return uDiff > 0n ? 1 : -1;
+      const vDiff = BigInt(b.volumeUnits) - BigInt(a.volumeUnits);
+      return vDiff > 0n ? 1 : vDiff < 0n ? -1 : 0;
+    };
+
     entries.sort((a, b) => {
-      if (sortBy === "roi") {
-        if (b.roiBps !== a.roiBps) return b.roiBps - a.roiBps;
-      } else if (sortBy === "winRate") {
-        if (b.winRateBps !== a.winRateBps) return b.winRateBps - a.winRateBps;
-      } else if (sortBy === "volume") {
+      if (sortBy === "volume") {
         const diff = BigInt(b.volumeUnits) - BigInt(a.volumeUnits);
         if (diff !== 0n) return diff > 0n ? 1 : -1;
+        return b.tradesCount - a.tradesCount;
+      }
+
+      if (sortBy === "winRate") {
+        const aSettled = a.settledMarketsCount > 0 && a.winRateBps !== null;
+        const bSettled = b.settledMarketsCount > 0 && b.winRateBps !== null;
+        if (aSettled !== bSettled) return aSettled ? -1 : 1;
+        if (aSettled && bSettled && a.winRateBps !== b.winRateBps) {
+          return (b.winRateBps ?? 0) - (a.winRateBps ?? 0);
+        }
+        return compareUnrealizedAndVol(a, b);
+      }
+
+      const metricBucket = (e: Omit<LeaderboardEntry, "rank">): number => {
+        if (e.settledMarketsCount === 0) return 1;
+        const val = sortBy === "roi" ? BigInt(e.roiBps) : BigInt(e.pnlUnits);
+        return val >= 0n ? 0 : 2;
+      };
+      const ba = metricBucket(a);
+      const bb = metricBucket(b);
+      if (ba !== bb) return ba - bb;
+      if (ba === 1) return compareUnrealizedAndVol(a, b);
+
+      if (sortBy === "roi") {
+        if (b.roiBps !== a.roiBps) return b.roiBps - a.roiBps;
       } else {
         const diff = BigInt(b.pnlUnits) - BigInt(a.pnlUnits);
         if (diff !== 0n) return diff > 0n ? 1 : -1;

@@ -181,9 +181,9 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
                 <div className="min-w-0 rounded-base border-2 border-border bg-background p-3">
                   <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-ink-muted">
                     <LuClock className="h-3.5 w-3.5" />
-                    <span>Closes</span>
+                    <span>{market.status === "active" ? "Closes" : "Closed"}</span>
                   </div>
-                  <div className="mt-1 truncate font-mono text-xs font-bold text-foreground sm:text-sm">
+                  <div className="mt-1 break-words font-mono text-xs font-bold text-foreground sm:text-sm">
                     {formatUtcDateTime(market.cutoffTime)}
                   </div>
                 </div>

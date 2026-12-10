@@ -38,12 +38,11 @@ export function BrutalHeroMotion({
       const heroItems = root.querySelectorAll(".brutal-hero-item");
       if (heroItems.length > 0) {
         gsap.from(heroItems, {
-          y: 16,
-          opacity: 0,
-          duration: 0.42,
-          stagger: 0.06,
-          ease: "back.out(1.35)",
-          clearProps: "transform,opacity",
+          y: 12,
+          duration: 0.38,
+          stagger: 0.05,
+          ease: "back.out(1.25)",
+          clearProps: "transform",
         });
       }
 
@@ -109,12 +108,11 @@ export function BrutalReveal({
 
     const ctx = gsap.context(() => {
       gsap.from(el, {
-        y: 18,
-        opacity: 0,
-        duration: 0.4,
+        y: 12,
+        duration: 0.36,
         delay,
         ease: "power3.out",
-        clearProps: "transform,opacity",
+        clearProps: "transform",
         scrollTrigger: {
           trigger: el,
           start: "top 92%",
@@ -154,12 +152,11 @@ export function BrutalStaggerGrid({
       const cards = el.querySelectorAll(":scope > *");
       if (cards.length > 0) {
         gsap.from(cards, {
-          y: 14,
-          opacity: 0,
-          duration: 0.34,
-          stagger: 0.04,
+          y: 10,
+          duration: 0.32,
+          stagger: 0.03,
           ease: "power2.out",
-          clearProps: "transform,opacity",
+          clearProps: "transform",
           scrollTrigger: {
             trigger: el,
             start: "top 94%",

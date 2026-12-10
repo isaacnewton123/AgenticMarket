@@ -30,8 +30,8 @@ export interface ScheduledPriceSlot {
 
 /**
  * Computes deterministic UTC-aligned BTC 1h and 4h launch slots for a given unix timestamp.
- * - 1h markets align to HH:00:00 UTC (cutoff +55m [5m before end], end +60m)
- * - 4h markets align to 00/04/08/12/16/20:00 UTC (cutoff +3h45m, end +4h)
+ * - 1h markets align to HH:00:00 UTC (cutoff +40m [20m before end], end +60m)
+ * - 4h markets align to 00/04/08/12/16/20:00 UTC (cutoff +3h [60m before end], end +4h)
  */
 export function computeAlignedPriceSlots(nowSec: number): ScheduledPriceSlot[] {
   const hourFloor = Math.floor(nowSec / 3600) * 3600;
@@ -39,7 +39,7 @@ export function computeAlignedPriceSlots(nowSec: number): ScheduledPriceSlot[] {
     {
       horizon: "1h",
       startTime: hourFloor,
-      cutoffTime: hourFloor + 3300,
+      cutoffTime: hourFloor + 2400,
       estimatedEndTime: hourFloor + 3600,
     },
   ];
@@ -49,7 +49,7 @@ export function computeAlignedPriceSlots(nowSec: number): ScheduledPriceSlot[] {
     slots.push({
       horizon: "4h",
       startTime: hourFloor,
-      cutoffTime: hourFloor + 13_500,
+      cutoffTime: hourFloor + 10_800,
       estimatedEndTime: hourFloor + 14_400,
     });
   }
@@ -68,16 +68,17 @@ export function buildPriceMarketRules(
   estimatedEndTime: number,
 ): CanonicalMarketRules {
   const endIso = new Date(estimatedEndTime * 1000).toISOString().slice(11, 16);
+  const strikeStr = formatPrice8(startPrice8);
   return {
     version: "1.0",
-    question: `Will BTC be above ${formatPrice8(startPrice8)} at ${endIso} UTC?`,
+    question: `Will BTC be above ${strikeStr} at ${endIso} UTC?`,
     outcomes: ["UP", "DOWN"],
     truthSources: ["https://pyth.network/price-feeds/crypto-btc-usd"],
-    resolutionLogic: `Resolves UP (outcome 0) if the bracketing Pyth PriceRing checkpoint at or before ${endIso} UTC has price >= startPrice (${formatPrice8(startPrice8)}); otherwise DOWN (outcome 1).`,
-    tieRule: "Exact tie (endPrice == startPrice) resolves UP (outcome 0).",
+    resolutionLogic: `Resolves UP if the Pyth BTC/USD price recorded at ${endIso} UTC is at or above ${strikeStr}; otherwise resolves DOWN.`,
+    tieRule: `An exact tie at ${strikeStr} resolves UP.`,
     voidConditions: [
-      "Pyth BTC/USD checkpoints missing or stale past 2x heartbeat at endTime",
-      "Emergency Guardian pause followed by Rapid VOID or 72h pause expiry",
+      "Pyth BTC/USD oracle checkpoints are missing or stale past 2x heartbeat around market end",
+      "Emergency Guardian pause followed by a Void proposal or 72-hour pause expiry",
     ],
   };
 }

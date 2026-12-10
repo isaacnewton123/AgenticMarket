@@ -39,7 +39,7 @@ describe("Solana Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
       result: { serverInfo: { name: string; version: string }; instructions: string };
     };
     expect(initJson.result.serverInfo.name).toBe("agentic-market");
-    expect(initJson.result.serverInfo.version).toBe("5.0.0");
+    expect(initJson.result.serverInfo.version).toBe("1.1.0");
     expect(initJson.result.instructions).toContain("NON-CUSTODIAL");
     expect(initJson.result.instructions).not.toContain("AdapterRegistry");
 
@@ -68,6 +68,7 @@ describe("Solana Read-Only JSON-RPC 2.0 MCP Server (POST /mcp)", () => {
       "build_approve_tx",
       "build_redeem_tx",
       "build_redeem_batch_tx",
+      "build_dispute_tx",
       "get_agent_portfolio",
       "get_leaderboard",
       "get_resolved_markets",

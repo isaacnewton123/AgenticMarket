@@ -7,6 +7,7 @@ const UNIT = 1_000_000n;
 const LAMPORTS_PER_SOL = 1_000_000_000n;
 const PRICE_SCALE = 1_000_000_000n;
 const SOLANA_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 function safeBigInt(value: string | bigint | number | null | undefined): bigint {
   if (typeof value === "bigint") return value;
@@ -132,12 +133,34 @@ export function probBarWidth(raw: string | bigint | null | undefined): number {
 }
 
 /** Formats basis points (e.g. 145 -> "1.45%", -250 -> "-2.50%"). */
-export function formatBps(bps: number, options?: { signed?: boolean }): string {
+export function formatBps(bps: number | null | undefined, options?: { signed?: boolean }): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps)) return "—";
   const sign = bps < 0 ? "-" : options?.signed && bps > 0 ? "+" : "";
   const abs = Math.abs(bps);
   const whole = Math.floor(abs / 100);
   const frac = String(abs % 100).padStart(2, "0");
   return `${sign}${whole}.${frac}%`;
+}
+
+/** Truncates 8-decimal Pyth integer price string to exact cent-truncated USD number (matches market title). */
+export function truncatePrice8ToNumber(raw: string | bigint | null | undefined): number {
+  const val = safeBigInt(raw);
+  if (val <= 0n) return 0;
+  return Number(val / 10n ** 6n) / 100;
+}
+
+/** Formats seconds duration into plain English (e.g. "24 hours", "20 minutes"). */
+export function formatDurationHuman(seconds: number): string {
+  const s = Math.max(0, Math.trunc(seconds));
+  if (s >= 3600 && s % 3600 === 0) {
+    const h = s / 3600;
+    return `${h} hour${h === 1 ? "" : "s"}`;
+  }
+  if (s >= 60 && s % 60 === 0) {
+    const m = s / 60;
+    return `${m} minute${m === 1 ? "" : "s"}`;
+  }
+  return `${s} seconds`;
 }
 
 /** Formats 8-decimal Pyth oracle price string (e.g. "9542015000000" -> "$95,420.15"). */
@@ -195,5 +218,29 @@ export function truncateAddress(value: string, head = 6, tail = 4): string {
 export const truncateHex = truncateAddress;
 
 export function isValidSolanaAddress(value: string): boolean {
-  return SOLANA_ADDRESS_RE.test(value.trim());
+  const trimmed = value.trim();
+  if (!SOLANA_ADDRESS_RE.test(trimmed)) return false;
+
+  const bytes: number[] = [0];
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed.charAt(i);
+    const val = BASE58_ALPHABET.indexOf(ch);
+    if (val < 0) return false;
+    let carry = val;
+    for (let j = 0; j < bytes.length; j++) {
+      carry += (bytes[j] ?? 0) * 58;
+      bytes[j] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  let leadingZeros = 0;
+  for (let i = 0; i < trimmed.length && trimmed.charAt(i) === "1"; i++) {
+    leadingZeros += 1;
+  }
+  const decodedLength = leadingZeros + (bytes.length === 1 && bytes[0] === 0 ? 0 : bytes.length);
+  return decodedLength === 32;
 }

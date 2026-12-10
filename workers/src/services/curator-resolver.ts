@@ -1,8 +1,12 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { AccountLayout } from "@solana/spl-token";
 import type { Keypair } from "@solana/web3.js";
 import {
   ARBITER_TIMEOUT_SEC,
   accountDiscriminatorBase58,
+  buildCloseTradingInstruction,
+  buildCreateMarketInstruction,
   buildFinalizeAndSweepInstruction,
   buildProposeOutcomeInstruction,
   type CreateMarketParamsInput,
@@ -16,6 +20,7 @@ import {
   deriveMarketPda,
   derivePriceRingPda,
   deriveUsdcAta,
+  maxPositionCapUnits,
   OUTCOME_DOWN,
   OUTCOME_UP,
   OUTCOME_VOID,
@@ -46,6 +51,182 @@ export interface QueuedTrendDraft {
   status: "pending_veto" | "approved" | "vetoed";
   vetoReason?: string;
   createdAtIso: string;
+}
+
+export interface TrendMetadataCatalogEntry {
+  title: string;
+  category: WorkerMarketCategory;
+  iconKey?: string;
+  outcomes: [string, string];
+  rules: CanonicalMarketRules;
+}
+
+export interface TrendMarketLaunchResult {
+  status: "launched" | "already_exists" | "dry_run";
+  marketId: `0x${string}`;
+  marketPda: string;
+  rulesHash: `0x${string}`;
+  signature: string | null;
+  rules: CanonicalMarketRules;
+}
+
+export interface TrendResolutionInput {
+  category: WorkerMarketCategory;
+  allowedSources: string[];
+  attestations: SourceAttestation[];
+  minQuorum?: number;
+}
+
+export function registerTrendMarketMetadata(
+  metadataPath: string,
+  rulesHashHex: string,
+  entry: TrendMetadataCatalogEntry,
+): void {
+  mkdirSync(dirname(metadataPath), { recursive: true });
+  let existing: Record<string, TrendMetadataCatalogEntry> = {};
+  if (existsSync(metadataPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(metadataPath, "utf8")) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        existing = parsed as Record<string, TrendMetadataCatalogEntry>;
+      }
+    } catch {
+      existing = {};
+    }
+  }
+  existing[rulesHashHex.toLowerCase()] = entry;
+  writeFileSync(metadataPath, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
+}
+
+export async function launchTrendMarket(params: {
+  rpcPool: SolanaRpcPool;
+  config: WorkerConfig;
+  authorityKeypair: Keypair | null;
+  draft: TrendDraftInput;
+  iconKey?: string;
+  metadataPath?: string;
+  dryRun?: boolean;
+}): Promise<TrendMarketLaunchResult> {
+  const dryRun = Boolean(params.dryRun);
+  const check = validateTrendDraft(params.draft);
+  if (!check.ok) {
+    throw new Error(`Event market draft failed validation: ${check.errors.join(" | ")}`);
+  }
+  if (params.draft.outcomes.length !== 2) {
+    throw new Error(
+      `Binary event markets require exactly 2 outcomes; got ${params.draft.outcomes.length}.`,
+    );
+  }
+
+  const out0 = params.draft.outcomes[0]?.trim() || "Yes";
+  const out1 = params.draft.outcomes[1]?.trim() || "No";
+  const rules: CanonicalMarketRules = {
+    version: "1.0",
+    question: params.draft.question.trim(),
+    outcomes: [out0, out1],
+    truthSources: params.draft.truthSources,
+    resolutionLogic: params.draft.resolutionLogic.trim(),
+    tieRule: params.draft.tieRule.trim(),
+    voidConditions: params.draft.voidConditions,
+  };
+
+  const [prob0, prob1] = params.draft.initialProbBps;
+  if (prob0 === undefined || prob1 === undefined) {
+    throw new Error("Binary event market requires 2 initialProbBps values summing to 10000.");
+  }
+
+  const marketParams = buildTrendMarketParams({
+    startTime: params.draft.startTime,
+    cutoffTime: params.draft.cutoffTime,
+    estimatedEndTime: params.draft.estimatedEndTime,
+    disputeWindow: params.draft.disputeWindow,
+    sourceTimeout: params.draft.sourceTimeout,
+    twapWindow: params.draft.twapWindow,
+    seedUnits: params.draft.seedUnits,
+    initialProbBps: [prob0, prob1],
+    rules,
+  });
+
+  const { marketIdHex } = computeMarketId(marketParams);
+  const marketPda = deriveMarketPda(params.config.programId, marketIdHex).toBase58();
+  const rulesHash = marketParams.rulesHashHex;
+
+  const targetMetaPath = params.metadataPath ?? params.config.marketMetadataPath;
+  if (targetMetaPath && (!dryRun || Boolean(params.metadataPath))) {
+    registerTrendMarketMetadata(targetMetaPath, rulesHash, {
+      title: rules.question,
+      category: params.draft.category,
+      ...(params.iconKey ? { iconKey: params.iconKey } : {}),
+      outcomes: [out0, out1],
+      rules,
+    });
+  }
+
+  const existingInfo = await params.rpcPool.getAccountInfo(marketPda);
+  if (existingInfo) {
+    return {
+      status: "already_exists",
+      marketId: marketIdHex,
+      marketPda,
+      rulesHash,
+      signature: null,
+      rules,
+    };
+  }
+
+  // Slot-level idempotency by (TrendBinary, rulesHash, endTime)
+  const existingAccounts = await params.rpcPool.getProgramAccounts(params.config.programId, [
+    { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
+  ]);
+  for (const item of existingAccounts) {
+    const decoded = decodeMarketAccount(item.pubkey.toBase58(), item.account.data);
+    if (
+      decoded.kind === "TrendBinary" &&
+      decoded.rulesHash.toLowerCase() === rulesHash.toLowerCase() &&
+      decoded.endTime === marketParams.endTime
+    ) {
+      return {
+        status: "already_exists",
+        marketId: decoded.marketId,
+        marketPda: decoded.address,
+        rulesHash,
+        signature: null,
+        rules,
+      };
+    }
+  }
+
+  const authorityPubkey = params.authorityKeypair?.publicKey.toBase58() ?? params.config.programId;
+  const { spec } = buildCreateMarketInstruction({
+    programId: params.config.programId,
+    authority: authorityPubkey,
+    input: marketParams,
+  });
+
+  if (dryRun) {
+    return {
+      status: "dry_run",
+      marketId: marketIdHex,
+      marketPda,
+      rulesHash,
+      signature: null,
+      rules,
+    };
+  }
+
+  if (!params.authorityKeypair) {
+    throw new Error("AUTHORITY_KEYPAIR is required to launch an event market on-chain.");
+  }
+
+  const txRes = await params.rpcPool.sendSpecs([spec], [params.authorityKeypair]);
+  return {
+    status: "launched",
+    marketId: marketIdHex,
+    marketPda,
+    rulesHash,
+    signature: txRes.signature,
+    rules,
+  };
 }
 
 /**
@@ -399,6 +580,7 @@ export async function runResolverTick(params: {
   rpcPool: SolanaRpcPool;
   config: WorkerConfig;
   resolverKeypair: Keypair | null;
+  trendResolutions?: Record<string, TrendResolutionInput>;
   dryRun?: boolean;
   nowSec?: number;
 }): Promise<ResolverTickResult> {
@@ -457,6 +639,110 @@ export async function runResolverTick(params: {
         skipped.push({ marketId: m.marketId, reason: res.reason });
       }
       continue;
+    }
+
+    // Step 1B: Close & propose ended TrendBinary event markets (verified quorum OR sourceTimeout VOID fallback)
+    if ((m.state === "Active" || m.state === "Closed") && m.kind === "TrendBinary") {
+      if (m.state === "Active" && nowSec >= m.cutoffTime) {
+        const closeIx = buildCloseTradingInstruction({
+          programId: params.config.programId,
+          caller: resolverPubkey,
+          marketPda: m.address,
+        });
+        if (!dryRun && params.resolverKeypair) {
+          try {
+            const closeTx = await params.rpcPool.sendSpecs(
+              [closeIx.spec],
+              [params.resolverKeypair],
+            );
+            signatures.push(closeTx.signature);
+          } catch {
+            // Ignore race if closed concurrently
+          }
+        }
+      }
+
+      if (nowSec >= m.endTime) {
+        const resolutionSpec =
+          params.trendResolutions?.[m.marketId.toLowerCase()] ??
+          params.trendResolutions?.[m.rulesHash.toLowerCase()];
+
+        if (resolutionSpec) {
+          const verdict = validateResolutionEvidence({
+            category: resolutionSpec.category,
+            allowedSources: resolutionSpec.allowedSources,
+            attestations: resolutionSpec.attestations,
+            minQuorum: resolutionSpec.minQuorum ?? 2,
+          });
+          if (
+            verdict.ok &&
+            (verdict.agreedOutcome === OUTCOME_UP ||
+              verdict.agreedOutcome === OUTCOME_DOWN ||
+              verdict.agreedOutcome === OUTCOME_VOID)
+          ) {
+            const evidenceHash = computeCompactEvidenceHash({
+              version: "1.0",
+              marketId: m.marketId,
+              outcome: verdict.agreedOutcome,
+              verifiedDomains: verdict.verifiedDomains,
+              attestations: resolutionSpec.attestations,
+            });
+            const { spec } = buildProposeOutcomeInstruction({
+              programId: params.config.programId,
+              proposer: resolverPubkey,
+              marketIdHex: m.marketId,
+              usdcMint: params.config.usdcMint,
+              includePriceRing: false,
+              outcome: verdict.agreedOutcome as 0 | 1 | 2,
+              evidenceHash,
+            });
+            if (dryRun) {
+              proposedMarketIds.push(m.marketId);
+            } else if (params.resolverKeypair) {
+              try {
+                const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
+                proposedMarketIds.push(m.marketId);
+                signatures.push(txRes.signature);
+              } catch (err) {
+                skipped.push({
+                  marketId: m.marketId,
+                  reason: err instanceof Error ? err.message : String(err),
+                });
+              }
+            }
+            continue;
+          }
+        }
+
+        // Automatic sourceTimeout VOID fallback so ended TrendBinary markets never stay stuck in Closed forever
+        if (nowSec >= m.endTime + m.sourceTimeout) {
+          const evidenceHash = `void:source-timeout:${m.endTime}`;
+          const { spec } = buildProposeOutcomeInstruction({
+            programId: params.config.programId,
+            proposer: resolverPubkey,
+            marketIdHex: m.marketId,
+            usdcMint: params.config.usdcMint,
+            includePriceRing: false,
+            outcome: OUTCOME_VOID,
+            evidenceHash,
+          });
+          if (dryRun) {
+            proposedMarketIds.push(m.marketId);
+          } else if (params.resolverKeypair) {
+            try {
+              const txRes = await params.rpcPool.sendSpecs([spec], [params.resolverKeypair]);
+              proposedMarketIds.push(m.marketId);
+              signatures.push(txRes.signature);
+            } catch (err) {
+              skipped.push({
+                marketId: m.marketId,
+                reason: err instanceof Error ? err.message : String(err),
+              });
+            }
+          }
+          continue;
+        }
+      }
     }
 
     // Step 2: Permissionless finalize_and_sweep when terminal condition reached
@@ -534,5 +820,147 @@ export async function runResolverTick(params: {
     finalizedMarketIds,
     skipped,
     signatures,
+  };
+}
+
+export interface CuratorSpecFileMarket {
+  question: string;
+  category: WorkerMarketCategory;
+  iconKey?: string;
+  outcomes?: [string, string];
+  startTime: number;
+  cutoffTime: number;
+  estimatedEndTime: number;
+  eventStartTime?: number;
+  disputeWindow?: number;
+  sourceTimeout?: number;
+  twapWindow?: number;
+  seedUsdc?: number;
+  seedUnits?: string;
+  initialProbYesBps?: number;
+  truthSources: string[];
+  resolutionLogic: string;
+  tieRule?: string;
+  voidConditions?: string[];
+}
+
+export interface CuratorSpecFilePayload {
+  markets?: CuratorSpecFileMarket[];
+  resolutions?: Record<string, TrendResolutionInput>;
+}
+
+export interface CuratorTickResult extends ResolverTickResult {
+  launchedEventMarketIds: `0x${string}`[];
+  existingEventMarketIds: `0x${string}`[];
+}
+
+export function normalizeCuratorSpecToDraft(spec: CuratorSpecFileMarket): TrendDraftInput {
+  const seedUnits = spec.seedUnits
+    ? BigInt(spec.seedUnits)
+    : BigInt(Math.round((spec.seedUsdc ?? 30) * 1_000_000));
+  const probYes = spec.initialProbYesBps ?? 5000;
+  return {
+    question: spec.question,
+    category: spec.category,
+    outcomes: spec.outcomes ?? ["Yes", "No"],
+    startTime: spec.startTime,
+    cutoffTime: spec.cutoffTime,
+    estimatedEndTime: spec.estimatedEndTime,
+    ...(spec.eventStartTime !== undefined ? { eventStartTime: spec.eventStartTime } : {}),
+    disputeWindow: spec.disputeWindow ?? 86_400,
+    sourceTimeout: spec.sourceTimeout ?? 259_200,
+    twapWindow: spec.twapWindow ?? 3_600,
+    seedUnits,
+    maxPositionUnits: maxPositionCapUnits(seedUnits),
+    initialProbBps: [probYes, 10_000 - probYes],
+    truthSources: spec.truthSources,
+    resolutionLogic: spec.resolutionLogic,
+    tieRule: spec.tieRule ?? "Resolves strictly per official primary data source rules.",
+    voidConditions: spec.voidConditions ?? [
+      "Event canceled or postponed beyond sourceTimeout window",
+      "Official truth sources unavailable past timeout",
+    ],
+  };
+}
+
+export async function runCuratorTick(params: {
+  rpcPool: SolanaRpcPool;
+  config: WorkerConfig;
+  authorityKeypair: Keypair | null;
+  resolverKeypair: Keypair | null;
+  queue?: DraftVetoQueue;
+  specsPath?: string | null;
+  metadataPath?: string;
+  dryRun?: boolean;
+  nowSec?: number;
+}): Promise<CuratorTickResult> {
+  const dryRun = Boolean(params.dryRun);
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+  const launchedEventMarketIds: `0x${string}`[] = [];
+  const existingEventMarketIds: `0x${string}`[] = [];
+  const extraSignatures: string[] = [];
+  const extraSkipped: Array<{ marketId: `0x${string}`; reason: string }> = [];
+
+  const targetSpecsPath = params.specsPath ?? params.config.curatorSpecsPath;
+  let specPayload: CuratorSpecFilePayload = {};
+  if (targetSpecsPath && existsSync(targetSpecsPath)) {
+    specPayload = JSON.parse(readFileSync(targetSpecsPath, "utf8")) as CuratorSpecFilePayload;
+  }
+
+  const approvedQueueDrafts = params.queue?.list("approved") ?? [];
+  const draftsToLaunch: Array<{ draft: TrendDraftInput; iconKey?: string }> = [
+    ...approvedQueueDrafts.map((q) => ({ draft: q.draft })),
+    ...(specPayload.markets ?? []).map((s) => ({
+      draft: normalizeCuratorSpecToDraft(s),
+      iconKey: s.iconKey,
+    })),
+  ];
+
+  for (const item of draftsToLaunch) {
+    if (nowSec >= item.draft.cutoffTime) {
+      continue;
+    }
+    try {
+      const res = await launchTrendMarket({
+        rpcPool: params.rpcPool,
+        config: params.config,
+        authorityKeypair: params.authorityKeypair,
+        draft: item.draft,
+        iconKey: item.iconKey,
+        metadataPath: params.metadataPath ?? params.config.marketMetadataPath,
+        dryRun,
+      });
+      if (res.status === "launched" || res.status === "dry_run") {
+        launchedEventMarketIds.push(res.marketId);
+        if (res.signature) extraSignatures.push(res.signature);
+      } else {
+        existingEventMarketIds.push(res.marketId);
+      }
+    } catch (err) {
+      const fallbackId = `0x${"00".repeat(32)}` as const;
+      extraSkipped.push({
+        marketId: fallbackId,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  const resolverRes = await runResolverTick({
+    rpcPool: params.rpcPool,
+    config: params.config,
+    resolverKeypair: params.resolverKeypair ?? params.authorityKeypair,
+    trendResolutions: specPayload.resolutions,
+    dryRun,
+    nowSec,
+  });
+
+  return {
+    dryRun,
+    launchedEventMarketIds,
+    existingEventMarketIds,
+    proposedMarketIds: resolverRes.proposedMarketIds,
+    finalizedMarketIds: resolverRes.finalizedMarketIds,
+    skipped: [...extraSkipped, ...resolverRes.skipped],
+    signatures: [...extraSignatures, ...resolverRes.signatures],
   };
 }

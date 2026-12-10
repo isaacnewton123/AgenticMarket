@@ -4,8 +4,9 @@ use crate::constants::{
     BALANCED_PROB_BPS, BOND_BPS, BOND_CAP, BOND_FLOOR, BPS, DEEP_PROB_MAX_BPS, DEEP_PROB_MIN_BPS,
     DEEP_SEED_THRESHOLD, DYNAMIC_RAMP_1H, DYNAMIC_RAMP_4H_AND_TREND, FALLBACK_REWARD_BPS,
     FEE_MAX_BPS, FEE_MIN_BPS, HARD_MAX_POSITION, LEAK_WINDOW, LEAN_PROB_MAX_BPS, LEAN_PROB_MIN_BPS,
-    MAX_POSITION_MULT_BPS, MIN_SEED, OPENING_FEE_DURATION, OPENING_FEE_START_BPS, PRICE_SCALE,
-    PROPOSER_REWARD_TARGET, R_MIN,
+    MAX_ORACLE_LAG_BPS, MAX_POSITION_MULT_BPS, MAX_TOXICITY_FEE_BPS, MIN_SEED, MIN_VOL_FLOOR_BPS,
+    OPENING_FEE_DURATION, OPENING_FEE_START_BPS, OUTCOME_DOWN, OUTCOME_UP, PRICE_SCALE,
+    PROPOSER_REWARD_TARGET, REF_VOL_1H_BPS, REF_VOL_4H_BPS, R_MIN,
 };
 use crate::error::ErrorCode;
 use crate::state::{Market, MarketKind};
@@ -379,6 +380,142 @@ pub fn compute_frozen_twap_up(market: &mut Market, now: i64) -> Result<u64> {
     u64::try_from(avg).map_err(|_| error!(ErrorCode::MathOverflow))
 }
 
+fn normalize_oracle_pair(
+    start_price: u64,
+    start_expo: i32,
+    live_price: u64,
+    live_expo: i32,
+) -> Result<(u128, u128)> {
+    let mut sp = start_price as u128;
+    let mut lp = live_price as u128;
+    if start_expo == live_expo {
+        return Ok((sp, lp));
+    }
+    let diff = (start_expo as i64)
+        .checked_sub(live_expo as i64)
+        .ok_or(ErrorCode::MathOverflow)?;
+    let abs_diff =
+        u32::try_from(diff.unsigned_abs()).map_err(|_| error!(ErrorCode::MathOverflow))?;
+    require!(abs_diff <= 18, ErrorCode::MathOverflow);
+    let factor = 10u128
+        .checked_pow(abs_diff)
+        .ok_or(ErrorCode::MathOverflow)?;
+    if diff > 0 {
+        sp = sp.checked_mul(factor).ok_or(ErrorCode::MathOverflow)?;
+    } else {
+        lp = lp.checked_mul(factor).ok_or(ErrorCode::MathOverflow)?;
+    }
+    Ok((sp, lp))
+}
+
+/// Evaluate oracle-aware sniper protection for `Price1h` / `Price4h` buys, returning
+/// any additional toxicity fee (in bps) or `Err(ErrorCode::OraclePriceDivergence)` when
+/// an in-the-money buy targets stale AMM odds far below oracle-implied fair probability.
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_oracle_sniper_guard(
+    kind: MarketKind,
+    outcome: u8,
+    r_up: u64,
+    r_down: u64,
+    start_price: u64,
+    start_expo: i32,
+    live_price: u64,
+    live_expo: i32,
+    start_time: i64,
+    end_time: i64,
+    now: i64,
+) -> Result<u64> {
+    if !matches!(kind, MarketKind::Price1h | MarketKind::Price4h) || start_price == 0 {
+        return Ok(0);
+    }
+
+    let (start_p, live_p) = normalize_oracle_pair(start_price, start_expo, live_price, live_expo)?;
+    if start_p == 0 || live_p == start_p {
+        return Ok(0);
+    }
+
+    let diff = if outcome == OUTCOME_UP {
+        if live_p <= start_p {
+            return Ok(0);
+        }
+        live_p.checked_sub(start_p).ok_or(ErrorCode::MathOverflow)?
+    } else if outcome == OUTCOME_DOWN {
+        if live_p >= start_p {
+            return Ok(0);
+        }
+        start_p.checked_sub(live_p).ok_or(ErrorCode::MathOverflow)?
+    } else {
+        return err!(ErrorCode::InvalidOutcome);
+    };
+
+    let move_bps = diff
+        .checked_mul(BPS as u128)
+        .and_then(|v| v.checked_div(start_p))
+        .ok_or(ErrorCode::MathOverflow)?;
+
+    let raw_period = end_time.saturating_sub(start_time).max(1);
+    let raw_rem = end_time.saturating_sub(now).max(1).min(raw_period);
+    let period = u128::try_from(raw_period).map_err(|_| error!(ErrorCode::MathOverflow))?;
+    let rem = u128::try_from(raw_rem).map_err(|_| error!(ErrorCode::MathOverflow))?;
+
+    let scaled_time = rem
+        .checked_mul(100_000_000)
+        .and_then(|v| v.checked_div(period))
+        .ok_or(ErrorCode::MathOverflow)?;
+    let sqrt_time_bps = isqrt_u128(scaled_time);
+
+    let ref_vol = match kind {
+        MarketKind::Price1h => REF_VOL_1H_BPS,
+        MarketKind::Price4h => REF_VOL_4H_BPS,
+        MarketKind::TrendBinary => return Ok(0),
+    };
+    let rem_sigma_bps = ref_vol
+        .checked_mul(sqrt_time_bps)
+        .and_then(|v| v.checked_div(BPS as u128))
+        .ok_or(ErrorCode::MathOverflow)?
+        .max(MIN_VOL_FLOOR_BPS);
+
+    let z_centi = move_bps
+        .checked_mul(100)
+        .and_then(|v| v.checked_div(rem_sigma_bps))
+        .ok_or(ErrorCode::MathOverflow)?;
+
+    if z_centi <= 50 {
+        return Ok(0);
+    }
+
+    let fair_prob_bps: u64 = if z_centi <= 150 {
+        let extra = ((z_centi - 50) * 2_000) / 100;
+        5_000u64.saturating_add(u64::try_from(extra).unwrap_or(2_000))
+    } else if z_centi <= 250 {
+        let extra = ((z_centi - 150) * 1_800) / 100;
+        7_000u64.saturating_add(u64::try_from(extra).unwrap_or(1_800))
+    } else {
+        let capped_z = z_centi.min(400);
+        let extra = ((capped_z - 250) * 800) / 150;
+        8_800u64.saturating_add(u64::try_from(extra).unwrap_or(800))
+    };
+
+    let spot_up_scale = spot_price_up(r_up, r_down)?;
+    let spot_up_bps = mul_div_down(spot_up_scale, BPS, PRICE_SCALE)?;
+    let spot_target_bps = if outcome == OUTCOME_UP {
+        spot_up_bps
+    } else {
+        BPS.saturating_sub(spot_up_bps)
+    };
+
+    let lag_bps = fair_prob_bps.saturating_sub(spot_target_bps);
+    if lag_bps == 0 {
+        return Ok(0);
+    }
+    require!(
+        lag_bps <= MAX_ORACLE_LAG_BPS,
+        ErrorCode::OraclePriceDivergence
+    );
+
+    Ok((lag_bps / 2).min(MAX_TOXICITY_FEE_BPS))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,5 +588,84 @@ mod tests {
         assert_eq!(compute_proposer_reward(1_000_000).unwrap(), 1_000_000);
         assert_eq!(compute_proposer_reward(10_000_000).unwrap(), 2_000_000);
         assert_eq!(compute_proposer_reward(100_000_000).unwrap(), 5_000_000);
+    }
+
+    #[test]
+    fn test_oracle_sniper_guard_fee_surge_and_circuit_breaker() {
+        let start_ts = 1_000_000;
+        let end_ts = start_ts + 3_600;
+        let start_p = 5_000_000_000_000u64; // $50,000.00 @ -8
+
+        // 1. At-the-money or tiny noise: 0 extra fee
+        assert_eq!(
+            evaluate_oracle_sniper_guard(
+                MarketKind::Price1h,
+                OUTCOME_UP,
+                50_000_000,
+                50_000_000,
+                start_p,
+                -8,
+                5_005_000_000_000, // +0.10% ($50,050)
+                -8,
+                start_ts,
+                end_ts,
+                start_ts + 1_800,
+            )
+            .unwrap(),
+            0
+        );
+
+        // 2. Moderate ITM lag (BTC +0.55% with 30m left while pool still 50/50): toxicity fee surge > 0
+        let surge_bps = evaluate_oracle_sniper_guard(
+            MarketKind::Price1h,
+            OUTCOME_UP,
+            50_000_000,
+            50_000_000,
+            start_p,
+            -8,
+            5_027_500_000_000, // +0.55% ($50,275)
+            -8,
+            start_ts,
+            end_ts,
+            start_ts + 1_800,
+        )
+        .unwrap();
+        assert!(surge_bps >= 300, "expected toxicity surge, got {surge_bps}");
+
+        // 3. Deep ITM snipe on stale pool (BTC +1.0% late in hour while pool sits at 0.58 UP): must revert!
+        // Spot UP = 0.58 means r_down / (r_up + r_down) = 0.58 -> e.g. r_up = 42, r_down = 58
+        let snipe_res = evaluate_oracle_sniper_guard(
+            MarketKind::Price1h,
+            OUTCOME_UP,
+            42_000_000,
+            58_000_000,
+            start_p,
+            -8,
+            5_050_000_000_000, // +1.00% ($50,500) with 22m left
+            -8,
+            start_ts,
+            end_ts,
+            end_ts - 1_320,
+        );
+        assert!(snipe_res.is_err(), "deep ITM stale-pool snipe must fail");
+
+        // 4. Buying the OTM counter-side (DOWN) at the exact same stale moment is unrestricted (0 extra fee)
+        assert_eq!(
+            evaluate_oracle_sniper_guard(
+                MarketKind::Price1h,
+                OUTCOME_DOWN,
+                42_000_000,
+                58_000_000,
+                start_p,
+                -8,
+                5_050_000_000_000,
+                -8,
+                start_ts,
+                end_ts,
+                end_ts - 1_320,
+            )
+            .unwrap(),
+            0
+        );
     }
 }

@@ -2,13 +2,17 @@ use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface, TransferChecked};
 
 use crate::constants::{
-    CONFIG_SEED, MARKET_SEED, MIN_TRADE_AMOUNT, OUTCOME_DOWN, OUTCOME_UP, POSITION_SEED,
-    USDC_DECIMALS, VAULT_SEED,
+    CONFIG_SEED, MARKET_SEED, MAX_TOXICITY_FEE_BPS, MIN_TRADE_AMOUNT, OUTCOME_DOWN, OUTCOME_UP,
+    POSITION_SEED, USDC_DECIMALS, VAULT_SEED,
 };
 use crate::error::ErrorCode;
 use crate::events::TradeExecuted;
-use crate::math::{advance_twap, calc_buy, compute_fee, effective_fee_bps, spot_price_up};
-use crate::state::{Config, Market, Position};
+use crate::math::{
+    advance_twap, calc_buy, compute_fee, effective_fee_bps, evaluate_oracle_sniper_guard,
+    spot_price_up,
+};
+use crate::pyth::read_verified_price;
+use crate::state::{Config, Market, MarketKind, Position};
 
 /// Open permissionless buy instruction (NO Agent Gate on Solana).
 #[derive(Accounts)]
@@ -68,6 +72,9 @@ pub struct Buy<'info> {
 
     pub token_program: Interface<'info, TokenInterface>,
     pub system_program: Program<'info, System>,
+
+    /// CHECK: Verified in `pyth::read_verified_price` for `Price1h` / `Price4h` buys.
+    pub pyth_price_update: Option<UncheckedAccount<'info>>,
 }
 
 /// Buy outcome shares (`0` = UP, `1` = DOWN) using SPL USDC with exact FPMM & fee math.
@@ -139,7 +146,44 @@ pub fn handle_buy(
         ErrorCode::PositionCapExceeded
     );
 
-    let fee_bps = effective_fee_bps(market.kind, market.start_time, market.cutoff_time, now)?;
+    let base_fee_bps = effective_fee_bps(market.kind, market.start_time, market.cutoff_time, now)?;
+    let surge_fee_bps = if matches!(market.kind, MarketKind::Price1h | MarketKind::Price4h) {
+        let pyth_acc = ctx
+            .accounts
+            .pyth_price_update
+            .as_ref()
+            .ok_or(ErrorCode::MissingPythFeed)?;
+        let max_staleness = ctx
+            .accounts
+            .config
+            .feed_max_staleness
+            .max(ctx.accounts.config.price_heartbeat_secs.saturating_mul(2));
+        let verified = read_verified_price(
+            &pyth_acc.to_account_info(),
+            &ctx.accounts.config.pyth_btc_feed_id,
+            max_staleness,
+            ctx.accounts.config.max_conf_bps,
+            now,
+        )?;
+        evaluate_oracle_sniper_guard(
+            market.kind,
+            outcome,
+            market.reserve_up,
+            market.reserve_down,
+            market.start_price,
+            market.start_price_expo,
+            verified.price,
+            verified.exponent,
+            market.start_time,
+            market.end_time,
+            now,
+        )?
+    } else {
+        0
+    };
+    let fee_bps = base_fee_bps
+        .saturating_add(surge_fee_bps)
+        .min(MAX_TOXICITY_FEE_BPS);
     let fee = compute_fee(collateral_in, fee_bps)?;
     let net_in = collateral_in
         .checked_sub(fee)

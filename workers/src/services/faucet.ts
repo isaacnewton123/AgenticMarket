@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { utils as anchorUtils } from "@anchor-lang/core";
 import {
   AccountLayout,
   createAssociatedTokenAccountIdempotentInstruction,
@@ -43,6 +44,8 @@ export interface FaucetStatusPayload {
   dailyClaimsUsed: number;
   dailyClaimsCap: number;
   remainingDailyClaims: number;
+  dailyQuotaRemaining?: number;
+  walletClaimsCapacity?: number | null;
   perAddressCooldownSec: number;
   perVisitorCooldownSec: number;
 }
@@ -60,6 +63,7 @@ export interface FaucetClaimResult {
     explorerUrl: string;
     faucetAddress: string;
     remainingDailyClaims: number;
+    confirmationPending?: boolean;
   };
 }
 
@@ -113,6 +117,7 @@ export class FaucetLedger {
         sol_lamports TEXT NOT NULL,
         status TEXT NOT NULL,
         signature TEXT,
+        last_valid_block_height INTEGER,
         error TEXT,
         created_at INTEGER NOT NULL
       );
@@ -120,6 +125,14 @@ export class FaucetLedger {
       CREATE INDEX IF NOT EXISTS idx_faucet_visitor ON faucet_claims (visitor_key, status, created_at);
       CREATE INDEX IF NOT EXISTS idx_faucet_day ON faucet_claims (utc_day, status);
     `);
+
+    const cols = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(faucet_claims)")
+      .all()
+      .map((c) => c.name);
+    if (!cols.includes("last_valid_block_height")) {
+      this.db.run("ALTER TABLE faucet_claims ADD COLUMN last_valid_block_height INTEGER;");
+    }
   }
 
   getDailyClaimsUsed(nowSec: number): number {
@@ -239,6 +252,68 @@ export class FaucetLedger {
       .run(signature, claimId);
   }
 
+  recordPendingSignature(
+    claimId: number,
+    signature: string,
+    lastValidBlockHeight: number | null,
+  ): void {
+    this.db
+      .query(
+        "UPDATE faucet_claims SET signature = ?, last_valid_block_height = ? WHERE id = ? AND status = 'pending'",
+      )
+      .run(signature, lastValidBlockHeight, claimId);
+  }
+
+  listPendingWithSignature(): Array<{
+    id: number;
+    recipient: string;
+    visitor_key: string;
+    signature: string;
+    last_valid_block_height: number | null;
+    created_at: number;
+  }> {
+    return this.db
+      .query<
+        {
+          id: number;
+          recipient: string;
+          visitor_key: string;
+          signature: string;
+          last_valid_block_height: number | null;
+          created_at: number;
+        },
+        []
+      >(
+        "SELECT id, recipient, visitor_key, signature, last_valid_block_height, created_at FROM faucet_claims WHERE status = 'pending' AND signature IS NOT NULL",
+      )
+      .all();
+  }
+
+  findActiveClaimForVisitorAndRecipient(params: {
+    recipient: string;
+    visitorKey: string;
+    cutoffSec: number;
+  }): {
+    id: number;
+    status: string;
+    signature: string | null;
+    created_at: number;
+  } | null {
+    return (
+      this.db
+        .query<
+          { id: number; status: string; signature: string | null; created_at: number },
+          [string, string, number]
+        >(
+          `SELECT id, status, signature, created_at
+           FROM faucet_claims
+           WHERE recipient = ? AND visitor_key = ? AND status IN ('pending', 'confirmed') AND signature IS NOT NULL AND created_at > ?
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(params.recipient, params.visitorKey, params.cutoffSec) ?? null
+    );
+  }
+
   failClaim(claimId: number, error: string): void {
     this.db
       .query("UPDATE faucet_claims SET status = 'failed', error = ? WHERE id = ?")
@@ -255,12 +330,35 @@ export class FaucetLedger {
   }
 }
 
+export type SignatureReconcileState =
+  | { state: "confirmed" }
+  | { state: "failed"; error: string }
+  | { state: "unknown"; currentBlockHeight: number };
+
+export class PreBroadcastFaucetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PreBroadcastFaucetError";
+  }
+}
+
 export interface FaucetChainAdapter {
   getGenesisHash(): Promise<string>;
   getSolBalance(address: string): Promise<bigint>;
   getUsdcBalance(ownerAddress: string, mintAddress: string): Promise<bigint>;
   getOperatorProtectedAddresses(): Promise<Set<string>>;
   sendInstructions(instructions: TransactionInstruction[], signer: Keypair): Promise<string>;
+  sendPreSignedClaim?(params: {
+    instructions: TransactionInstruction[];
+    signer: Keypair;
+    onBeforeBroadcast: (signature: string, lastValidBlockHeight: number) => void;
+    confirmTimeoutMs?: number;
+  }): Promise<{ outcome: "confirmed" | "pending"; signature: string }>;
+  checkSignatureStatus?(signature: string): Promise<SignatureReconcileState>;
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function createRpcFaucetChainAdapter(
@@ -312,6 +410,114 @@ export function createRpcFaucetChainAdapter(
         });
       });
     },
+    checkSignatureStatus: async (signature: string): Promise<SignatureReconcileState> => {
+      return rpcPool.call(async (connection) => {
+        const [statuses, currentBlockHeight] = await Promise.all([
+          connection.getSignatureStatuses([signature], { searchTransactionHistory: true }),
+          connection.getBlockHeight("confirmed"),
+        ]);
+        const st = statuses.value[0];
+        if (!st) {
+          return { state: "unknown", currentBlockHeight };
+        }
+        if (st.err) {
+          return { state: "failed", error: JSON.stringify(st.err) };
+        }
+        if (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized") {
+          return { state: "confirmed" };
+        }
+        return { state: "unknown", currentBlockHeight };
+      });
+    },
+    sendPreSignedClaim: async ({
+      instructions,
+      signer,
+      onBeforeBroadcast,
+      confirmTimeoutMs = 24_000,
+    }) => {
+      // 1. Fetch ONE blockhash & sign ONCE outside rpcPool retry loop so failover NEVER creates a 2nd signature
+      let blockhash: string;
+      let lastValidBlockHeight: number;
+      try {
+        const latest = await rpcPool.call((c) => c.getLatestBlockhash("confirmed"));
+        blockhash = latest.blockhash;
+        lastValidBlockHeight = latest.lastValidBlockHeight;
+      } catch (err) {
+        throw new PreBroadcastFaucetError(
+          `Failed to fetch latest blockhash: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+
+      const tx = new Transaction({
+        feePayer: signer.publicKey,
+        blockhash,
+        lastValidBlockHeight,
+      });
+      for (const ix of instructions) tx.add(ix);
+      tx.sign(signer);
+
+      if (!tx.signature) {
+        throw new PreBroadcastFaucetError("Failed to sign faucet transaction.");
+      }
+      const signature = anchorUtils.bytes.bs58.encode(tx.signature);
+
+      // 2. Simulate BEFORE broadcasting so deterministic on-chain errors safely release quota
+      try {
+        const sim = await rpcPool.call((c) => c.simulateTransaction(tx));
+        if (sim.value.err) {
+          throw new PreBroadcastFaucetError(
+            `Simulation failed prior to broadcast: ${JSON.stringify(sim.value.err)}`,
+          );
+        }
+      } catch (err) {
+        if (err instanceof PreBroadcastFaucetError) throw err;
+        // If RPC simulate endpoint itself failed transiently, do not proceed without persisted signature
+      }
+
+      // 3. Persist deterministic signature + lastValidBlockHeight BEFORE wire broadcast
+      onBeforeBroadcast(signature, lastValidBlockHeight);
+      const rawTx = tx.serialize();
+
+      // 4. Broadcast exact same signed bytes (idempotent across RPC endpoints)
+      await rpcPool.call((c) =>
+        c.sendRawTransaction(rawTx, { skipPreflight: true, maxRetries: 3 }),
+      );
+
+      // 5. Poll confirmation status without ever re-signing
+      const deadline = Date.now() + confirmTimeoutMs;
+      while (Date.now() < deadline) {
+        await sleepMs(850);
+        try {
+          const check = await rpcPool.call(async (connection) => {
+            const [statuses, height] = await Promise.all([
+              connection.getSignatureStatuses([signature], { searchTransactionHistory: true }),
+              connection.getBlockHeight("confirmed"),
+            ]);
+            return { status: statuses.value[0], height };
+          });
+          if (check.status) {
+            if (check.status.err) {
+              throw new PreBroadcastFaucetError(
+                `On-chain transaction error: ${JSON.stringify(check.status.err)}`,
+              );
+            }
+            if (
+              check.status.confirmationStatus === "confirmed" ||
+              check.status.confirmationStatus === "finalized"
+            ) {
+              return { outcome: "confirmed", signature };
+            }
+          } else if (check.height > lastValidBlockHeight) {
+            throw new PreBroadcastFaucetError("Transaction blockhash expired without landing.");
+          }
+        } catch (err) {
+          if (err instanceof PreBroadcastFaucetError) throw err;
+          // Transient RPC poll error: keep polling until deadline
+        }
+      }
+
+      return { outcome: "pending", signature };
+    },
   };
 }
 
@@ -321,6 +527,15 @@ export class DemoFaucetService {
   private readonly ledger: FaucetLedger;
   private readonly chain: FaucetChainAdapter;
   private readonly nowSecFn: () => number;
+  private cachedEnvSafety: {
+    expiresAtSec: number;
+    value: { ok: true; faucetAddress: string; protectedAddrs: Set<string> };
+  } | null = null;
+  private cachedBalances: {
+    expiresAtSec: number;
+    solBalance: bigint;
+    usdcBalance: bigint;
+  } | null = null;
 
   constructor(params: {
     config: WorkerConfig;
@@ -345,6 +560,66 @@ export class DemoFaucetService {
     return this.ledger;
   }
 
+  private computeWalletClaimsCapacity(usdcBalance: bigint, solBalance: bigint): number {
+    if (this.config.faucetDripUsdcUnits <= 0n || this.config.faucetDripSolLamports <= 0n) {
+      return 0;
+    }
+    const usdcCap = usdcBalance / this.config.faucetDripUsdcUnits;
+    const spendableSol =
+      solBalance > this.config.faucetMinSolReserveLamports
+        ? solBalance - this.config.faucetMinSolReserveLamports
+        : 0n;
+    const solCap = spendableSol / this.config.faucetDripSolLamports;
+    const minCap = usdcCap < solCap ? usdcCap : solCap;
+    if (minCap <= 0n) return 0;
+    return minCap > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(minCap);
+  }
+
+  private async reconcilePendingClaims(): Promise<void> {
+    if (!this.chain.checkSignatureStatus) return;
+    const pending = this.ledger.listPendingWithSignature();
+    for (const row of pending) {
+      try {
+        const res = await this.chain.checkSignatureStatus(row.signature);
+        if (res.state === "confirmed") {
+          this.ledger.confirmClaim(row.id, row.signature);
+        } else if (res.state === "failed") {
+          this.ledger.failClaim(row.id, res.error);
+        } else if (
+          row.last_valid_block_height !== null &&
+          res.currentBlockHeight > row.last_valid_block_height
+        ) {
+          this.ledger.failClaim(row.id, "Blockhash expired without on-chain confirmation.");
+        }
+      } catch {
+        // Leave pending if RPC status check is transiently unavailable
+      }
+    }
+  }
+
+  private async readBalancesCached(
+    faucetAddress: string,
+    forceRefresh = false,
+  ): Promise<{ solBalance: bigint; usdcBalance: bigint }> {
+    const nowSec = this.nowSecFn();
+    if (!forceRefresh && this.cachedBalances && nowSec < this.cachedBalances.expiresAtSec) {
+      return {
+        solBalance: this.cachedBalances.solBalance,
+        usdcBalance: this.cachedBalances.usdcBalance,
+      };
+    }
+    const [solBalance, usdcBalance] = await Promise.all([
+      this.chain.getSolBalance(faucetAddress),
+      this.chain.getUsdcBalance(faucetAddress, this.config.usdcMint),
+    ]);
+    this.cachedBalances = {
+      expiresAtSec: nowSec + 5,
+      solBalance,
+      usdcBalance,
+    };
+    return { solBalance, usdcBalance };
+  }
+
   private async verifyEnvironmentSafety(): Promise<
     { ok: true; faucetAddress: string; protectedAddrs: Set<string> } | FaucetClaimError
   > {
@@ -364,6 +639,11 @@ export class DemoFaucetService {
         code: "FAUCET_UNAVAILABLE",
         message: "Demo faucet wallet is not configured on this instance yet.",
       };
+    }
+
+    const nowSec = this.nowSecFn();
+    if (this.cachedEnvSafety && nowSec < this.cachedEnvSafety.expiresAtSec) {
+      return this.cachedEnvSafety.value;
     }
 
     const faucetAddress = this.faucetKeypair.publicKey.toBase58();
@@ -403,13 +683,16 @@ export class DemoFaucetService {
       };
     }
 
-    return { ok: true, faucetAddress, protectedAddrs };
+    const value = { ok: true as const, faucetAddress, protectedAddrs };
+    this.cachedEnvSafety = { expiresAtSec: nowSec + 300, value };
+    return value;
   }
 
   async getStatus(): Promise<FaucetStatusPayload> {
+    await this.reconcilePendingClaims();
     const nowSec = this.nowSecFn();
     const dailyClaimsUsed = this.ledger.getDailyClaimsUsed(nowSec);
-    const remainingDailyClaims = Math.max(0, this.config.faucetDailyCapClaims - dailyClaimsUsed);
+    const dailyQuotaRemaining = Math.max(0, this.config.faucetDailyCapClaims - dailyClaimsUsed);
 
     const envCheck = await this.verifyEnvironmentSafety();
     if (!envCheck.ok) {
@@ -427,24 +710,24 @@ export class DemoFaucetService {
         solRemainingLamports: null,
         dailyClaimsUsed,
         dailyClaimsCap: this.config.faucetDailyCapClaims,
-        remainingDailyClaims,
+        remainingDailyClaims: 0,
+        dailyQuotaRemaining,
+        walletClaimsCapacity: null,
         perAddressCooldownSec: this.config.faucetAddressCooldownSec,
         perVisitorCooldownSec: this.config.faucetVisitorCooldownSec,
       };
     }
 
     try {
-      const [solBalance, usdcBalance] = await Promise.all([
-        this.chain.getSolBalance(envCheck.faucetAddress),
-        this.chain.getUsdcBalance(envCheck.faucetAddress, this.config.usdcMint),
-      ]);
+      const { solBalance, usdcBalance } = await this.readBalancesCached(
+        envCheck.faucetAddress,
+        true,
+      );
 
-      const minSolRequired =
-        this.config.faucetDripSolLamports + this.config.faucetMinSolReserveLamports;
-      const hasLiquidity =
-        solBalance >= minSolRequired && usdcBalance >= this.config.faucetDripUsdcUnits;
+      const walletClaimsCapacity = this.computeWalletClaimsCapacity(usdcBalance, solBalance);
+      const effectiveRemainingClaims = Math.min(dailyQuotaRemaining, walletClaimsCapacity);
 
-      if (!hasLiquidity) {
+      if (walletClaimsCapacity === 0) {
         return {
           enabled: true,
           cluster: "devnet",
@@ -459,13 +742,15 @@ export class DemoFaucetService {
           solRemainingLamports: solBalance.toString(),
           dailyClaimsUsed,
           dailyClaimsCap: this.config.faucetDailyCapClaims,
-          remainingDailyClaims,
+          remainingDailyClaims: 0,
+          dailyQuotaRemaining,
+          walletClaimsCapacity: 0,
           perAddressCooldownSec: this.config.faucetAddressCooldownSec,
           perVisitorCooldownSec: this.config.faucetVisitorCooldownSec,
         };
       }
 
-      if (remainingDailyClaims === 0) {
+      if (dailyQuotaRemaining === 0) {
         return {
           enabled: true,
           cluster: "devnet",
@@ -481,6 +766,8 @@ export class DemoFaucetService {
           dailyClaimsUsed,
           dailyClaimsCap: this.config.faucetDailyCapClaims,
           remainingDailyClaims: 0,
+          dailyQuotaRemaining: 0,
+          walletClaimsCapacity,
           perAddressCooldownSec: this.config.faucetAddressCooldownSec,
           perVisitorCooldownSec: this.config.faucetVisitorCooldownSec,
         };
@@ -499,7 +786,9 @@ export class DemoFaucetService {
         solRemainingLamports: solBalance.toString(),
         dailyClaimsUsed,
         dailyClaimsCap: this.config.faucetDailyCapClaims,
-        remainingDailyClaims,
+        remainingDailyClaims: effectiveRemainingClaims,
+        dailyQuotaRemaining,
+        walletClaimsCapacity,
         perAddressCooldownSec: this.config.faucetAddressCooldownSec,
         perVisitorCooldownSec: this.config.faucetVisitorCooldownSec,
       };
@@ -517,7 +806,9 @@ export class DemoFaucetService {
         solRemainingLamports: null,
         dailyClaimsUsed,
         dailyClaimsCap: this.config.faucetDailyCapClaims,
-        remainingDailyClaims,
+        remainingDailyClaims: 0,
+        dailyQuotaRemaining,
+        walletClaimsCapacity: null,
         perAddressCooldownSec: this.config.faucetAddressCooldownSec,
         perVisitorCooldownSec: this.config.faucetVisitorCooldownSec,
       };
@@ -553,15 +844,57 @@ export class DemoFaucetService {
       };
     }
 
-    // Check dedicated wallet liquidity BEFORE reserving a quota slot
-    const [solBalance, usdcBalance] = await Promise.all([
-      this.chain.getSolBalance(envCheck.faucetAddress),
-      this.chain.getUsdcBalance(envCheck.faucetAddress, this.config.usdcMint),
-    ]);
+    await this.reconcilePendingClaims();
 
-    const minSolRequired =
-      this.config.faucetDripSolLamports + this.config.faucetMinSolReserveLamports;
-    if (solBalance < minSolRequired || usdcBalance < this.config.faucetDripUsdcUnits) {
+    const nowSec = this.nowSecFn();
+    const visitorKey = hashVisitorIdentity(params.visitorIp, params.visitorId);
+
+    // Idempotent retry recovery: if this exact visitor+recipient has an active in-flight pending tx
+    // (or a tx that confirmed within the past 2 minutes after an HTTP timeout), return that signature!
+    const existingActive = this.ledger.findActiveClaimForVisitorAndRecipient({
+      recipient,
+      visitorKey,
+      cutoffSec: nowSec - Math.min(120, this.config.faucetAddressCooldownSec),
+    });
+    if (
+      existingActive?.signature &&
+      (existingActive.status === "pending" || existingActive.status === "confirmed")
+    ) {
+      const dailyUsed = this.ledger.getDailyClaimsUsed(nowSec);
+      const dailyQuotaRem = Math.max(0, this.config.faucetDailyCapClaims - dailyUsed);
+      let effectiveRem = dailyQuotaRem;
+      try {
+        const { solBalance, usdcBalance } = await this.readBalancesCached(envCheck.faucetAddress);
+        effectiveRem = Math.min(
+          dailyQuotaRem,
+          this.computeWalletClaimsCapacity(usdcBalance, solBalance),
+        );
+      } catch {
+        // Keep quota estimate if balance read fails
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          claimed: true,
+          cluster: "devnet",
+          recipient,
+          usdcUnits: this.config.faucetDripUsdcUnits.toString(),
+          solLamports: this.config.faucetDripSolLamports.toString(),
+          signature: existingActive.signature,
+          explorerUrl: `https://solscan.io/tx/${existingActive.signature}?cluster=devnet`,
+          faucetAddress: envCheck.faucetAddress,
+          remainingDailyClaims: effectiveRem,
+          ...(existingActive.status === "pending" ? { confirmationPending: true } : {}),
+        },
+      };
+    }
+
+    // Check dedicated wallet liquidity BEFORE reserving a quota slot
+    const { solBalance, usdcBalance } = await this.readBalancesCached(envCheck.faucetAddress, true);
+
+    const walletCapacityBefore = this.computeWalletClaimsCapacity(usdcBalance, solBalance);
+    if (walletCapacityBefore <= 0) {
       return {
         ok: false,
         status: 503,
@@ -575,8 +908,6 @@ export class DemoFaucetService {
       };
     }
 
-    const nowSec = this.nowSecFn();
-    const visitorKey = hashVisitorIdentity(params.visitorIp, params.visitorId);
     const reservation = this.ledger.reserveClaim({
       recipient,
       visitorKey,
@@ -637,9 +968,38 @@ export class DemoFaucetService {
       ),
     ];
 
+    let recordedSignature: string | null = null;
     try {
-      const signature = await this.chain.sendInstructions(instructions, this.faucetKeypair);
-      this.ledger.confirmClaim(reservation.claimId, signature);
+      this.cachedBalances = null;
+      let signature: string;
+      let confirmationPending = false;
+
+      if (this.chain.sendPreSignedClaim) {
+        const txOut = await this.chain.sendPreSignedClaim({
+          instructions,
+          signer: this.faucetKeypair,
+          onBeforeBroadcast: (sig, lastValidHeight) => {
+            recordedSignature = sig;
+            this.ledger.recordPendingSignature(reservation.claimId, sig, lastValidHeight);
+          },
+        });
+        signature = txOut.signature;
+        if (txOut.outcome === "confirmed") {
+          this.ledger.confirmClaim(reservation.claimId, signature);
+        } else {
+          confirmationPending = true;
+        }
+      } else {
+        signature = await this.chain.sendInstructions(instructions, this.faucetKeypair);
+        this.ledger.confirmClaim(reservation.claimId, signature);
+      }
+
+      const dailyQuotaAfter = Math.max(
+        0,
+        this.config.faucetDailyCapClaims - reservation.dailyClaimsUsed,
+      );
+      const walletCapacityAfter = Math.max(0, walletCapacityBefore - 1);
+
       return {
         ok: true,
         status: 200,
@@ -652,21 +1012,46 @@ export class DemoFaucetService {
           signature,
           explorerUrl: `https://solscan.io/tx/${signature}?cluster=devnet`,
           faucetAddress: envCheck.faucetAddress,
-          remainingDailyClaims: Math.max(
-            0,
-            this.config.faucetDailyCapClaims - reservation.dailyClaimsUsed,
-          ),
+          remainingDailyClaims: Math.min(dailyQuotaAfter, walletCapacityAfter),
+          ...(confirmationPending ? { confirmationPending: true } : {}),
         },
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      this.ledger.failClaim(reservation.claimId, msg);
+      // Only release quota if we NEVER broadcast or proved deterministic pre-broadcast/expiry failure
+      if (!recordedSignature || err instanceof PreBroadcastFaucetError) {
+        this.ledger.failClaim(reservation.claimId, msg);
+        return {
+          ok: false,
+          status: 503,
+          code: "FAUCET_TX_FAILED",
+          message:
+            "Solana Devnet transaction failed before confirmation. Your claim quota was not spent.",
+          details: { cause: msg },
+        };
+      }
+
+      // Broadcast outcome uncertain after recording signature: keep pending to prevent double-payout!
+      const dailyQuotaAfter = Math.max(
+        0,
+        this.config.faucetDailyCapClaims - reservation.dailyClaimsUsed,
+      );
+      const walletCapacityAfter = Math.max(0, walletCapacityBefore - 1);
       return {
-        ok: false,
-        status: 503,
-        code: "FAUCET_TX_FAILED",
-        message: "Solana Devnet transaction failed to confirm. Your claim quota was not spent.",
-        details: { cause: msg },
+        ok: true,
+        status: 200,
+        data: {
+          claimed: true,
+          cluster: "devnet",
+          recipient,
+          usdcUnits: this.config.faucetDripUsdcUnits.toString(),
+          solLamports: this.config.faucetDripSolLamports.toString(),
+          signature: recordedSignature,
+          explorerUrl: `https://solscan.io/tx/${recordedSignature}?cluster=devnet`,
+          faucetAddress: envCheck.faucetAddress,
+          remainingDailyClaims: Math.min(dailyQuotaAfter, walletCapacityAfter),
+          confirmationPending: true,
+        },
       };
     }
   }

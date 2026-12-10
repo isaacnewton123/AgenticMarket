@@ -38,6 +38,7 @@ function isRpcPath(pathname: string): boolean {
     pathname.endsWith("/quote") ||
     pathname.endsWith("/build-tx") ||
     pathname.endsWith("/build-redeem-tx") ||
+    pathname.endsWith("/build-dispute-tx") ||
     pathname.endsWith("/build-redeem-batch-tx") ||
     pathname.endsWith("/build-approve-tx") ||
     pathname === "/api/v1/faucet/claim" ||
@@ -81,15 +82,15 @@ function buildElysiaApp(deps: {
           metaData: {
             title: "Agentic Market API Reference",
             description:
-              "Non-custodial, read-only V5.0 Agent Read Layer API for Agentic Market (agenticmarket.fun) on Solana.",
+              "Non-custodial, read-only Agent Read Layer API for Agentic Market (agenticmarket.fun) on Solana.",
           },
         },
         documentation: {
           info: {
             title: "Agentic Market — Agent Read Layer API",
-            version: "5.0.0",
+            version: "1.1.0",
             description: [
-              "Non-custodial, read-only V5.0 Agent Read Layer API for **Agentic Market (`agenticmarket.fun`)** on Solana.",
+              "Non-custodial, read-only Agent Read Layer API for **Agentic Market (`agenticmarket.fun`)** on Solana.",
               "",
               "- **Zero Custody / Zero Auth:** No login, no sessions, no cookies, no server-side signing.",
               "- **Fresh-RPC Quoting:** `/quote` and `/build-*` always query live Solana RPC accounts directly (`Cache-Control: no-store`).",
@@ -149,11 +150,18 @@ function buildElysiaApp(deps: {
       }
     })
     .onError(({ code, error, set }) => {
+      if (code === "PARSE") {
+        set.status = 400;
+        set.headers["cache-control"] = "no-store";
+        return apiError("INVALID_JSON", "Malformed JSON request body.");
+      }
       if (code === "VALIDATION") {
         set.status = 400;
         set.headers["cache-control"] = "no-store";
+        const errMsg = error instanceof Error ? error.message : String(error);
+        const summary = errMsg.length > 220 ? `${errMsg.slice(0, 220)}...` : errMsg;
         return apiError("VALIDATION_ERROR", "Request parameter validation failed.", {
-          details: error instanceof Error ? error.message : String(error),
+          reason: summary,
         });
       }
       if (code === "NOT_FOUND") {

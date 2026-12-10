@@ -9,9 +9,9 @@ import {
   LuStar,
   LuTrendingUp,
 } from "react-icons/lu";
-import { API_BASE_URL } from "../../lib/api";
+import { API_BASE_URL, fetchMarketDetail } from "../../lib/api";
 import { formatCompactUsdt } from "../../lib/format";
-import type { MarketCategory, MarketSummary } from "../../lib/types";
+import type { MarketCategory, MarketSummary, ProtocolMarketStatsMeta } from "../../lib/types";
 import { useWatchlist } from "../../lib/watchlist";
 import { BrutalStaggerGrid } from "../ui/BrutalMotion";
 import { Card, CardContent } from "../ui/card";
@@ -20,7 +20,7 @@ import { LiveStreamBadge, type StreamState } from "../ui/LiveStreamBadge";
 import { MarketCard } from "./MarketCard";
 
 type CategoryFilter = "all" | "watchlist" | MarketCategory;
-type SortMode = "live" | "endingSoon" | "highestVolume" | "newest";
+type SortMode = "live" | "resolving" | "endingSoon" | "highestVolume" | "newest";
 
 const CATEGORIES: Array<{ id: CategoryFilter; label: string }> = [
   { id: "all", label: "All" },
@@ -33,18 +33,34 @@ const CATEGORIES: Array<{ id: CategoryFilter; label: string }> = [
 
 export function MarketDirectory({
   initialMarkets,
+  initialMeta,
   apiOffline,
 }: {
   initialMarkets: MarketSummary[];
+  initialMeta?: ProtocolMarketStatsMeta;
   apiOffline: boolean;
 }) {
-  const [markets, setMarkets] = useState<MarketSummary[]>(initialMarkets);
+  const [createdMarkets, setCreatedMarkets] = useState<MarketSummary[]>([]);
+  const [livePatches, setLivePatches] = useState<Record<string, Partial<MarketSummary>>>({});
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("live");
   const [query, setQuery] = useState("");
   const [nowSec, setNowSec] = useState<number | null>(null);
   const [streamState, setStreamState] = useState<StreamState>("idle");
   const { has: isSaved, count: watchlistCount } = useWatchlist();
+
+  const markets = useMemo(() => {
+    const merged: MarketSummary[] = [];
+    const seen = new Set<string>();
+    for (const item of [...createdMarkets, ...initialMarkets]) {
+      const key = item.marketId.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const patch = livePatches[key];
+      merged.push(patch ? { ...item, ...patch } : item);
+    }
+    return merged;
+  }, [createdMarkets, initialMarkets, livePatches]);
 
   useEffect(() => {
     const tick = () => setNowSec(Math.floor(Date.now() / 1000));
@@ -77,32 +93,43 @@ export function MarketDirectory({
               twapPrices: [string, string];
               collateralUnits: string;
             };
-            setMarkets((prev) =>
-              prev.map((m) =>
-                m.marketId.toLowerCase() === data.marketId.toLowerCase()
-                  ? {
-                      ...m,
-                      spotPrices: data.spotPrices,
-                      twapPrices: data.twapPrices,
-                      collateralUnits: data.collateralUnits,
-                    }
-                  : m,
-              ),
-            );
+            const key = data.marketId.toLowerCase();
+            setLivePatches((prev) => ({
+              ...prev,
+              [key]: {
+                ...prev[key],
+                spotPrices: data.spotPrices,
+                twapPrices: data.twapPrices,
+                collateralUnits: data.collateralUnits,
+              },
+            }));
           } catch {
             // ignore malformed frame
+          }
+        });
+        source.addEventListener("market.created", (ev) => {
+          try {
+            const data = JSON.parse((ev as MessageEvent).data) as { marketId: string };
+            void fetchMarketDetail(data.marketId).then((res) => {
+              if (!res.ok) return;
+              setCreatedMarkets((prev) => {
+                if (
+                  prev.some((m) => m.marketId.toLowerCase() === res.data.marketId.toLowerCase())
+                ) {
+                  return prev;
+                }
+                return [res.data, ...prev];
+              });
+            });
+          } catch {
+            // ignore
           }
         });
         source.addEventListener("market.paused", (ev) => {
           try {
             const data = JSON.parse((ev as MessageEvent).data) as { marketId: string };
-            setMarkets((prev) =>
-              prev.map((m) =>
-                m.marketId.toLowerCase() === data.marketId.toLowerCase()
-                  ? { ...m, status: "paused" }
-                  : m,
-              ),
-            );
+            const key = data.marketId.toLowerCase();
+            setLivePatches((prev) => ({ ...prev, [key]: { ...prev[key], status: "paused" } }));
           } catch {
             // ignore
           }
@@ -110,13 +137,8 @@ export function MarketDirectory({
         source.addEventListener("market.finalized", (ev) => {
           try {
             const data = JSON.parse((ev as MessageEvent).data) as { marketId: string };
-            setMarkets((prev) =>
-              prev.map((m) =>
-                m.marketId.toLowerCase() === data.marketId.toLowerCase()
-                  ? { ...m, status: "final" }
-                  : m,
-              ),
-            );
+            const key = data.marketId.toLowerCase();
+            setLivePatches((prev) => ({ ...prev, [key]: { ...prev[key], status: "final" } }));
           } catch {
             // ignore
           }
@@ -124,13 +146,8 @@ export function MarketDirectory({
         source.addEventListener("market.voided", (ev) => {
           try {
             const data = JSON.parse((ev as MessageEvent).data) as { marketId: string };
-            setMarkets((prev) =>
-              prev.map((m) =>
-                m.marketId.toLowerCase() === data.marketId.toLowerCase()
-                  ? { ...m, status: "void" }
-                  : m,
-              ),
-            );
+            const key = data.marketId.toLowerCase();
+            setLivePatches((prev) => ({ ...prev, [key]: { ...prev[key], status: "void" } }));
           } catch {
             // ignore
           }
@@ -163,15 +180,17 @@ export function MarketDirectory({
     for (const m of markets) {
       if (m.status === "active") activeCount += 1;
       totalVolumeUnits += BigInt(m.volume24hUnits);
-      totalLiquidityUnits += BigInt(m.collateralUnits);
+      if (m.status === "active") {
+        totalLiquidityUnits += BigInt(m.collateralUnits);
+      }
     }
 
     return {
-      activeCount,
-      totalVolumeUnits: totalVolumeUnits.toString(),
-      totalLiquidityUnits: totalLiquidityUnits.toString(),
+      activeCount: initialMeta?.activeCount ?? activeCount,
+      totalVolumeUnits: initialMeta?.protocolTotalVolumeUnits ?? totalVolumeUnits.toString(),
+      totalLiquidityUnits: initialMeta?.activeLiquidityUnits ?? totalLiquidityUnits.toString(),
     };
-  }, [markets]);
+  }, [markets, initialMeta]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -184,12 +203,25 @@ export function MarketDirectory({
       if (sortMode === "live" && category !== "watchlist" && m.status !== "active") {
         return false;
       }
+      if (
+        sortMode === "resolving" &&
+        m.status !== "closed" &&
+        m.status !== "proposed" &&
+        m.status !== "disputed"
+      ) {
+        return false;
+      }
       if (q && !m.title.toLowerCase().includes(q)) return false;
       return true;
     });
 
     if (sortMode === "endingSoon") {
-      return [...list].sort((a, b) => a.cutoffTime - b.cutoffTime);
+      return [...list].sort((a, b) => {
+        const aOpen = a.status === "active" && (nowSec === null || a.cutoffTime > nowSec);
+        const bOpen = b.status === "active" && (nowSec === null || b.cutoffTime > nowSec);
+        if (aOpen !== bOpen) return aOpen ? -1 : 1;
+        return a.cutoffTime - b.cutoffTime;
+      });
     }
     if (sortMode === "highestVolume") {
       return [...list].sort((a, b) => {
@@ -198,7 +230,7 @@ export function MarketDirectory({
       });
     }
     return list;
-  }, [markets, category, sortMode, query, isSaved]);
+  }, [markets, category, sortMode, query, isSaved, nowSec]);
 
   return (
     <section className="flex flex-col gap-5">
@@ -222,7 +254,7 @@ export function MarketDirectory({
           <Card size="sm" className="min-w-0 bg-secondary-background">
             <CardContent className="flex flex-col gap-2">
               <div className="flex min-h-6 items-center justify-between gap-2">
-                <p className="font-base text-sm text-ink-secondary">24h Volume</p>
+                <p className="font-base text-sm text-ink-secondary">Total Volume</p>
                 <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-base border-2 border-border bg-chart-3 text-black shadow-brutal-sm">
                   <LuChartNoAxesColumnIncreasing className="h-4 w-4" />
                 </span>
@@ -312,6 +344,7 @@ export function MarketDirectory({
             className="h-9 w-full cursor-pointer rounded-base border-2 border-border bg-secondary-background px-3 text-sm font-base text-foreground focus:ring-2 focus:ring-border focus:outline-none sm:w-auto"
           >
             <option value="live">Live Now</option>
+            <option value="resolving">Resolving &amp; Closed</option>
             <option value="endingSoon">Ending Soon</option>
             <option value="highestVolume">Highest Volume</option>
             <option value="newest">All &amp; Newest</option>
