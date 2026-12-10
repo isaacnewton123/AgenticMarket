@@ -7,7 +7,14 @@ import {
   type SolanaCluster,
 } from "../../../app/src/solana/program.ts";
 
-export type WorkerMode = "keeper" | "resolver" | "watcher" | "guardian" | "curator" | "faucet";
+export type WorkerMode =
+  | "keeper"
+  | "resolver"
+  | "watcher"
+  | "guardian"
+  | "curator"
+  | "faucet"
+  | "arbiter";
 
 export interface LlmTierConfig {
   name: "nemotron-primary" | "nvidia-nim" | "gemini-flash";
@@ -30,6 +37,7 @@ export interface WorkerConfig {
   keeperKeypairRaw: string | null;
   guardianKeypairRaw: string | null;
   resolverKeypairRaw: string | null;
+  arbiterKeypairRaw: string | null;
   faucetKeypairRaw: string | null;
   pollIntervalMs: number;
   checkpointIntervalSec: number;
@@ -140,6 +148,10 @@ export function loadWorkerConfig(
     mode === "resolver" || mode === "curator"
       ? env.RESOLVER_KEYPAIR?.trim() || env.RESOLVER_KEYPAIR_JSON?.trim() || null
       : null;
+  const rawArbiter =
+    mode === "arbiter"
+      ? env.ARBITER_KEYPAIR?.trim() || env.ARBITER_KEYPAIR_JSON?.trim() || null
+      : null;
   const faucetKeypairRaw =
     mode === "faucet"
       ? env.FAUCET_KEYPAIR?.trim() || env.FAUCET_KEYPAIR_JSON?.trim() || null
@@ -157,6 +169,7 @@ export function loadWorkerConfig(
   const guardianKeypairRaw = mode === "guardian" ? rawGuardian || rawAuthority : null;
   const resolverKeypairRaw =
     mode === "resolver" ? rawResolver : mode === "curator" ? rawResolver || rawAuthority : null;
+  const arbiterKeypairRaw = mode === "arbiter" ? rawArbiter : null;
 
   const llmTiers: LlmTierConfig[] = [];
   if (env.LLM_PRIMARY_URL?.trim()) {
@@ -202,6 +215,7 @@ export function loadWorkerConfig(
     keeperKeypairRaw,
     guardianKeypairRaw,
     resolverKeypairRaw,
+    arbiterKeypairRaw,
     faucetKeypairRaw,
     pollIntervalMs: parseIntEnv(env.POLL_INTERVAL_MS, 15_000, 500),
     checkpointIntervalSec: parseIntEnv(env.CHECKPOINT_INTERVAL_SEC, 120, 15),

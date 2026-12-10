@@ -54,6 +54,12 @@ export interface IndexedResolution {
   proposalTime: number;
   disputeDeadline: number;
   disputer: string | null;
+  disputeTime: number | null;
+  arbiterDeadline: number | null;
+  arbitrated: boolean;
+  arbiter: string | null;
+  proposalBondUnits: string;
+  disputeBondUnits: string;
   ruling: number | null;
   evidenceHash: string;
   counterEvidenceHash: string | null;
