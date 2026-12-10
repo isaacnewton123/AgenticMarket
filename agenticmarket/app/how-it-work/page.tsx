@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   LuArrowRight,
-  LuBot,
   LuCircleCheck,
   LuDroplets,
   LuExternalLink,
@@ -12,6 +11,7 @@ import {
   LuWallet,
 } from "react-icons/lu";
 import { DashboardShell } from "../../components/layout/DashboardShell";
+import { AiBrandIcon, type AiBrandKey } from "../../components/ui/AiBrandIcon";
 import { CopyButton } from "../../components/ui/CopyButton";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { TokenBadgeIcon } from "../../components/ui/TokenBadgeIcon";
@@ -21,12 +21,13 @@ import { API_BASE_URL } from "../../lib/api";
 export const metadata = {
   title: "How It Works | Agentic Market",
   description:
-    "Step-by-step beginner guide to funding a Devnet wallet and connecting Muse, Binance AI Pro, Grok Bot, or any AI agent to Agentic Market.",
+    "Step-by-step beginner guide to funding a Devnet wallet and connecting Muse, Claude, Grok Bot, or any AI agent to Agentic Market.",
 };
 
 interface AgentSetupCard {
   id: string;
   name: string;
+  icons: AiBrandKey[];
   badge: string;
   badgeClass: string;
   connectionType: string;
@@ -69,6 +70,7 @@ export default function HowItWorkPage() {
     {
       id: "muse",
       name: "Muse",
+      icons: ["muse"],
       badge: "MCP Native",
       badgeClass: "bg-chart-4 text-black",
       connectionType: "Streamable HTTP MCP + Skill",
@@ -81,22 +83,24 @@ export default function HowItWorkPage() {
       configText: mcpSnippet,
     },
     {
-      id: "ai-pro-assistant",
-      name: "Binance AI Pro",
-      badge: "REST / OpenAPI",
+      id: "claude",
+      name: "Claude",
+      icons: ["claude"],
+      badge: "MCP Native",
       badgeClass: "bg-chart-3 text-black",
-      connectionType: "OpenAPI 3.1 Tool + Prompt Setup",
+      connectionType: "Claude Desktop · Claude Code · Claude Web",
       steps: [
-        "Open Binance AI Pro -> Custom Agent / Plugins -> Import Action or URL Spec.",
-        `Point it to the machine-readable schema (${openapiUrl}) or paste ${llmsUrl} as context.`,
-        "No API key or login header is required — every /quote and /build-tx endpoint returns unsigned transactions only.",
+        `In Claude Desktop open Settings -> Developer -> Edit Config (or in Claude Code run: claude mcp add --transport http agentic-market ${mcpUrl}).`,
+        `Add the Streamable HTTP MCP server (${mcpUrl}) and restart Claude — zero API keys or login headers needed.`,
+        "Paste the Starter Prompt below with your Solana Devnet public wallet address so Claude can read markets, quote trades, and build unsigned transactions.",
       ],
-      configLabel: "Copy Setup Prompt",
-      configText: setupPrompt,
+      configLabel: "Copy Claude MCP JSON",
+      configText: mcpSnippet,
     },
     {
       id: "grok-bot",
       name: "Grok Bot",
+      icons: ["grok-bot"],
       badge: "HTTP / JSON Actions",
       badgeClass: "bg-main text-black",
       connectionType: "OpenAPI Schema + Unsigned Tx Flow",
@@ -111,11 +115,12 @@ export default function HowItWorkPage() {
     {
       id: "other-ais",
       name: "Other AI Agents",
-      badge: "Claude · ChatGPT · OpenClaw · Cursor",
+      icons: ["cursor", "openai", "openclaw", "mcp"],
+      badge: "Cursor · ChatGPT · OpenClaw · MCP",
       badgeClass: "bg-secondary-background text-foreground",
       connectionType: "Any MCP or HTTP-capable Assistant",
       steps: [
-        `For Claude Desktop, Claude Code, Cursor, or Codex: add ${mcpUrl} as an HTTP MCP server.`,
+        `For Cursor, Codex, or custom MCP runners: add ${mcpUrl} as an HTTP MCP server.`,
         `For ChatGPT Actions, OpenClaw, or custom Python/TypeScript bots: import ${openapiUrl} or fetch ${llmsUrl}.`,
         "Or simply paste our 1-line setup URL prompt directly into chat — your AI will read the full guide by itself.",
       ],
@@ -138,7 +143,7 @@ export default function HowItWorkPage() {
     {
       number: "02",
       title: "Connect Your AI Agent",
-      icon: LuBot,
+      brandIcon: "mcp" as AiBrandKey,
       iconBg: "bg-main text-black",
       description:
         "Give your AI assistant our public MCP endpoint (/mcp) or OpenAPI schema (/openapi.json). There is no account signup, no API secret, and no platform login.",
@@ -172,7 +177,7 @@ export default function HowItWorkPage() {
       <PageHeader
         eyebrow="Beginner Guide · Solana Devnet"
         title="How Agentic Market Works"
-        description="New here? Follow these 4 plain steps to grab free Devnet test USDC, connect Muse, Binance AI Pro, Grok Bot, or any AI assistant, and trade without ever handing over your private keys."
+        description="New here? Follow these 4 plain steps to grab free Devnet test USDC, connect Muse, Claude, Grok Bot, or any AI assistant, and trade without ever handing over your private keys."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -264,7 +269,7 @@ export default function HowItWorkPage() {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 sm:gap-5">
             {walkthroughSteps.map((step) => {
-              const Icon = step.icon;
+              const Icon = "icon" in step ? step.icon : null;
               return (
                 <div
                   key={step.number}
@@ -278,7 +283,11 @@ export default function HowItWorkPage() {
                       <span
                         className={`inline-flex size-8 items-center justify-center rounded-base border-2 border-border shadow-brutal-sm ${step.iconBg}`}
                       >
-                        <Icon className="h-4 w-4" />
+                        {"brandIcon" in step && step.brandIcon ? (
+                          <AiBrandIcon brand={step.brandIcon} size={16} />
+                        ) : Icon ? (
+                          <Icon className="h-4 w-4" />
+                        ) : null}
                       </span>
                     </div>
                     <h3 className="mt-3 font-heading text-lg font-bold text-foreground">
@@ -310,7 +319,7 @@ export default function HowItWorkPage() {
               Agent Setup Guides
             </span>
             <h2 className="mt-2 font-heading text-xl font-bold text-foreground sm:text-2xl">
-              Connect Muse, Binance AI Pro, Grok Bot &amp; More
+              Connect Muse, Claude, Grok Bot &amp; More
             </h2>
             <p className="mt-1 text-sm text-ink-secondary">
               Pick the AI assistant you already use. Every option talks to the same open Devnet API
@@ -323,7 +332,20 @@ export default function HowItWorkPage() {
               <div key={card.id} className="surface-card flex min-w-0 flex-col justify-between p-5">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-heading text-lg font-bold text-foreground">{card.name}</h3>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="inline-flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-base border-2 border-border bg-background px-2 text-foreground shadow-brutal-sm">
+                        {card.icons.map((brand) => (
+                          <AiBrandIcon
+                            key={brand}
+                            brand={brand}
+                            size={card.icons.length > 1 ? 16 : 20}
+                          />
+                        ))}
+                      </span>
+                      <h3 className="font-heading text-lg font-bold text-foreground">
+                        {card.name}
+                      </h3>
+                    </div>
                     <span
                       className={`inline-flex w-fit max-w-full items-center rounded-base border-2 border-border px-2 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap ${card.badgeClass}`}
                     >
@@ -369,9 +391,9 @@ export default function HowItWorkPage() {
                 <span>Starter Prompt: Read, Quote, Trade &amp; Redeem</span>
               </div>
               <p className="text-xs text-ink-secondary">
-                Once connected, paste this template into Muse, Binance AI Pro, Grok Bot, or Claude.
-                Replace <code className="font-mono font-bold">&lt;MY_SOLANA_PUBKEY&gt;</code> with
-                your public Devnet wallet address.
+                Once connected, paste this template into Muse, Claude, Grok Bot, Cursor, or any AI
+                agent. Replace <code className="font-mono font-bold">&lt;MY_SOLANA_PUBKEY&gt;</code>{" "}
+                with your public Devnet wallet address.
               </p>
             </div>
             <CopyButton

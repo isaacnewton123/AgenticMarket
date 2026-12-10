@@ -129,7 +129,7 @@ describe("Frontend compliance guardrails on new/modified UI files", () => {
     for (const rel of files) {
       const content = readFileSync(resolve(root, rel), "utf8");
       expect(content).not.toContain("lucide-react");
-      expect(content).not.toMatch(/binance(?!\s+ai\s+pro)|\bbnb\b|agentpredict|agentic predict/i);
+      expect(content).not.toMatch(/binance|\bbnb\b|agentpredict|agentic predict/i);
       expect(content).not.toMatch(/AdapterRegistry|\bAgent ID\b/i);
       expect(content).not.toMatch(
         /(Keypair\.fromSecretKey|signAndSendTransaction|sendAndConfirmTransaction|sendRawTransaction|signTransaction|partialSign)/,
