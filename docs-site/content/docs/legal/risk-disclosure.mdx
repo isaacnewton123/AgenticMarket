@@ -23,7 +23,7 @@ Every prediction market share is binary:
 
 ## 2. Solana Program & Upgradeability Risk
 
-During Solana **Devnet** testing, the `agentic_market` program (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) retains an operator upgrade authority (`3whrds...`) for rapid iteration and verification. Prior to any `mainnet-beta` deployment, role keys will be separated (`P6`) and upgrade authority will be permanently revoked (`--final`) so the program is immutable. While `agentic_market` passes `23/23` unit and LiteSVM tests (`5` unit + `18` LiteSVM) and `solana-mcp` `program_autofixer` static analysis, **no audit or test suite eliminates all possibility of undiscovered bugs or blockchain runtime failures**.
+During Solana **Devnet** testing, the `agentic_market` program (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) retains an operator upgrade authority (`3whrds...`) for rapid iteration while operational role keys (`keeper`, `resolver`, `arbiter`, `guardian`) are separated via `update_roles`. Prior to any `mainnet-beta` deployment, `authority` moves to a 2-of-3 multisig and upgrade authority is permanently revoked (`--final`) so the mainnet program becomes immutable. While `agentic_market` passes its Anchor unit and LiteSVM test suites and `solana-mcp` `program_autofixer` static analysis, **no audit or test suite eliminates all possibility of undiscovered bugs or blockchain runtime failures**.
 
 ---
 
