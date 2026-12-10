@@ -11,6 +11,31 @@ cd "$SCRIPT_DIR"
 export GIT_SHA="${GIT_SHA:-$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo dev)}"
 echo "Deploying Agentic Market stack GIT_SHA=$GIT_SHA"
 
+REQUIRED_ENV_FILES=(
+  ".env.api"
+  ".env.watcher"
+  ".env.keeper"
+  ".env.resolver"
+  ".env.arbiter"
+  ".env.curator"
+  ".env.guardian"
+  ".env.faucet"
+  ".env.tunnel"
+)
+
+MISSING_ENV=0
+for env_file in "${REQUIRED_ENV_FILES[@]}"; do
+  if [ ! -f "$env_file" ]; then
+    example_file="${env_file#.}.example"
+    echo "Missing deploy/$env_file — create it from deploy/$example_file first." >&2
+    MISSING_ENV=1
+  fi
+done
+if [ "$MISSING_ENV" -ne 0 ]; then
+  echo "Aborting before build until all required deploy/.env.* files exist." >&2
+  exit 1
+fi
+
 # Tear down legacy standalone faucet compose project if present so ports/names never collide
 if docker compose -p agenticmarket-faucet -f docker-compose.faucet.yml ps -q >/dev/null 2>&1; then
   docker compose -p agenticmarket-faucet -f docker-compose.faucet.yml down --remove-orphans || true
@@ -20,7 +45,19 @@ docker compose build --build-arg GIT_SHA="$GIT_SHA"
 docker compose up -d --force-recreate --remove-orphans
 
 echo "Waiting for API & Faucet healthchecks..."
-sleep 5
+API_READY=0
+for _ in $(seq 1 15); do
+  if curl -fsS http://127.0.0.1:3101/health >/dev/null 2>&1; then
+    API_READY=1
+    break
+  fi
+  sleep 2
+done
+if [ "$API_READY" -ne 1 ]; then
+  echo "API healthcheck timed out at http://127.0.0.1:3101/health" >&2
+  exit 1
+fi
+
 curl -fsS http://127.0.0.1:3101/health
 echo ""
 curl -fsS http://127.0.0.1:3101/api/v1/faucet/status

@@ -248,6 +248,8 @@ services:
     env_file:
       - ./.env.faucet
     environment:
+      FAUCET_HOST: 0.0.0.0
+      FAUCET_PORT: "3002"
       FAUCET_DB_PATH: /workspace/app/data/faucet.sqlite
       WORKER_HEARTBEAT_DIR: /workspace/app/data/heartbeats
       GIT_SHA: ${GIT_SHA:-dev}
