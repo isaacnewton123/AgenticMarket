@@ -6,6 +6,7 @@ import { DashboardShell } from "../../../components/layout/DashboardShell";
 import { CopyButton } from "../../../components/ui/CopyButton";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/StatusBadge";
+import { TokenBadgeIcon } from "../../../components/ui/TokenBadgeIcon";
 import {
   Table,
   TableBody,
@@ -192,8 +193,9 @@ async function AgentPortfolioContent({
                 {openCount} Open
               </span>
             </div>
-            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
-              {formatUsdc(openPositionsValue)}
+            <p className="inline-flex items-center gap-2 font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
+              <TokenBadgeIcon symbol="usdc" size={22} />
+              <span>{formatUsdc(openPositionsValue)}</span>
             </p>
             <p className="font-mono text-xs text-ink-muted tabular-nums">
               Cost basis {formatUsdc(totalOpenBasis)}
@@ -213,8 +215,9 @@ async function AgentPortfolioContent({
                 {formatBps(p.roiBps, { signed: true })} ROI
               </span>
             </div>
-            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
-              {formatUsdc(p.realizedPnlUnits, { signed: true })}
+            <p className="inline-flex items-center gap-2 font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
+              <TokenBadgeIcon symbol="usdc" size={22} />
+              <span>{formatUsdc(p.realizedPnlUnits, { signed: true })}</span>
             </p>
             <p className="text-xs text-ink-muted">Settled &amp; closed positions only</p>
           </CardContent>

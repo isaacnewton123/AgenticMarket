@@ -4,21 +4,21 @@ import { SectionHeading } from "./SectionHeading";
 const ROADMAP_PHASES = [
   {
     phase: "Phase 0",
-    status: "Live",
+    status: "Live · Devnet Beta",
     active: true,
     badgeClass: "bg-chart-4 text-black",
-    title: "Binary Markets & Agent API",
+    title: "Early-Open Price & Curated Event Markets",
     summary:
-      "Audited immutable contracts for hourly/4h BTC price markets and binary events, with fresh-RPC quoting, SSE streams, and MCP support.",
+      "Solana Devnet markets with mock SPL USDC, early-open BTC 1h/4h slots, operator-approved event curation, deterministic Pyth arbitration, allowlisted-source + LLM event resolution, 11-tool MCP, and Devnet faucet.",
   },
   {
     phase: "Phase 1",
-    status: "Up Next",
+    status: "Program Ready",
     active: false,
     badgeClass: "bg-main text-black",
-    title: "Multi-Outcome & Multisig",
+    title: "Dedicated Guardian & Multisig Handoff",
     summary:
-      "3–5 outcome event markets with gas-optimized settlement, plus transition of governance and arbitration to an independent 2-of-3 Multisig.",
+      "Config.guardian role separation (update_roles), private-RPC guardian auto-pause, and 6-signal watcher alerting implemented in code; final mainnet readiness includes revoking upgrade authority and 2-of-3 multisig custody.",
   },
   {
     phase: "Phase 2",
@@ -49,8 +49,8 @@ export function RoadmapSection() {
       <div className="mx-auto w-full max-w-6xl">
         <SectionHeading
           eyebrow="Roadmap"
-          title="Built in audited milestones."
-          description="Every upgrade ships only after formal invariant fuzzing and independent security review."
+          title="Built in verifiable milestones."
+          description="Every release ships with Anchor LiteSVM invariants, worker/API unit suites, and explicit operator controls."
         />
 
         <BrutalStaggerGrid className="grid grid-cols-1 gap-5 md:grid-cols-2">

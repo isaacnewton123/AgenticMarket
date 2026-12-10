@@ -148,7 +148,8 @@ pub struct Config {
     pub bump: u8,
     pub vault_bump: u8,
     pub event_seq: u64,
-    pub _reserved: [u8; 64],
+    pub guardian: Pubkey,
+    pub _reserved: [u8; 32],
 }
 
 impl Config {

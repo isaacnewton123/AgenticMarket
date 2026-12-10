@@ -24,7 +24,7 @@
 - **Early-Open Keeper & Autonomous Settlement:**
   - `Price1h` and `Price4h` markets launch early (`20m` early for 1h at `:40`, `60m` early for 4h at `+3h`) with zero dead window, enforcing `20m` / `60m` anti-sniper cutoffs, on-chain Pyth sniper toxicity guards, and slot-level `(kind, endTime)` idempotency.
   - Each market owns an isolated 64-checkpoint `PriceRing` PDA (`["price_ring", market]`), settled autonomously by the resolver (`--mode=resolver`) and backed by deterministic Pyth arbitration (`--mode=arbiter`) for disputed price markets, multi-source LLM evidence resolution (`>= 2` allowlisted domains) for event markets, `12h` fallback proposals, `24h` dispute windows, and zero-fee `redeem_void` cost-basis refunds.
-- **Operator Governance & Honest Roadmap:** On Devnet today, all on-chain program roles (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`). Guardian auto-pause (`P4`), deploy hardening (`P5`), and on-chain role-key separation (`P6`, deferred past Dec 15 judging) remain roadmap items.
+- **Governance, P6 Role Separation & Current Devnet Key Notice:** P6 dedicated `Config.guardian` + `update_roles` are implemented in `program/` (`25/25` tests passing), P4 `--mode=guardian` + 6-signal watcher alerting and P5 unified Docker Compose (`deploy/redeploy.sh`) are complete in code. Live on Devnet right now, all roles (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) still share `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` **until the operator runs `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`**.
 
 ---
 
@@ -32,13 +32,13 @@
 
 | Workspace / Path | Stack | Status | Description |
 | --- | --- | --- | --- |
-| `program/` | Rust `1.89.0`, Anchor `1.2.2`, `anchor-spl`, LiteSVM `0.15.0` | **Implemented (`23/23` tests: 5 unit + 18 LiteSVM)** | `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`): `Config`, `Market`, `PriceRing`, `Position`, 15 instructions, early-open & sniper guard |
-| `app/` | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, `@anchor-lang/core`, `web3.js`, `bun:sqlite` | **Implemented (`28/28` tests across 10 files)** | Public Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, 11-tool `POST /mcp`, SQLite event indexer, SSE, fresh-RPC quote & unsigned Anchor tx builder |
-| `workers/` | Bun, `@anchor-lang/core`, `@solana/web3.js`, `@solana/spl-token` | **Implemented (`51/51` tests across 10 files)** | Live: Price Keeper (`--mode=keeper`), Price + Multi-Source LLM Resolver (`--mode=resolver`), Pyth Deterministic Arbiter (`--mode=arbiter`), Solvency Watcher (`--mode=watcher`), Approval-Gated P3 Curator (`--mode=curator`, draft-only, zero keys), and Devnet Faucet (`--mode=faucet`). Roadmap P4: Guardian auto-pause (`--mode=guardian`). |
-| `agenticmarket/` | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4 | **Implemented (`32/32` tests across 7 files)** | Read-only storefront (port `3000`): `/market`, `/market/[id]`, `/portfolio`, `/leaderboard`, `/resolved`, `/faucet`, `/developers`, `/agent-setup/*.md` |
+| `program/` | Rust `1.89.0`, Anchor `1.2.2`, `anchor-spl`, LiteSVM `0.15.0` | **Implemented (`25/25` tests: 5 unit + 20 LiteSVM)** | `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`): `Config` (+ dedicated `guardian`), `Market`, `PriceRing`, `Position`, `16` instructions (`update_roles`, `Pause` accepting `authority` or `guardian`), early-open & sniper guard |
+| `app/` | Bun, ElysiaJS, TypeBox, `@elysiajs/openapi`, `@anchor-lang/core`, `web3.js`, `bun:sqlite` | **Implemented (`28/28` tests across 10 files)** | Public Read Layer API (port `3001`), Scalar `/docs`, `/openapi.json`, `/llms.txt`, `/api/v1/rules/:rulesHash`, 11-tool `POST /mcp` (`build_create_ata_tx`), SQLite event indexer, SSE, fresh-RPC quote & unsigned Anchor tx builder |
+| `workers/` | Bun, `@anchor-lang/core`, `@solana/web3.js`, `@solana/spl-token`, `bun:sqlite` | **Implemented (`54/54` tests across 11 files)** | Keeper (`--mode=keeper`), Price + Multi-Source LLM Resolver (`--mode=resolver`), Pyth Arbiter (`--mode=arbiter`), Watcher + 6 operational alerts (`--mode=watcher`), SQLite P3 Curator (`--mode=curator`, zero keys, operator approval required), Private-RPC Guardian (`--mode=guardian`), IP + wallet Devnet Faucet (`--mode=faucet`), and HTTP `/health` (`GIT_SHA` + heartbeats) |
+| `agenticmarket/` | Bun, Next.js `16.4.6` App Router, React `19.3`, Tailwind v4, `@web3icons/react` | **Implemented (`35/35` tests across 8 files)** | Read-only storefront (port `3000`): `/`, `/market`, `/market/[id]`, `/how-it-work` (Muse, Binance AI Pro, Grok Bot & AI agent onboarding), `/faucet`, `/portfolio`, `/leaderboard`, `/resolved`, footer `/developers`, `/agent-setup/*.md` |
 | `docs-site/` | Next.js `16.4.6`, Fumadocs `15.2` | **Implemented (`bun run build` passing)** | Public documentation portal (`docs.agenticmarket.fun`) |
-| `scripts/` | Bun | **Implemented** | `export-idl.ts`, `dev-local.ts`, `create-event-market.ts`, `curator-queue.ts` (operator draft review/approve/reject/launch CLI), `arbitrate.ts` (manual event arbitration CLI) |
-| `.github/workflows/ci.yml` | GitHub Actions (`ubuntu-latest`) | **Implemented** | Rust `fmt`/`clippy`/unit tests, API & Workers, Storefront, Fumadocs portal, Biome + compliance + `--smoke-test` |
+| `scripts/` & `deploy/` | Bun, Docker Compose | **Implemented** | `export-idl.ts`, `dev-local.ts`, `create-event-market.ts`, `curator-queue.ts` (`approve`/`reject`/`veto`/`launch`), `arbitrate.ts`, `fund-vault.ts`, `pause.ts`, `unpause.ts`, `rotate-roles.ts`, unified `deploy/docker-compose.yml` & `deploy/redeploy.sh` |
+| `.github/workflows/ci.yml` | GitHub Actions (`ubuntu-latest`) | **Implemented** | Rust `fmt`/`clippy`/full `cargo test` (incl. 20 LiteSVM integration tests), API & Workers, Storefront, Fumadocs portal, Biome + compliance + `--smoke-test` |
 
 ---
 
@@ -77,7 +77,7 @@ cd program
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 NO_DNA=1 anchor build
-cargo test            # 5 unit + 18 LiteSVM tests (23/23)
+cargo test            # 5 unit + 20 LiteSVM tests (25/25)
 cd ..
 bun scripts/export-idl.ts
 
@@ -87,8 +87,7 @@ cd app && bun install && cp env.example .env && bunx tsc --noEmit && bun test
 # Off-Chain Operational Workers (workers/)
 cd ../workers && bun install && cp env.example .env && bunx tsc --noEmit && bun test
 
-# Operator P3 Curator Queue CLI (from repo root)
-bun scripts/curator-queue.ts list
+- **Curator Queue & Operator Control CLIs (from repo root):** `bun scripts/curator-queue.ts list`, `bun scripts/rotate-roles.ts --help`, `bun scripts/fund-vault.ts --help`, `bun scripts/pause.ts --help`
 
 # Read-Only Storefront (agenticmarket/, port 3000)
 cd ../agenticmarket && bun install && cp env.example .env.local && bunx tsc --noEmit && bun test && bun run lint && bun run build

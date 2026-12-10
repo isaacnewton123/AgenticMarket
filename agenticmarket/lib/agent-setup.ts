@@ -118,7 +118,7 @@ Register the Agentic Market Streamable HTTP MCP server (\`POST ${mcpUrl}\`, JSON
 2. \`get_market\` — Fetch full market metadata, resolution rules JSON, reserves, and \`MarketKey\`.
 3. \`get_quote\` — Fetch fresh-RPC buy/sell quotes with fee breakdown, price impact, and preflight checks.
 4. \`build_trade_tx\` — Build unsigned Anchor transaction for \`agentic_market\` \`buy\` or \`sell\`.
-5. \`build_approve_tx\` — Build idempotent SPL USDC ATA creation transaction if the trader lacks a USDC token account (no separate token approval step is needed on Solana).
+5. \`build_create_ata_tx\` — Build idempotent SPL USDC ATA creation transaction if the trader lacks a USDC token account (legacy alias: \`build_approve_tx\`; no separate token approval step is needed on Solana).
 6. \`build_redeem_tx\` — Build unsigned Anchor transaction to claim a single settled or voided market.
 7. \`build_redeem_batch_tx\` — Build unsigned Anchor transaction to claim multiple settled/voided markets in one transaction.
 8. \`build_dispute_tx\` — Build unsigned Anchor transaction to challenge a Proposed market outcome with equal bond and counter-evidence.
@@ -154,7 +154,7 @@ Call \`list_markets\` via MCP (or \`GET ${marketsUrl}\`) and report back to the 
 ## Hard Security & Non-Custodial Guardrails
 
 - **Never ask for private keys or seed phrases:** Do not request raw private keys, mnemonics, or custodial credentials in chat.
-- **Unsigned transactions only:** \`/build-tx\`, \`/build-approve-tx\` (idempotent ATA helper), and \`/build-redeem-batch-tx\` return unsigned base64-encoded Solana transactions for local simulation and signing (Phantom, Solflare, CLI, or local agent keypair).
+- **Unsigned transactions only:** \`/build-tx\`, \`/build-approve-tx\` (idempotent ATA helper, also exposed via \`build_create_ata_tx\`), and \`/build-redeem-batch-tx\` return unsigned base64-encoded Solana transactions for local simulation and signing (Phantom, Solflare, CLI, or local agent keypair).
 - **Fresh quote before execution:** Always call \`get_quote\` immediately before \`build_trade_tx\` and inspect \`preflight.canExecute\`, \`preflight.usdcAccountExists\`, and \`preflight.blockingReasons\`.
 - **Human-readable confirmation:** Before handing any unsigned transaction to the user's wallet, present the market title, chosen outcome, USDC amount, estimated fee, slippage limit, and blockhash expiration.
 - **Zero token approvals:** Solana SPL Token transfers happen atomically inside the signed \`buy\` instruction (ensure the trader's SPL USDC ATA exists).
@@ -181,6 +181,7 @@ Use this skill whenever the user asks to browse markets, analyze odds, estimate 
 - **MCP Server (JSON-RPC 2.0):** \`POST ${ctx.apiUrl}/mcp\`
 - **OpenAPI 3.1 Schema:** \`GET ${ctx.apiUrl}/openapi.json\`
 - **Active Markets:** \`GET ${ctx.apiUrl}/api/v1/markets?status=active&engine=binary\`
+- **Canonical Rules JSON by Hash:** \`GET ${ctx.apiUrl}/api/v1/rules/:rulesHash\`
 - **Market Detail & Rules:** \`GET ${ctx.apiUrl}/api/v1/markets/:marketId\`
 - **Fresh-RPC Quote:** \`GET ${ctx.apiUrl}/api/v1/markets/:marketId/quote\`
 - **Unsigned Anchor Trade Tx:** \`GET ${ctx.apiUrl}/api/v1/markets/:marketId/build-tx\`
@@ -202,7 +203,7 @@ Use this skill whenever the user asks to browse markets, analyze odds, estimate 
 1. **Discover:** Call \`list_markets\` (or \`GET /api/v1/markets?status=active\`) to find the target market.
 2. **Inspect Rules:** Call \`get_market\` to verify the resolution source, cutoff timestamp, and structured JSON rules.
 3. **Quote & Preflight:** Call \`get_quote\` with \`action\`, \`side\` (\`0\` or \`1\`), 6-decimal \`amount\`, and the user's Solana public key (\`address\`). Check \`preflight.canExecute\`, \`preflight.usdcAccountExists\`, and \`preflight.blockingReasons\`.
-4. **Create USDC ATA (If Needed):** If \`preflight.usdcAccountExists === false\`, create the user's Associated Token Account for \`${SOLANA_USDC_MINT}\` (or call \`build_approve_tx\` for an idempotent create-ATA instruction).
+4. **Create USDC ATA (If Needed):** If \`preflight.usdcAccountExists === false\`, create the user's Associated Token Account for \`${SOLANA_USDC_MINT}\` (or call \`build_create_ata_tx\` for an idempotent create-ATA instruction).
 5. **Build Unsigned Trade:** Call \`build_trade_tx\` with explicit \`slippageBps\` (e.g., \`100\` = \`1.0%\`).
 6. **Confirm & Hand Off:** Present a clear summary (market, side, USDC amount, estimated shares/payout, fee, slippage, blockhash expiry, Program ID \`${SOLANA_PROGRAM_ID}\`) and hand the unsigned base64 transaction to the user's Solana wallet for local simulation and signing. Never ask for private keys or seed phrases.
 `;

@@ -61,6 +61,21 @@ cd ../docs-site && bun install && bunx fumadocs-mdx && bunx tsc --noEmit && bun 
 
 ---
 
+## 4. Operator Control CLIs (`scripts/`)
+
+```bash
+bun scripts/curator-queue.ts list                     # Inspect P3 curator draft queue (SQLite)
+bun scripts/curator-queue.ts approve <id> --reason "Verified sources"
+bun scripts/curator-queue.ts reject <id> --reason "..."   # or veto
+bun scripts/curator-queue.ts launch <id> --dry-run
+bun scripts/fund-vault.ts --amount 1000000000        # Fund Protocol Vault (add --execute)
+bun scripts/pause.ts                                 # Global pause via Config.guardian or authority
+bun scripts/unpause.ts                               # Global unpause (Config.authority only)
+bun scripts/rotate-roles.ts --generate --out-dir ./operator-keys
+```
+
+---
+
 ## 4. Conventional Commits
 
 Commits must follow `commitlint.config.mjs` (`<type>(<scope>): <subject>`):

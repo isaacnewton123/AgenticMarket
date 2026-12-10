@@ -17,9 +17,9 @@ export interface AppConfig {
   wsRpcUrl: string | null;
   publicBaseUrl: string;
   programId: string;
-  multiEngineAddress: string | null;
   usdcMint: string;
   pythBtcUsdFeed: string;
+  gitSha: string;
   indexerPollIntervalMs: number;
   indexerEnabled: boolean;
   indexerDbPath: string;
@@ -31,6 +31,23 @@ export interface AppConfig {
   marketMetadataPath: string | null;
 }
 
+function parseIntEnv(value: string | undefined, fallback: number, min = 0): number {
+  if (!value?.trim()) return fallback;
+  const parsed = Number.parseInt(value.trim(), 10);
+  if (!Number.isFinite(parsed) || parsed < min) {
+    throw new Error(`Invalid integer environment value: ${value}`);
+  }
+  return parsed;
+}
+
+function parseCsvList(value: string | undefined): string[] {
+  if (!value?.trim()) return [];
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
 function parseSolanaAddress(value: string | undefined, fallback: string, label: string): string {
   if (!value?.trim()) return fallback;
   const trimmed = value.trim();
@@ -40,28 +57,19 @@ function parseSolanaAddress(value: string | undefined, fallback: string, label: 
   return trimmed;
 }
 
-function parseOptionalSolanaAddress(value: string | undefined, label: string): string | null {
-  if (!value?.trim()) return null;
-  const trimmed = value.trim();
-  if (!isValidSolanaAddress(trimmed)) {
-    throw new Error(`Invalid optional Solana public key for ${label}: ${trimmed}`);
+function resolveAppGitSha(env: Record<string, string | undefined>): string {
+  const fromEnv = env.GIT_SHA?.trim() || env.COMMIT_SHA?.trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const proc = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], {
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    const out = proc.stdout ? Buffer.from(proc.stdout).toString("utf8").trim() : "";
+    return out || "unknown";
+  } catch {
+    return "unknown";
   }
-  return trimmed;
-}
-
-function parseIntEnv(value: string | undefined, fallback: number, min = 0): number {
-  if (!value?.trim()) return fallback;
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsed) || parsed < min) return fallback;
-  return parsed;
-}
-
-function parseCsvList(value: string | undefined): string[] {
-  if (!value?.trim()) return [];
-  return value
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 function defaultRpcForCluster(cluster: SolanaCluster): string {
@@ -92,16 +100,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       "",
     ),
     programId: parseSolanaAddress(env.PROGRAM_ID, DEFAULT_PROGRAM_ID, "PROGRAM_ID"),
-    multiEngineAddress: parseOptionalSolanaAddress(
-      env.MULTI_ENGINE_ADDRESS,
-      "MULTI_ENGINE_ADDRESS",
-    ),
     usdcMint: parseSolanaAddress(env.USDC_MINT, DEFAULT_DEVNET_USDC_MINT, "USDC_MINT"),
     pythBtcUsdFeed: parseSolanaAddress(
       env.PYTH_BTC_USD_FEED,
       DEFAULT_PYTH_BTC_USD_FEED,
       "PYTH_BTC_USD_FEED",
     ),
+    gitSha: resolveAppGitSha(env),
     indexerPollIntervalMs: parseIntEnv(env.INDEXER_POLL_INTERVAL_MS, 4000, 250),
     indexerEnabled: (env.INDEXER_ENABLED ?? "true").toLowerCase() !== "false",
     indexerDbPath:

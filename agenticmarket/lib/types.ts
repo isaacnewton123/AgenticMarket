@@ -13,6 +13,8 @@ export type MarketCategory = "crypto" | "sports" | "esports" | "culture" | "macr
 export type MarketIconKey =
   | "btc"
   | "eth"
+  | "sol"
+  | "usdc"
   | "crypto"
   | "football"
   | "sports"

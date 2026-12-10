@@ -4,6 +4,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
     image: agenticmarket-runtime:latest
     working_dir: /workspace/app
     command: ["bun", "run", "src/index.ts"]
@@ -11,6 +13,9 @@ services:
       - ./.env.api
     environment:
       INDEXER_DB_PATH: /workspace/app/data/indexer.sqlite
+      MARKET_METADATA_PATH: /workspace/app/data/market-metadata.json
+      FAUCET_SERVICE_URL: http://agenticmarket-faucet:3002
+      GIT_SHA: ${GIT_SHA:-dev}
     volumes:
       - agenticmarket_indexer_data:/workspace/app/data
     ports:
@@ -39,8 +44,27 @@ services:
     command: ["bun", "run", "src/index.ts", "--mode=watcher"]
     env_file:
       - ./.env.watcher
+    environment:
+      WORKER_HEARTBEAT_DIR: /workspace/app/data/heartbeats
+      WORKER_HEALTH_PORT: "3011"
+      FAUCET_SERVICE_URL: http://agenticmarket-faucet:3002
+      GIT_SHA: ${GIT_SHA:-dev}
+    volumes:
+      - agenticmarket_indexer_data:/workspace/app/data
     mem_limit: 256m
     restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3011/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     depends_on:
       agenticmarket-api:
         condition: service_started
@@ -54,8 +78,26 @@ services:
     command: ["bun", "run", "src/index.ts", "--mode=keeper"]
     env_file:
       - ./.env.keeper
+    environment:
+      WORKER_HEARTBEAT_DIR: /workspace/app/data/heartbeats
+      WORKER_HEALTH_PORT: "3012"
+      GIT_SHA: ${GIT_SHA:-dev}
+    volumes:
+      - agenticmarket_indexer_data:/workspace/app/data
     mem_limit: 512m
     restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3012/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     depends_on:
       agenticmarket-api:
         condition: service_started
@@ -69,11 +111,162 @@ services:
     command: ["bun", "run", "src/index.ts", "--mode=resolver"]
     env_file:
       - ./.env.resolver
+    environment:
+      MARKET_METADATA_PATH: /workspace/app/data/market-metadata.json
+      EVENT_RESOLVER_STATE_PATH: /workspace/app/data/event-resolver-state.json
+      WORKER_HEARTBEAT_DIR: /workspace/app/data/heartbeats
+      WORKER_HEALTH_PORT: "3013"
+      GIT_SHA: ${GIT_SHA:-dev}
+    volumes:
+      - agenticmarket_indexer_data:/workspace/app/data
     mem_limit: 512m
     restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3013/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     depends_on:
       agenticmarket-api:
         condition: service_started
+    networks:
+      - agenticmarket-net
+
+  agenticmarket-arbiter:
+    container_name: agenticmarket-arbiter
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/workers
+    command: ["bun", "run", "src/index.ts", "--mode=arbiter"]
+    env_file:
+      - ./.env.arbiter
+    environment:
+      WORKER_HEARTBEAT_DIR: /workspace/app/data/heartbeats
+      WORKER_HEALTH_PORT: "3014"
+      GIT_SHA: ${GIT_SHA:-dev}
+    volumes:
+      - agenticmarket_indexer_data:/workspace/app/data
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3014/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      agenticmarket-api:
+        condition: service_started
+    networks:
+      - agenticmarket-net
+
+  agenticmarket-curator:
+    container_name: agenticmarket-curator
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/workers
+    command: ["bun", "run", "src/index.ts", "--mode=curator"]
+    env_file:
+      - ./.env.curator
+    environment:
+      CURATOR_DB_PATH: /workspace/app/data/curator.sqlite
+      MARKET_METADATA_PATH: /workspace/app/data/market-metadata.json
+      WORKER_HEARTBEAT_DIR: /workspace/app/data/heartbeats
+      WORKER_HEALTH_PORT: "3015"
+      GIT_SHA: ${GIT_SHA:-dev}
+    volumes:
+      - agenticmarket_indexer_data:/workspace/app/data
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3015/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      agenticmarket-api:
+        condition: service_started
+    networks:
+      - agenticmarket-net
+
+  agenticmarket-guardian:
+    container_name: agenticmarket-guardian
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/workers
+    command: ["bun", "run", "src/index.ts", "--mode=guardian"]
+    env_file:
+      - ./.env.guardian
+    environment:
+      WORKER_HEARTBEAT_DIR: /workspace/app/data/heartbeats
+      WORKER_HEALTH_PORT: "3016"
+      GIT_SHA: ${GIT_SHA:-dev}
+    volumes:
+      - agenticmarket_indexer_data:/workspace/app/data
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3016/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      agenticmarket-api:
+        condition: service_started
+    networks:
+      - agenticmarket-net
+
+  agenticmarket-faucet:
+    container_name: agenticmarket-faucet
+    image: agenticmarket-runtime:latest
+    working_dir: /workspace/workers
+    command: ["bun", "run", "src/index.ts", "--mode=faucet"]
+    env_file:
+      - ./.env.faucet
+    environment:
+      FAUCET_DB_PATH: /workspace/app/data/faucet.sqlite
+      WORKER_HEARTBEAT_DIR: /workspace/app/data/heartbeats
+      GIT_SHA: ${GIT_SHA:-dev}
+    volumes:
+      - agenticmarket_indexer_data:/workspace/app/data
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3002/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - agenticmarket-net
 

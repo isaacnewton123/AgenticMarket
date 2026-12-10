@@ -33,6 +33,7 @@ import type {
 import { CopyButton } from "../ui/CopyButton";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
+import { TokenBadgeIcon } from "../ui/TokenBadgeIcon";
 
 interface FaucetClaimPanelProps {
   initialStatus: FaucetStatusResponse | null;
@@ -303,11 +304,13 @@ export function FaucetClaimPanel({ initialStatus, initialMarkets }: FaucetClaimP
                 <LuDroplets className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-heading text-2xl text-foreground tabular-nums">
-              {formatUsdc(dripUsdc)} USDC
+            <p className="inline-flex items-center gap-2 font-heading text-2xl text-foreground tabular-nums">
+              <TokenBadgeIcon symbol="usdc" size={22} />
+              <span>{formatUsdc(dripUsdc)} USDC</span>
             </p>
-            <p className="font-mono text-xs font-bold text-ink-secondary tabular-nums">
-              + {formatSol(dripSol)} Devnet gas fee drip
+            <p className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-ink-secondary tabular-nums">
+              <TokenBadgeIcon symbol="sol" size={14} />
+              <span>+ {formatSol(dripSol)} Devnet gas fee drip</span>
             </p>
           </CardContent>
         </Card>
@@ -337,12 +340,18 @@ export function FaucetClaimPanel({ initialStatus, initialMarkets }: FaucetClaimP
                 <LuCoins className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-heading text-2xl text-foreground tabular-nums">
-              {status?.usdcRemainingUnits ? formatUsdc(status.usdcRemainingUnits) : "—"}
+            <p className="inline-flex items-center gap-2 font-heading text-2xl text-foreground tabular-nums">
+              <TokenBadgeIcon symbol="usdc" size={22} />
+              <span>
+                {status?.usdcRemainingUnits ? formatUsdc(status.usdcRemainingUnits) : "—"}
+              </span>
             </p>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted tabular-nums">
-              <span className="font-mono">
-                {status?.solRemainingLamports ? formatSol(status.solRemainingLamports, 3) : "—"}
+              <span className="inline-flex items-center gap-1.5 font-mono">
+                <TokenBadgeIcon symbol="sol" size={13} />
+                <span>
+                  {status?.solRemainingLamports ? formatSol(status.solRemainingLamports, 3) : "—"}
+                </span>
               </span>
               {status?.faucetAddress ? (
                 <a

@@ -5,8 +5,8 @@ description: Operator runbook for manual Anchor 1.2.2 Devnet deployment, IDL syn
 
 Agentic Market is **LIVE on Solana Devnet** (`devnet`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`, initial deploy slot `530791809`, upgraded in-place with sniper guard & early-open slots). Full manifests and live P1/P2/smoke-cycle signatures live in `docs/DEVNET.md` and `DEPLOY-DEVNET.md` in the repository root.
 
-<Callout type="warn" title="Manual Deploy, Devnet Mock Collateral & Shared Key Notice">
-  CI **never** runs `anchor deploy`. Deployments are executed manually by the Operator. On Devnet through Dec 15 judging, all on-chain privileged roles (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share the single operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`), and collateral is **mock Devnet SPL USDC** (`29d6BumZ...`). Role separation (`P6`) and `--final` upgrade lock happen prior to mainnet.
+<Callout type="warn" title="Manual Deploy, Devnet Mock Collateral & P6 Upgrade Status">
+  CI **never** runs `anchor deploy`. Deployments are executed manually by the Operator. P6 role separation (`Config.guardian`, `update_roles`, `scripts/rotate-roles.ts`), P4 Guardian/Watcher alerts, and P5 unified Compose (`deploy/redeploy.sh`) are **complete and verified in code**. Live Devnet currently continues sharing `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` across roles with mock SPL USDC (`29d6BumZ...`) until the operator runs `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
 </Callout>
 
 ---
@@ -58,8 +58,8 @@ bun scripts/export-idl.ts
     Execute `initialize` once with your role pubkeys (`keeper`, `resolver`, `arbiter`), Devnet USDC mint `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`, `feed_max_staleness`, and `max_conf_bps = 100`, then call `fund_vault` to seed liquidity.
   </Step>
   <Step>
-    ### Configure Workspace `.env` Files (`chmod 600` on VPS)
-    Copy `deploy/env.*.example` on the VPS (configuring OrbitFlare or Helius Devnet RPC URLs privately in `.env.*`): `deploy/.env.api` (**zero keys**), `deploy/.env.watcher` (**zero keys**), `deploy/.env.keeper` (`KEEPER_KEYPAIR_JSON` only), `deploy/.env.resolver` (`RESOLVER_KEYPAIR_JSON` only), and `deploy/.env.tunnel`.
+    ### Configure Workspace `.env` Files (`chmod 600` on VPS) & Roll Unified Compose (`P5`)
+    Copy `deploy/env.*.example` on the VPS (configuring OrbitFlare or Helius Devnet RPC URLs + `PRIVATE_RPC_URL` + LLM keys privately in `.env.*`): `deploy/.env.api` (**zero keys**), `deploy/.env.watcher` (**zero keys**), `deploy/.env.curator` (**zero keys**), `deploy/.env.keeper`, `deploy/.env.resolver`, `deploy/.env.arbiter`, `deploy/.env.guardian`, `deploy/.env.faucet`, and `deploy/.env.tunnel`. Deploy atomically via `bash deploy/redeploy.sh`.
   </Step>
   <Step>
     ### Confirm Live Devnet Health & Worker Dry-Runs

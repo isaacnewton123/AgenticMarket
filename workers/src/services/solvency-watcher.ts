@@ -6,9 +6,13 @@ import {
   decodeConfigAccount,
   decodeMarketAccount,
   deriveConfigPda,
+  deriveUsdcAta,
   deriveVaultPda,
   LEAK_WINDOW_SEC,
 } from "../../../app/src/solana/program.ts";
+import type { WorkerMode } from "../config/env.ts";
+import { readWorkerHeartbeats, type WorkerHeartbeatRecord } from "../lib/heartbeat.ts";
+import type { FetchFn } from "../lib/llm-client.ts";
 import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
 
 export type AlertSeverity = "P0" | "P1" | "WARN";
@@ -20,7 +24,13 @@ export interface WatcherAlert {
     | "MARKET_LEDGER_DRIFT"
     | "VAULT_BUFFER_LOW"
     | "LEAKY_BUCKET_HIGH"
-    | "KEEPER_SOL_LOW";
+    | "KEEPER_SOL_LOW"
+    | "RESOLVER_SOL_LOW"
+    | "RESOLVER_USDC_LOW"
+    | "FAUCET_BALANCE_LOW"
+    | "MARKET_STUCK"
+    | "MARKET_DISPUTED_PENDING_ARBITER"
+    | "WORKER_HEARTBEAT_STALE";
   message: string;
   details: Record<string, string | number | boolean>;
 }
@@ -55,6 +65,22 @@ export interface EvaluateSolvencyParams {
   keeperPubkey?: string;
   keeperLamports?: bigint | null;
   minKeeperSolLamports?: bigint;
+  resolverPubkey?: string;
+  resolverLamports?: bigint | null;
+  minResolverSolLamports?: bigint;
+  resolverUsdcUnits?: bigint | null;
+  minResolverUsdcUnits?: bigint;
+  faucetStatus?: {
+    status: string;
+    walletClaimsCapacity: number | null;
+    usdcRemainingUnits?: string | null;
+    solRemainingLamports?: string | null;
+  } | null;
+  faucetMinClaimsAlert?: number;
+  stuckMarketGraceSec?: number;
+  workerHeartbeats?: Record<string, WorkerHeartbeatRecord>;
+  expectedWorkers?: readonly WorkerMode[];
+  workerHeartbeatStaleSec?: number;
   activeFloatUnits?: bigint;
   nowSec?: number;
 }
@@ -192,6 +218,141 @@ export function evaluateSolvencyState(params: EvaluateSolvencyParams): SolvencyR
     });
   }
 
+  if (
+    params.resolverLamports !== undefined &&
+    params.resolverLamports !== null &&
+    params.minResolverSolLamports !== undefined &&
+    params.resolverLamports < params.minResolverSolLamports
+  ) {
+    alerts.push({
+      severity: "P1",
+      code: "RESOLVER_SOL_LOW",
+      message: `Resolver SOL balance (${params.resolverLamports} lamports) is below minimum (${params.minResolverSolLamports} lamports).`,
+      details: {
+        resolverPubkey: params.resolverPubkey ?? config.resolver,
+        resolverLamports: params.resolverLamports.toString(),
+        minResolverSolLamports: params.minResolverSolLamports.toString(),
+      },
+    });
+  }
+
+  if (
+    params.resolverUsdcUnits !== undefined &&
+    params.resolverUsdcUnits !== null &&
+    params.minResolverUsdcUnits !== undefined &&
+    params.resolverUsdcUnits < params.minResolverUsdcUnits
+  ) {
+    alerts.push({
+      severity: "P1",
+      code: "RESOLVER_USDC_LOW",
+      message: `Resolver USDC balance (${params.resolverUsdcUnits} units) is below bond reserve minimum (${params.minResolverUsdcUnits} units).`,
+      details: {
+        resolverPubkey: params.resolverPubkey ?? config.resolver,
+        resolverUsdcUnits: params.resolverUsdcUnits.toString(),
+        minResolverUsdcUnits: params.minResolverUsdcUnits.toString(),
+      },
+    });
+  }
+
+  if (params.faucetStatus) {
+    const minCap = params.faucetMinClaimsAlert ?? 5;
+    const cap = params.faucetStatus.walletClaimsCapacity;
+    if (
+      params.faucetStatus.status === "empty" ||
+      (cap !== null && cap !== undefined && cap <= minCap)
+    ) {
+      alerts.push({
+        severity: cap === 0 || params.faucetStatus.status === "empty" ? "P1" : "WARN",
+        code: "FAUCET_BALANCE_LOW",
+        message: `Devnet Faucet balance running low (status=${params.faucetStatus.status}, capacity=${cap ?? 0} claims).`,
+        details: {
+          status: params.faucetStatus.status,
+          walletClaimsCapacity: cap ?? 0,
+          threshold: minCap,
+        },
+      });
+    }
+  }
+
+  const stuckGrace = params.stuckMarketGraceSec ?? 1800;
+  for (const m of params.markets) {
+    if ((m.state === "Active" || m.state === "Closed") && nowSec > m.endTime + stuckGrace) {
+      alerts.push({
+        severity: "P1",
+        code: "MARKET_STUCK",
+        message: `Market ${m.marketId} (${m.kind}, state=${m.state}) appears stuck past endTime + ${stuckGrace}s without proposal.`,
+        details: {
+          marketId: m.marketId,
+          kind: m.kind,
+          state: m.state,
+          endTime: m.endTime,
+          overdueSec: nowSec - m.endTime,
+        },
+      });
+    } else if (
+      m.state === "Proposed" &&
+      m.disputeDeadline > 0 &&
+      nowSec > m.disputeDeadline + stuckGrace
+    ) {
+      alerts.push({
+        severity: "WARN",
+        code: "MARKET_STUCK",
+        message: `Proposed market ${m.marketId} (${m.kind}) has not been finalized past disputeDeadline + ${stuckGrace}s.`,
+        details: {
+          marketId: m.marketId,
+          kind: m.kind,
+          state: m.state,
+          disputeDeadline: m.disputeDeadline,
+          overdueSec: nowSec - m.disputeDeadline,
+        },
+      });
+    }
+
+    if (m.state === "Disputed" && !m.arbitrated) {
+      alerts.push({
+        severity: m.kind === "TrendBinary" ? "P1" : "WARN",
+        code: "MARKET_DISPUTED_PENDING_ARBITER",
+        message: `Disputed ${m.kind} market ${m.marketId} is awaiting arbitration.`,
+        details: {
+          marketId: m.marketId,
+          kind: m.kind,
+          disputeTime: m.disputeTime,
+          arbiter: m.arbiter,
+        },
+      });
+    }
+  }
+
+  if (params.expectedWorkers && params.expectedWorkers.length > 0 && params.workerHeartbeats) {
+    const staleThreshold = params.workerHeartbeatStaleSec ?? 300;
+    for (const expectedMode of params.expectedWorkers) {
+      const hb = params.workerHeartbeats[expectedMode];
+      if (!hb) {
+        alerts.push({
+          severity: "P1",
+          code: "WORKER_HEARTBEAT_STALE",
+          message: `Expected worker "${expectedMode}" has not recorded a heartbeat yet.`,
+          details: { mode: expectedMode, reason: "missing_heartbeat" },
+        });
+        continue;
+      }
+      const ageSec = nowSec - hb.lastTickAtSec;
+      if (ageSec > staleThreshold) {
+        alerts.push({
+          severity: "P1",
+          code: "WORKER_HEARTBEAT_STALE",
+          message: `Worker "${expectedMode}" heartbeat is stale (${ageSec}s old > ${staleThreshold}s threshold).`,
+          details: {
+            mode: expectedMode,
+            ageSec,
+            thresholdSec: staleThreshold,
+            lastTickAtIso: hb.lastTickAtIso,
+          },
+        });
+      }
+    }
+  }
+
   return {
     checkedAtIso: new Date().toISOString(),
     slot: params.slot,
@@ -218,16 +379,27 @@ export function evaluateSolvencyState(params: EvaluateSolvencyParams): SolvencyR
 export interface CheckSolvencyParams {
   rpcPool: SolanaRpcPool;
   programId: string;
+  usdcMint?: string;
   keeperPubkey?: string;
   minKeeperSolLamports?: bigint;
+  resolverPubkey?: string;
+  minResolverSolLamports?: bigint;
+  minResolverUsdcUnits?: bigint;
+  faucetServiceUrl?: string | null;
+  faucetMinClaimsAlert?: number;
+  stuckMarketGraceSec?: number;
+  workerHeartbeatDir?: string | null;
+  expectedWorkers?: readonly WorkerMode[];
+  workerHeartbeatStaleSec?: number;
   activeFloatUnits?: bigint;
   overrideVaultTokenUnits?: bigint;
+  fetchImpl?: FetchFn;
 }
 
 /**
  * Read-only Watcher tick: verifies INV-1 Global Cross-Market Solvency (exact 6-decimal SPL USDC)
- * directly against `Config`, `vault_token_account`, and `Market` accounts on Solana.
- * Never signs or submits transactions.
+ * plus P4 operational alerts (resolver balances, faucet capacity, stuck/disputed markets, heartbeats)
+ * directly against Solana accounts. Never signs or submits transactions.
  */
 export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<SolvencyReport> {
   const configPda = deriveConfigPda(params.programId).toBase58();
@@ -276,7 +448,42 @@ export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<
   );
 
   const keeperToCheck = params.keeperPubkey ?? config.keeper;
-  const keeperLamports = await params.rpcPool.getBalance(keeperToCheck);
+  const resolverToCheck = params.resolverPubkey ?? config.resolver;
+  const resolverAta = deriveUsdcAta(resolverToCheck, params.usdcMint ?? config.usdcMint).toBase58();
+
+  const [keeperLamports, resolverLamports, resolverAtaInfo] = await Promise.all([
+    params.rpcPool.getBalance(keeperToCheck),
+    resolverToCheck === keeperToCheck
+      ? Promise.resolve<bigint | null>(null)
+      : params.rpcPool.getBalance(resolverToCheck),
+    params.rpcPool.getAccountInfo(resolverAta),
+  ]);
+
+  const effectiveResolverLamports =
+    resolverToCheck === keeperToCheck ? keeperLamports : resolverLamports;
+  const resolverUsdcUnits = resolverAtaInfo
+    ? AccountLayout.decode(resolverAtaInfo.data).amount
+    : 0n;
+
+  let faucetStatus: EvaluateSolvencyParams["faucetStatus"] = null;
+  if (params.faucetServiceUrl) {
+    const fetchFn = params.fetchImpl ?? ((input, init) => fetch(input, init));
+    try {
+      const res = await fetchFn(`${params.faucetServiceUrl}/status`, {
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        faucetStatus = (await res.json()) as EvaluateSolvencyParams["faucetStatus"];
+      }
+    } catch {
+      // Non-fatal if optional faucet probe is unreachable during isolated runs
+    }
+  }
+
+  const workerHeartbeats =
+    params.workerHeartbeatDir && params.expectedWorkers?.length
+      ? readWorkerHeartbeats(params.workerHeartbeatDir)
+      : undefined;
 
   return evaluateSolvencyState({
     slot,
@@ -286,6 +493,17 @@ export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<
     keeperPubkey: keeperToCheck,
     keeperLamports,
     minKeeperSolLamports: params.minKeeperSolLamports,
+    resolverPubkey: resolverToCheck,
+    resolverLamports: effectiveResolverLamports,
+    minResolverSolLamports: params.minResolverSolLamports,
+    resolverUsdcUnits,
+    minResolverUsdcUnits: params.minResolverUsdcUnits,
+    faucetStatus,
+    faucetMinClaimsAlert: params.faucetMinClaimsAlert,
+    stuckMarketGraceSec: params.stuckMarketGraceSec,
+    workerHeartbeats,
+    expectedWorkers: params.expectedWorkers,
+    workerHeartbeatStaleSec: params.workerHeartbeatStaleSec,
     activeFloatUnits: params.activeFloatUnits,
   });
 }
@@ -293,6 +511,7 @@ export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<
 export async function dispatchAlerts(
   alerts: readonly WatcherAlert[],
   webhookUrl: string | null,
+  fetchImpl: FetchFn = (input, init) => fetch(input, init),
 ): Promise<void> {
   if (alerts.length === 0) return;
   for (const alert of alerts) {
@@ -300,7 +519,7 @@ export async function dispatchAlerts(
   }
   if (!webhookUrl) return;
   try {
-    await fetch(webhookUrl, {
+    await fetchImpl(webhookUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ service: "agentic-market-solvency-watcher", alerts }),

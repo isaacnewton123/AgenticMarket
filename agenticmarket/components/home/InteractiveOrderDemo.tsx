@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { LuArrowRight, LuBot } from "react-icons/lu";
 import { BrutalReveal } from "../ui/BrutalMotion";
 import { CopyButton } from "../ui/CopyButton";
+import { TokenBadgeIcon } from "../ui/TokenBadgeIcon";
 import { SectionHeading } from "./SectionHeading";
 
 const PRESETS = [10, 25, 50, 100] as const;
@@ -42,10 +43,17 @@ export function InteractiveOrderDemo() {
           />
 
           <div className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
-            <div className="flex items-center gap-1.5 border-b-2 border-border bg-background px-4 py-2.5">
-              <span className="size-3 rounded-full border-2 border-border bg-chart-2" />
-              <span className="size-3 rounded-full border-2 border-border bg-chart-3" />
-              <span className="size-3 rounded-full border-2 border-border bg-chart-4" />
+            <div className="flex items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5">
+              <div className="flex items-center gap-1.5">
+                <span className="size-3 rounded-full border-2 border-border bg-chart-2" />
+                <span className="size-3 rounded-full border-2 border-border bg-chart-3" />
+                <span className="size-3 rounded-full border-2 border-border bg-chart-4" />
+              </div>
+              <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold text-foreground">
+                <TokenBadgeIcon symbol="btc" size={16} />
+                <span>BTC / USDC Market</span>
+                <TokenBadgeIcon symbol="usdc" size={16} />
+              </div>
             </div>
 
             <div className="grid lg:grid-cols-12">

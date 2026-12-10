@@ -42,7 +42,7 @@ None of the 11 MCP tools mutate on-chain state, accept private keys, expose `cre
 | `get_market` | `GET /api/v1/markets/:id` | Fetch full `MarketKey`, structured JSON resolution rules, `rulesHash`, live spot & TWAP |
 | `get_quote` *(alias: `quote_trade`)* | **Fresh RPC** `/quote` | Compute exact executable FPMM output, `ceilDiv` fee, sniper guard, and `preflight` checks |
 | `build_trade_tx` | **Fresh RPC** `/build-tx` | Build unsigned base64 Anchor transaction for `buy` or `sell` |
-| `build_approve_tx` | **Fresh RPC** `/build-approve-tx` | Build idempotent SPL USDC ATA creation transaction if needed (zero token approvals required) |
+| `build_create_ata_tx` | **Fresh RPC** `/build-approve-tx` | Build idempotent SPL USDC ATA creation transaction if needed (legacy alias: `build_approve_tx`; zero token approvals required) |
 | `build_redeem_tx` | **Fresh RPC** `/build-redeem-tx` | Build unsigned base64 Anchor transaction for `redeem` or `redeem_void` |
 | `build_redeem_batch_tx` | **Fresh RPC** `/build-redeem-batch-tx` | Build multi-instruction unsigned claim transaction across up to 8 settled markets |
 | `build_dispute_tx` | **Fresh RPC** `/build-dispute-tx` | Build unsigned base64 Anchor `dispute` challenge locking equal bond + counter-evidence hash |
@@ -65,4 +65,4 @@ Domain and validation errors return `isError: true` with structured JSON matchin
 - Active Solana `cluster` (`devnet` / `localnet` / `mainnet-beta`)
 - Canonical `agentic_market` Program ID (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), `Config` PDA, `Vault` PDA, SPL USDC Mint (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`), and Pyth BTC/USD feed (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`)
 - Links to Scalar `/docs`, `/openapi.json`, `/mcp`, `/api/v1/stream`, `/agent-setup/prompt.md`, and `/agent-setup/skill.md`
-- Complete REST endpoint directory, 6-decimal trading rules, Void mechanics, and Phase 0 disclosures.
+- Complete REST endpoint directory (including `GET /api/v1/rules/:rulesHash` & `build_create_ata_tx`), 6-decimal trading rules, Void mechanics, and P0–P7 live status disclosures.

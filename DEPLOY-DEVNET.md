@@ -5,7 +5,7 @@
 > **Status:** **LIVE & VERIFIED ON DEVNET (Dec 10, 2026)** — Program upgraded (Dec 9–10 sniper guard + early-open slots), `Config` + `Vault` live (`5,000` mock USDC seed), full 12-tx BTC 1h smoke lifecycle settled, P1 deterministic Pyth arbitration (`0x243b...` -> `Final / DOWN`) verified live, P2 live multi-source LLM event resolution (`0x4e2583cc...` -> `YES` via `coingecko.com` + `theblock.co`) verified live, and P3 operator-gated crypto/macro curator pipeline ready.
 
 > [!IMPORTANT]
-> **Devnet Role-Key Disclosure:** On Devnet during hackathon judging (through Dec 15, 2026), all on-chain privileged roles (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share the single operator wallet `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` (only the Devnet Faucet uses its own isolated low-balance keypair). Individual on-chain role-key separation (`P6`) and mainnet immutable lock (`--final`) are deferred past judging.
+> **Devnet Role-Key Disclosure (P6 Code Complete, Pending Operator Upgrade):** P6 role separation (`Config.guardian` carved from `_reserved`, `update_roles` instruction, and `scripts/rotate-roles.ts`) along with P4 guardian/watcher and P5 unified Compose (`deploy/redeploy.sh`) are **implemented and verified in code (`25/25` Rust/LiteSVM)**. On the currently live Devnet cluster, `authority`, `keeper`, `resolver`, `arbiter`, and `guardian` still share `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` until the operator runs `anchor upgrade` + `bun scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
 
 ---
 

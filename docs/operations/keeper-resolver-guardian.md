@@ -1,8 +1,8 @@
-# Off-Chain Operations: Keeper, Resolver, Arbiter, Curator & Watcher (`workers/`)
+# Off-Chain Operations: Keeper, Resolver, Arbiter, Guardian, Curator & Watcher (`workers/`)
 
-> **Runtime:** Bun + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token`  
-> **Test Status:** `51 / 51` passing across `10` test files (`workers/`)  
-> **Security & Honesty Mandate:** Each `--mode` runs as an isolated worker process. `watcher` and `curator` hold **zero private keys**. On Devnet today during hackathon judging (through Dec 15, 2026), on-chain role pubkeys (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`); only `--mode=faucet` holds a separate low-balance Devnet keypair. Role-key separation (`P6`), Guardian auto-pause (`P4`), and Compose consolidation (`P5`) are roadmap items.
+> **Runtime:** Bun + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token` + `bun:sqlite`  
+> **Test Status:** `54 / 54` passing across `11` test files (`workers/`)  
+> **Security & Honesty Mandate:** Each `--mode` runs as an isolated worker process exposing HTTP `/health` (`GIT_SHA` + tick heartbeat). `watcher` and `curator` hold **zero private keys**. Code for P4 (`--mode=guardian` + 6 watcher operational alerts), P5 (unified `deploy/docker-compose.yml` + `deploy/redeploy.sh`), and P6 (`update_roles` + `Config.guardian` + `scripts/rotate-roles.ts`) is complete and verified; live Devnet continues using `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` until the operator runs `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
 
 ---
 
@@ -10,13 +10,13 @@
 
 | Mode | Status | Keypair / Role | Responsibilities |
 | --- | --- | --- | --- |
-| `--mode=watcher` | **Live** | *Zero keys (read-only)* | Audits `INV-1` (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), verifies exact 6-decimal scaling, tracks active float & leaky-bucket utilization |
+| `--mode=watcher` | **Complete (`P4`)** | *Zero keys (read-only)* | Audits `INV-1` (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), verifies exact 6-decimal scaling, tracks active float & leaky-bucket utilization, and fires 6 operational webhook alerts (`RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, `WORKER_HEARTBEAT_STALE`) |
 | `--mode=keeper` | **Live** | `Config.keeper` | Early-open UTC-aligned BTC 1h/4h `Price1h`/`Price4h` launches (`+20m` / `+60m`), posts Pyth observations into each market's `PriceRing` (`~120s`), and calls `close_trading` |
 | `--mode=resolver` | **Live** | `Config.resolver` | Resolves closed BTC markets via `PriceRing` bracketing and `TrendBinary` event markets via parallel allowlisted LLM evidence + SHA-256 `evidenceHash` (`>= 2`-domain quorum) or `VOID` past `sourceTimeout` |
 | `--mode=arbiter` | **Live (P1)** | `Config.arbiter` | Polls `Disputed` markets: deterministically arbitrates `Price1h`/`Price4h` markets from recorded `PriceRing` checkpoints (`arbitrate` + `finalize_and_sweep`); emits `ARBITER_MANUAL_REQUIRED` alerts for `TrendBinary` markets (`scripts/arbitrate.ts`) |
-| `--mode=curator` | **Live (P3)** | *Zero keys (draft-only)* | Drafts Phase-1 (`crypto` + `macro` only) event candidates via LLM into persistent JSON store (`CURATOR_DRAFTS_PATH`), pre-flight checks truth sources, deduplicates topics, rate-limits calls — **never auto-launches** |
-| `--mode=faucet` | **Live (Devnet-only)** | Isolated `FAUCET_KEYPAIR` | Serves `25.00 mock USDC + 0.02 SOL` test drips on `devnet` only (`CHAIN_ID=devnet` + Devnet genesis hash enforced) with SQLite cooldowns and pre-signed idempotency |
-| `--mode=guardian` | **Roadmap (`P4`)** | `Config.authority` | Currently initializes & verifies `PRIVATE_RPC_URL` config only; automated `pause()` on solvency deficits/ledger drift + watcher alerting ship in `P4` |
+| `--mode=curator` | **Complete (`P3`)** | *Zero keys (draft-only)* | Drafts Phase-1 (`crypto` + `macro` only) event candidates via LLM into persistent `bun:sqlite` WAL store (`CURATOR_DB_PATH`), pre-flight checks truth sources, deduplicates topics, rate-limits calls — **never auto-launches** |
+| `--mode=faucet` | **Live (Devnet-only)** | Isolated `FAUCET_KEYPAIR` | Serves `25.00 mock USDC + 0.02 SOL` test drips on `devnet` only (`CHAIN_ID=devnet` + Devnet genesis hash enforced) with SQLite wallet + visitor + salted IP (`ip_hash`) limits and pre-signed idempotency |
+| `--mode=guardian` | **Complete (`P4`/`P6`)** | `Config.guardian` or `Config.authority` | Reads solvency on `publicRpcPool` and triggers global `pause(None)` exclusively via `PRIVATE_RPC_URL` **only** on `INV1_SOLVENCY_DEFICIT` or `MARKET_LEDGER_DRIFT` (never pauses on external RPC/API outages) |
 
 ---
 
@@ -62,20 +62,34 @@
 
 - **Phase-1 Scope (`crypto` + `macro` Only):** `--mode=curator` fetches Phase-1 crypto + macro feeds (default: CoinGecko, TheBlock, Federal Reserve FOMC calendar, BLS CPI schedule), calls `invokeLlmJson` (`temperature <= 0.2`) to draft unambiguous binary Yes/No event candidates with 3 recommended truth sources, and runs `validateTrendDraft` (seed/prob bounds, MECE, domain allowlist, injection sanitization).
 - **Zero-Key Isolation & Zero Auto-Launch:** `loadWorkerConfig("curator")` forcefully strips all private key env vars (`authorityKeypairRaw = null`, `resolverKeypairRaw = null`). `--mode=curator` never holds keys, never signs, and **never launches markets** under any configuration.
-- **Persistent Queue, Pre-Flight Source Checks, Deduplication & Rate Limits:**
-  - Drafts persist in `CURATOR_DRAFTS_PATH` (`data/curator-drafts.json`) with statuses `pending` -> `approved` -> `launched` (or `rejected` with reason).
+- **Persistent `bun:sqlite` WAL Queue, Pre-Flight Source Checks, Deduplication & Rate Limits:**
+  - Drafts persist in `bun:sqlite` WAL (`CURATOR_DB_PATH` / `CURATOR_DRAFTS_PATH`, automatically migrating legacy `.json` draft files) with statuses `pending` -> `approved` -> `launched` (or `rejected` with reason).
   - Deduplicates candidates against both existing non-rejected drafts and active on-chain `TrendBinary` markets (`>= 0.65` normalized token similarity within `12h` window or identical `rulesHash`).
   - Rate-limited by `CURATOR_DRAFT_INTERVAL_SEC` (`3600s` default), `CURATOR_MAX_PENDING_DRAFTS` (`5` default), and `CURATOR_MAX_LLM_CALLS_PER_TICK` (`4` default). Logs `CURATOR_LLM_UNCONFIGURED` cleanly without crashing if no LLM keys are set.
   - Every proposed truth source is pre-flight checked with `fetchAllowlistedSourceContent`; any draft with `< 2` fetchable allowlisted non-wiki sources (e.g., Cloudflare `403` challenges) is flagged and **blocked from approval**.
-- **Operator Review & Launch CLI (`scripts/curator-queue.ts`):**
+- **Operator Review, Control & Launch CLI Suite (`scripts/`):**
 
 ```bash
 bun scripts/curator-queue.ts list [--status pending|approved|rejected|launched]
 bun scripts/curator-queue.ts show <draftId>
 bun scripts/curator-queue.ts check-sources <draftId>
 bun scripts/curator-queue.ts approve <draftId> --reason "Verified sources"
-bun scripts/curator-queue.ts reject <draftId> --reason "Ambiguous cutoff"
+bun scripts/curator-queue.ts reject <draftId> --reason "Ambiguous cutoff"   # or alias: veto
 bun scripts/curator-queue.ts launch <draftId> --keypair <operator-keypair> [--dry-run]
+
+# P7 Operator Program Management CLIs:
+bun scripts/fund-vault.ts --amount <usdc-units> [--execute]
+bun scripts/pause.ts [--market <marketIdOrPda>] [--execute]
+bun scripts/unpause.ts [--market <marketIdOrPda>] [--execute]
+bun scripts/rotate-roles.ts --generate --out-dir ./operator-keys [--execute]
 ```
 
 *(Direct operator event launch remains available via `bun scripts/create-event-market.ts`.)*
+
+---
+
+## 6. P4 Guardian & Watcher Operational Alerting (`workers/src/services/guardian.ts`, `solvency-watcher.ts`, `heartbeat.ts`)
+
+- **Guardian Auto-Pause (`--mode=guardian`):** Polls global `Vault` vs `Config.vault_balance + config.bond_balance` and active markets on `publicRpcPool`. Triggers `pause(None)` exclusively over `PRIVATE_RPC_URL` **only** when `INV1_SOLVENCY_DEFICIT` or `MARKET_LEDGER_DRIFT` is detected (skips safely if already paused; never pauses on external RPC failures).
+- **6 Watcher Operational Alerts (`--mode=watcher`):** In addition to `INV-1` solvency alerts, checks and dispatches webhooks (`ALERT_WEBHOOK_URL`) for `RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, and `WORKER_HEARTBEAT_STALE`.
+- **Health & Commit Fingerprint (`WORKER_HEALTH_PORT`):** Every worker writes atomic heartbeats to `WORKER_HEARTBEAT_DIR` and serves HTTP `GET /health` with `gitSha`, `mode`, `lastTickAt`, and `ok`. Combined Compose deployment is automated via `bash deploy/redeploy.sh` (`deploy/docker-compose.yml`).

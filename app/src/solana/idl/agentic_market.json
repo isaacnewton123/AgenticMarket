@@ -594,8 +594,7 @@
       "accounts": [
         {
           "name": "authority",
-          "signer": true,
-          "relations": ["config"]
+          "signer": true
         },
         {
           "name": "config",
@@ -1112,6 +1111,40 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "update_roles",
+      "docs": ["Authority-only role rotation across keeper, resolver, arbiter, and guardian keys."],
+      "discriminator": [220, 152, 205, 233, 177, 123, 219, 125],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": ["config"]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "UpdateRolesParams"
+            }
+          }
+        }
+      ]
     }
   ],
   "accounts": [
@@ -1184,6 +1217,10 @@
     {
       "name": "ProtocolUnpausedEvent",
       "discriminator": [9, 233, 157, 73, 160, 202, 189, 14]
+    },
+    {
+      "name": "RolesUpdatedEvent",
+      "discriminator": [102, 207, 120, 204, 124, 4, 85, 57]
     },
     {
       "name": "TradeExecuted",
@@ -1592,9 +1629,13 @@
             "type": "u64"
           },
           {
+            "name": "guardian",
+            "type": "pubkey"
+          },
+          {
             "name": "_reserved",
             "type": {
-              "array": ["u8", 64]
+              "array": ["u8", 32]
             }
           }
         ]
@@ -2655,6 +2696,43 @@
       }
     },
     {
+      "name": "RolesUpdatedEvent",
+      "docs": ["Emitted when protocol role pubkeys are rotated by Config.authority."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "resolver",
+            "type": "pubkey"
+          },
+          {
+            "name": "arbiter",
+            "type": "pubkey"
+          },
+          {
+            "name": "guardian",
+            "type": "pubkey"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
       "name": "TradeExecuted",
       "docs": ["Emitted on every buy or sell execution for indexer state reconstruction."],
       "type": {
@@ -2734,6 +2812,39 @@
           {
             "name": "timestamp",
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UpdateRolesParams",
+      "docs": ["Parameters for authority-only role rotation across operational worker keys."],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "keeper",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "resolver",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "arbiter",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "guardian",
+            "type": {
+              "option": "pubkey"
+            }
           }
         ]
       }

@@ -12,6 +12,8 @@ describe("Share Market Helpers & Icon Inference", () => {
     expect(inferMarketIconKey({ iconKey: "esports" })).toBe("esports");
     expect(inferMarketIconKey({ marketType: 0 })).toBe("btc");
     expect(inferMarketIconKey({ title: "Will Bitcoin close above $100k?" })).toBe("btc");
+    expect(inferMarketIconKey({ title: "Will Solana reach $300?" })).toBe("sol");
+    expect(inferMarketIconKey({ title: "Will USDC stay at $1.00?" })).toBe("usdc");
     expect(inferMarketIconKey({ category: "sports" })).toBe("football");
     expect(inferMarketIconKey({ category: "esports" })).toBe("esports");
     expect(inferMarketIconKey({ category: "culture" })).toBe("culture");

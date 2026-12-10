@@ -5,8 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  LuBookOpen,
   LuCircleCheck,
-  LuCode,
   LuDroplets,
   LuMenu,
   LuMoon,
@@ -133,15 +133,15 @@ export function Navbar() {
             <NetworkBadge className="hidden xl:inline-flex" />
 
             <Link
-              href="/developers"
+              href="/how-it-work"
               className={`hidden h-9 items-center gap-1.5 rounded-base border-2 border-border px-2.5 text-xs font-heading whitespace-nowrap shadow-shadow brutal-press md:inline-flex lg:px-3 lg:text-sm ${
-                pathname === "/developers"
+                pathname === "/how-it-work"
                   ? "bg-chart-3 text-black"
                   : "bg-main text-main-foreground"
               }`}
             >
-              <LuCode className="h-3.5 w-3.5" />
-              <span>Developers</span>
+              <LuBookOpen className="h-3.5 w-3.5" />
+              <span>How It Works</span>
             </Link>
 
             <button
@@ -192,16 +192,16 @@ export function Navbar() {
                 );
               })}
               <Link
-                href="/developers"
+                href="/how-it-work"
                 onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center gap-2.5 rounded-base border-2 px-3 py-2 text-sm font-base transition-colors ${
-                  pathname === "/developers"
+                  pathname === "/how-it-work"
                     ? "border-border bg-main font-heading text-black shadow-brutal-sm"
                     : "border-transparent text-foreground hover:bg-background"
                 }`}
               >
-                <LuCode className="h-4 w-4" />
-                <span>Developers</span>
+                <LuBookOpen className="h-4 w-4" />
+                <span>How It Works</span>
               </Link>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t-2 border-border pt-3">
                 <NetworkBadge />

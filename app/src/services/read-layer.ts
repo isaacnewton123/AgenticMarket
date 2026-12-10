@@ -1,6 +1,7 @@
 import type { AppConfig } from "../config/env.ts";
 import {
   buildDefaultTitleAndRules,
+  DEFAULT_TREND_METADATA_CATALOG,
   deriveStatusLabel,
   type HistoryTimeframe,
   type IndexedMarket,
@@ -233,6 +234,42 @@ export class ReadLayerService {
     throw new ReadLayerError(404, "MARKET_NOT_FOUND", `Market ${marketId} was not found.`, {
       marketId,
     });
+  }
+
+  getRulesByHash(rulesHash: string) {
+    const normalized = rulesHash.toLowerCase();
+    const indexed = this.store.findMarketByRulesHash(normalized);
+    if (indexed) {
+      return {
+        rulesHash: indexed.marketKey.rulesHash,
+        marketId: indexed.marketId,
+        marketPda: indexed.marketPda ?? null,
+        title: indexed.title,
+        category: indexed.category,
+        outcomes: indexed.outcomes,
+        rules: indexed.rules,
+      };
+    }
+
+    const catalogEntry = DEFAULT_TREND_METADATA_CATALOG[normalized];
+    if (catalogEntry) {
+      return {
+        rulesHash: normalized,
+        marketId: null,
+        marketPda: null,
+        title: catalogEntry.title,
+        category: catalogEntry.category,
+        outcomes: catalogEntry.outcomes,
+        rules: catalogEntry.rules,
+      };
+    }
+
+    throw new ReadLayerError(
+      404,
+      "RULES_NOT_FOUND",
+      `No canonical rules document found for rulesHash ${rulesHash}.`,
+      { rulesHash },
+    );
   }
 
   listMarkets(query: {

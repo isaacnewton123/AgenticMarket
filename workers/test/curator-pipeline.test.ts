@@ -184,6 +184,7 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
       });
       expect(enqueuedA.status).toBe("pending");
       expect(enqueuedA.allSourcesFetchable).toBe(true);
+      store1.close();
 
       // Reload store from disk: pending draft survives restart
       const store2 = new PersistentCuratorDraftStore(storePath);
@@ -203,6 +204,7 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
         marketPda: Keypair.generate().publicKey.toBase58(),
         signature: "mock-sig-123",
       });
+      store2.close();
 
       const store3 = new PersistentCuratorDraftStore(storePath);
       const reloadedA = store3.get(enqueuedA.id);
@@ -228,9 +230,33 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
       const rejectedB = store3.reject(enqueuedB.id, "Duplicate FOMC wording");
       expect(rejectedB.status).toBe("rejected");
 
+      // Also verify CLI `veto` alias rejects cleanly
+      const draftC = makeSampleDraft({
+        question: "Will US CPI year-over-year fall below 2.5% next release?",
+        category: "macro",
+        truthSources: [
+          "https://www.bls.gov/schedule/news_release/cpi.htm",
+          "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+          "https://www.bea.gov/",
+        ],
+      });
+      const checksC = await verifyDraftTruthSources({
+        truthSources: draftC.truthSources,
+        category: draftC.category,
+        fetchImpl: okFetch,
+      });
+      const enqueuedC = store3.enqueue({ draft: draftC, sourceChecks: checksC.checks });
+      store3.close();
+      await runCuratorQueueCli({
+        args: ["veto", enqueuedC.id, "--store", storePath, "--reason", "Vetoed via CLI alias"],
+      });
+
       const store4 = new PersistentCuratorDraftStore(storePath);
       expect(store4.get(enqueuedB.id)?.status).toBe("rejected");
       expect(store4.get(enqueuedB.id)?.decisionReason).toBe("Duplicate FOMC wording");
+      expect(store4.get(enqueuedC.id)?.status).toBe("rejected");
+      expect(store4.get(enqueuedC.id)?.decisionReason).toBe("Vetoed via CLI alias");
+      store4.close();
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -261,6 +287,7 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
           signature: "should-never-happen",
         }),
       ).toThrow(/Approval gate violation/);
+      store.close();
 
       // 2. CLI launch refuses unapproved draft without touching RPC
       const sentInstructions: string[] = [];
@@ -290,7 +317,9 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
         args: ["approve", pending.id, "--store", storePath, "--reason", "Operator checked"],
         fetchImpl: okFetch,
       });
-      expect(new PersistentCuratorDraftStore(storePath).get(pending.id)?.status).toBe("approved");
+      const checkApproved = new PersistentCuratorDraftStore(storePath);
+      expect(checkApproved.get(pending.id)?.status).toBe("approved");
+      checkApproved.close();
 
       const cfg = loadWorkerConfig("curator", {
         CHAIN_ID: "devnet",
@@ -321,13 +350,15 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
         return new Response("<html><body>Market candidate feed</body></html>", { status: 200 });
       };
 
+      const tickStore = new PersistentCuratorDraftStore(storePath);
       const tickRes = await runCuratorDraftTick({
         rpcPool,
         config: cfg,
-        store: new PersistentCuratorDraftStore(storePath),
+        store: tickStore,
         nowSec: 1_800_000_000,
         fetchImpl: mockFetch,
       });
+      tickStore.close();
       expect(tickRes.autoLaunched).toBe(0);
       expect(sentInstructions).toHaveLength(0);
 
@@ -348,7 +379,9 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
       });
       expect(launchRes.command).toBe("launch");
       expect(sentInstructions).toEqual(["create_market"]);
-      expect(new PersistentCuratorDraftStore(storePath).get(pending.id)?.status).toBe("launched");
+      const launchedCheck = new PersistentCuratorDraftStore(storePath);
+      expect(launchedCheck.get(pending.id)?.status).toBe("launched");
+      launchedCheck.close();
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -393,6 +426,7 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
       const entry = store.enqueue({ draft, sourceChecks: verifyRes.checks });
       expect(entry.allSourcesFetchable).toBe(false);
       expect(entry.sourceWarnings.length).toBeGreaterThan(0);
+      store.close();
 
       // CLI approve refuses because 2 of 3 sources returned Cloudflare challenges (only 1 OK)
       await expect(
@@ -401,7 +435,9 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
           fetchImpl: cfMixedFetch,
         }),
       ).rejects.toThrow(/source pre-flight failed/);
-      expect(new PersistentCuratorDraftStore(storePath).get(entry.id)?.status).toBe("pending");
+      const checkPending = new PersistentCuratorDraftStore(storePath);
+      expect(checkPending.get(entry.id)?.status).toBe("pending");
+      checkPending.close();
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -679,6 +715,7 @@ describe("P3 Curator Pipeline (Drafting, Persistence, Approval Gating, Source Ch
       expect(tick4.status).toBe("skipped");
       expect(tick4.reason).toBe("max_pending_reached");
       expect(llmCalls).toBe(2);
+      store.close();
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }

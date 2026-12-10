@@ -60,6 +60,14 @@ export const COMMAND_PAGES: readonly CommandItem[] = [
     keywords: "faucet devnet usdc sol test tokens airdrop",
   },
   {
+    id: "page-how-it-work",
+    kind: "page",
+    label: "How It Works",
+    subtitle: "Step-by-step setup for Muse, Binance AI Pro, Grok Bot & AI agents",
+    href: "/how-it-work",
+    keywords: "guide setup muse grok mcp agent tutorial",
+  },
+  {
     id: "page-developers",
     kind: "page",
     label: "Developer Hub",

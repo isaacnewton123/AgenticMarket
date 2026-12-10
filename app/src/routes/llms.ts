@@ -3,8 +3,6 @@ import type { AppConfig } from "../config/env.ts";
 import { deriveConfigPda, deriveVaultPda, solscanAccountUrl } from "../solana/program.ts";
 
 export function renderLlmsTxt(config: AppConfig): string {
-  const multiLine =
-    config.multiEngineAddress ?? "Not yet deployed (scheduled for V1.1; requests return HTTP 501)";
   const configPda = deriveConfigPda(config.programId).toBase58();
   const vaultPda = deriveVaultPda(config.programId).toBase58();
   const programSolscan = solscanAccountUrl(config.programId, config.chainId);
@@ -22,7 +20,6 @@ export function renderLlmsTxt(config: AppConfig): string {
 - PDA Collateral Vault: ${vaultPda}
 - Collateral: ${config.chainId === "devnet" ? "Devnet mock SPL USDC" : "SPL USDC"} (${config.usdcMint}; 6 decimals: 1.00 USDC = 1000000 base units)
 - BTC/USD Oracle: Pyth PriceUpdateV2 (${config.pythBtcUsdFeed})
-- Multi-Outcome Engine: ${multiLine}
 - Open Solana Access: Permissionless wallet access with zero token approvals or allowlists — any Solana wallet with SPL USDC can call buy(), sell(), redeem(), redeem_void(), and dispute(). No public create_market endpoint exists.
 
 ## Discovery & Machine Interfaces
@@ -38,6 +35,7 @@ export function renderLlmsTxt(config: AppConfig): string {
 
 - List markets (with iconKey, sparkline): GET /api/v1/markets?status=active&engine=binary
 - Market detail + MarketKey + JSON rules: GET /api/v1/markets/{marketId}
+- Canonical rules lookup by rulesHash: GET /api/v1/rules/{rulesHash}
 - Odds history & recent trades: GET /api/v1/markets/{marketId}/history?timeframe=1h|6h|24h|all&limit=50
 - Live OHLC price feed & target delta (crypto price markets): GET /api/v1/markets/{marketId}/price-feed?interval=1m|5m|15m&limit=60
 - Fresh-RPC trade quote: GET /api/v1/markets/{marketId}/quote?action=buy|sell&side=0&amount=10000000&address=<SOLANA_PUBKEY>
@@ -45,7 +43,7 @@ export function renderLlmsTxt(config: AppConfig): string {
 - Unsigned single redeem: GET /api/v1/markets/{marketId}/build-redeem-tx?address=<SOLANA_PUBKEY>
 - Unsigned dispute challenge: GET /api/v1/markets/{marketId}/build-dispute-tx?address=<SOLANA_PUBKEY>&evidenceHash=<STRING> (or POST)
 - Unsigned multi-instruction redeem: GET /api/v1/build-redeem-batch-tx?address=<SOLANA_PUBKEY>&engine=binary
-- Initialize USDC ATA (no approve needed): GET /api/v1/build-approve-tx?engine=binary&amount=100000000&address=<SOLANA_PUBKEY>
+- Initialize USDC ATA (idempotent helper, no approve needed): GET /api/v1/build-approve-tx?engine=binary&amount=100000000&address=<SOLANA_PUBKEY> (MCP tool: build_create_ata_tx)
 - Resolved history (calibration): GET /api/v1/resolved
 - Wallet portfolio: GET /api/v1/agents/{address} (alias: GET /api/v1/portfolio/{address})
 - Leaderboard: GET /api/v1/leaderboard?season=current${config.chainId === "devnet" ? "\n- Devnet Demo Faucet (25 USDC + 0.02 SOL, rate-limited): GET /api/v1/faucet/status · POST /api/v1/faucet/claim · UI: https://agenticmarket.fun/faucet" : ""}
@@ -71,7 +69,7 @@ export function renderLlmsTxt(config: AppConfig): string {
 
 - ${config.chainId === "devnet" ? "Live Devnet beta uses mock SPL USDC test tokens (no real monetary value); prediction markets involve full loss risk on losing outcomes in production." : "Prediction markets involve real financial risk, including total loss of capital on losing outcomes."}
 - All /build-* endpoints return UNSIGNED transactions only. Verify programId, accounts, minOutUnits, and recentBlockhash in Phantom, Solflare, or your local signer before signing.
-- Devnet operator & roadmap disclosure: On Devnet during judging, all on-chain program roles (authority, keeper, resolver, arbiter) share one operator key (3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY) and upgrade authority remains open for testing prior to mainnet --final lock. Guardian auto-pause (P4), compose hardening (P5), and role-key separation (P6) are roadmap items.
+- Devnet governance & role separation: Program includes update_roles + dedicated guardian role for private-RPC auto-pause on solvency deficit (sell/redeem/redeem_void always stay open). Operator executes Devnet upgrade & role rotation via scripts/rotate-roles.ts and deploy/redeploy.sh.
 `;
 }
 

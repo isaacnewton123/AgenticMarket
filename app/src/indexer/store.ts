@@ -21,6 +21,8 @@ export type MarketCategory = "crypto" | "sports" | "esports" | "culture" | "macr
 export type MarketIconKey =
   | "btc"
   | "eth"
+  | "sol"
+  | "usdc"
   | "crypto"
   | "football"
   | "sports"
@@ -458,6 +460,16 @@ export class MarketStore {
 
   getMarketByPda(marketPda: string): IndexedMarket | undefined {
     return this.marketsByPda.get(marketPda);
+  }
+
+  findMarketByRulesHash(rulesHash: string): IndexedMarket | undefined {
+    const target = rulesHash.toLowerCase();
+    for (const m of this.markets.values()) {
+      if (m.marketKey.rulesHash.toLowerCase() === target) {
+        return m;
+      }
+    }
+    return undefined;
   }
 
   upsertOnChainPosition(params: {

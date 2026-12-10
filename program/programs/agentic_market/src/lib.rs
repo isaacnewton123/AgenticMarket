@@ -112,4 +112,9 @@ pub mod agentic_market {
     pub fn unpause(ctx: Context<Unpause>) -> Result<()> {
         crate::instructions::pause::handle_unpause(ctx)
     }
+
+    /// Authority-only role rotation across keeper, resolver, arbiter, and guardian keys.
+    pub fn update_roles(ctx: Context<UpdateRoles>, params: UpdateRolesParams) -> Result<()> {
+        crate::instructions::update_roles::handle_update_roles(ctx, params)
+    }
 }

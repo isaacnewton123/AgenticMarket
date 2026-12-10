@@ -53,9 +53,9 @@ jobs:
         working-directory: program
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Run program math unit tests
+      - name: Run program unit & LiteSVM integration tests
         working-directory: program
-        run: cargo test --lib
+        run: cargo test
 
   api-and-workers:
     name: Agent Read Layer API & Workers
@@ -222,10 +222,10 @@ jobs:
               "FORBIDDEN_SIGNING_API",
             );
 
-            // 3. Zero legacy branding or prohibited brand strings
+            // 3. Zero legacy branding or prohibited product-brand strings
             checkFiles(
               [...apiSourceFiles, ...webSourceFiles, ...walk("agenticmarket/public"), ...docsSourceFiles],
-              /binance|\bbnb\b|agentpredict|agentic predict/i,
+              /binance(?!\s+ai\s+pro)|\bbnb\b|agentpredict|agentic predict/i,
               "FORBIDDEN_BRAND_TERM",
             );
 

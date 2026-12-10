@@ -25,7 +25,8 @@ export function createHealthRoutes(deps: {
         return {
           status: "ok",
           service: "agentic-market-read-layer",
-          version: "5.0.0",
+          version: "1.2.0",
+          gitSha: deps.config.gitSha,
           chainId: deps.config.chainId,
           cluster: deps.config.cluster,
           programId: deps.config.programId,
@@ -39,8 +40,6 @@ export function createHealthRoutes(deps: {
           indexerLagBlocks: lagSlots,
           contracts: {
             programId: deps.config.programId,
-            binaryEngine: deps.config.programId,
-            multiEngine: deps.config.multiEngineAddress,
             usdcMint: deps.config.usdcMint,
             pythBtcUsdFeed: deps.config.pythBtcUsdFeed,
             configPda,
@@ -52,7 +51,8 @@ export function createHealthRoutes(deps: {
         return {
           status: "degraded",
           service: "agentic-market-read-layer",
-          version: "5.0.0",
+          version: "1.2.0",
+          gitSha: deps.config.gitSha,
           chainId: deps.config.chainId,
           cluster: deps.config.cluster,
           programId: deps.config.programId,

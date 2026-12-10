@@ -1,7 +1,7 @@
 # 11 Mandatory Invariants & Audit Matrix (Solana `agentic_market`)
 
 > **Program Under Test:** `program/programs/agentic_market/src/`  
-> **Suite:** `cargo test` (`4` Rust unit tests in `math.rs` + `16` LiteSVM `0.15.0` integration tests in `tests/agentic_market.rs` = **20 / 20 passing**) + `solana-mcp` `program_autofixer` (`0` unresolved issues).
+> **Suite:** `cargo test` (`5` Rust unit tests + `20` LiteSVM `0.15.0` integration tests in `tests/agentic_market.rs` = **25 / 25 passing**, all running in CI) + `solana-mcp` `program_autofixer` (`0` unresolved issues).
 
 ---
 
