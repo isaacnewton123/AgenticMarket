@@ -40,3 +40,23 @@
 - Domain allowlist & `>= 2` independent non-wiki sources for cross-source quorum + `>= 10m` pre-match cutoff buffer.
 - Strips `<script>` / hidden HTML and neutralizes imperative prompt-injection strings.
 - Canonical `sha256` `rulesHash` computation in `workers/src/lib/market-rules.ts`.
+
+---
+
+## 4. Event Market Truth Sources, Live Fetchability & Resolver Backoff (`workers/src/services/event-evidence.ts`)
+
+- **LLM Failover & Timeouts:**
+  - `LLM_PRIMARY_MODEL` / `LLM_NIM_MODEL` default to `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` (fast, conclusive reasoning; `nvidia/nemotron-3.5-lightning-30b-a3b` and `nvidia/nemotron-3-ultra-550b-a55b` are also valid catalog IDs). `LLM_GEMINI_MODEL` defaults to `gemini-3.5-flash`.
+  - `LLM_TIMEOUT_MS` defaults to `120000` (`120s`), kept strictly separate from `SOURCE_FETCH_TIMEOUT_MS` (default `12000`, `12s`).
+- **Source Selection Rules (Pre-Flight From Resolver Host):**
+  - Configure **3 allowlisted truth sources** per `TrendBinary` event market so quorum (`>= 2` agreeing independent domains) succeeds cleanly even if 1 source returns an HTTP error or challenge. Test every URL directly from the resolver's network before creating the market.
+  - **Works reliably (SSR HTML / public data pages):** `www.coingecko.com`, `www.theblock.co/data/crypto-markets/prices`, and `en.wikipedia.org` (wiki domains require corroboration by at least one non-wiki official domain).
+  - **Do NOT rely on for automated HTTP resolution:**
+    - Cloudflare-challenged pages (`farside.co.uk`, `sosovalue.com` → detected distinctly as `SOURCE_BLOCKED_CLOUDFLARE` on HTTP 403/503 challenge responses).
+    - Bot-blocking news portals (`reuters.com` HTTP 401, `apnews.com` HTTP 403).
+    - Client-side JS-rendered pages that omit live values in initial HTML (`pyth.network` pages render no price without JS → correctly assessed as `INCONCLUSIVE`).
+    - Hosts blocked or hanging inside Bun `fetch` on the resolver host (`api.kraken.com` / `www.kraken.com`, `api.coinbase.com`).
+- **Per-Source Concurrency, Durable Backoff & Per-Tick Budget:**
+  - Within each event market, all deduplicated truth sources are fetched and assessed concurrently via `Promise.all` (still isolated in separate `<untrusted_source_data>` LLM calls).
+  - Markets failing quorum record a persistent failure timestamp in `EVENT_RESOLVER_STATE_PATH` (default `data/event-resolver-state.json`) and skip re-assessment for `EVENT_RESOLVER_BACKOFF_SEC` (`900s` = 15 minutes) to prevent dead-market provider throttling, while still executing `OUTCOME_VOID` fallback once `now >= endTime + sourceTimeout`.
+  - `EVENT_RESOLVER_MAX_LLM_CALLS_PER_TICK` (default `6`) caps total LLM requests per resolver tick.

@@ -1,6 +1,11 @@
 import type { LlmTierConfig } from "../config/env.ts";
 import { sanitizeUntrustedText } from "./validator.ts";
 
+export type FetchFn = (
+  input: Parameters<typeof fetch>[0],
+  init?: Parameters<typeof fetch>[1],
+) => Promise<Response>;
+
 export interface LlmJsonRequest {
   role: "curator" | "resolver";
   systemPrompt: string;
@@ -43,7 +48,7 @@ export function buildIsolatedUserMessage(req: LlmJsonRequest): string {
 
 /**
  * 3-tier failover OpenAI-compatible JSON client:
- *   1. Primary: Nemotron 3 Ultra 550B
+ *   1. Primary: Nemotron 3 Nano Omni 30B Reasoning (or custom NIM / vLLM)
  *   2. Secondary: NVIDIA NIM
  *   3. Platform Failover: Gemini 3.5 Flash
  * Enforces deterministic temperatures (0.0 for resolver, <= 0.2 for curator) and hard timeout.
@@ -51,8 +56,8 @@ export function buildIsolatedUserMessage(req: LlmJsonRequest): string {
 export async function invokeLlmJson<T>(
   tiers: readonly LlmTierConfig[],
   req: LlmJsonRequest,
-  timeoutMs = 30_000,
-  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 120_000,
+  fetchImpl: FetchFn = (input, init) => fetch(input, init),
 ): Promise<LlmJsonResponse<T>> {
   if (tiers.length === 0) {
     throw new Error("No LLM failover tiers configured in worker environment.");
@@ -102,7 +107,12 @@ export async function invokeLlmJson<T>(
         continue;
       }
 
-      const parsed = JSON.parse(rawContent) as T;
+      const cleanedJson = rawContent
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+      const parsed = JSON.parse(cleanedJson) as T;
       return {
         tier: tier.name,
         model: tier.model,

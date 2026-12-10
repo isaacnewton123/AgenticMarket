@@ -11,6 +11,7 @@ import {
   decodeMarketAccount,
   decodePriceRingAccount,
   deriveConfigPda,
+  deriveMarketPda,
   derivePriceRingPda,
   deriveUsdcAta,
   deriveVaultPda,
@@ -532,7 +533,7 @@ describe("Automated Price Market Settlement Lifecycle & Fallback Voiding", () =>
       initialPythPrice8: 46_500_0000_0000n,
     });
 
-    // 1. Launch market at slotStart + 10 (strike = $46,500.00)
+    // 1. Launch markets at slotStart + 10 (opens 15:00-16:00 1H + early 15:00-20:00 4H)
     const launchRes = await runKeeperTick({
       rpcPool: chain.rpcPool,
       config: workerCfg,
@@ -540,16 +541,12 @@ describe("Automated Price Market Settlement Lifecycle & Fallback Voiding", () =>
       keeperKeypair: keeper,
       nowSec: slotStart + 10,
     });
-    expect(launchRes.launchedMarketIds).toHaveLength(1);
+    expect(launchRes.launchedMarketIds).toHaveLength(2);
     const launchedId = launchRes.launchedMarketIds[0];
     if (!launchedId) throw new Error("expected launched marketId");
 
-    // Find the launched market PDA
-    const marketsAfterLaunch = await chain.rpcPool.getProgramAccounts(DEFAULT_PROGRAM_ID, [
-      { memcmp: { offset: 0, bytes: "" } },
-    ]);
-    const marketPda = marketsAfterLaunch[0]?.pubkey.toBase58();
-    if (!marketPda) throw new Error("expected market PDA");
+    // Derive the launched 1H market PDA directly
+    const marketPda = deriveMarketPda(DEFAULT_PROGRAM_ID, launchedId).toBase58();
     const ringPda = derivePriceRingPda(DEFAULT_PROGRAM_ID, marketPda).toBase58();
 
     // 2. Past cutoffTime (3550s into hour, 50s before endTime): keeper closes trading and records prev checkpoint ($47,100.00)

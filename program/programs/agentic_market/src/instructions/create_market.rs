@@ -2,9 +2,9 @@ use anchor_lang::prelude::*;
 use anchor_spl::token_interface::TokenAccount;
 
 use crate::constants::{
-    BALANCED_PROB_BPS, CONFIG_SEED, MARKET_SEED, MAX_DISPUTE_WINDOW, MAX_SOURCE_TIMEOUT,
-    MAX_TWAP_WINDOW, MIN_DISPUTE_WINDOW, MIN_SOURCE_TIMEOUT, MIN_TWAP_WINDOW, OUTCOME_NONE,
-    PERIOD_1H, PERIOD_4H, PRICE_RING_SEED, VAULT_SEED,
+    BALANCED_PROB_BPS, CONFIG_SEED, MARKET_SEED, MAX_DISPUTE_WINDOW, MAX_EARLY_OPEN_1H,
+    MAX_EARLY_OPEN_4H, MAX_SOURCE_TIMEOUT, MAX_TWAP_WINDOW, MIN_DISPUTE_WINDOW, MIN_SOURCE_TIMEOUT,
+    MIN_TWAP_WINDOW, OUTCOME_NONE, PERIOD_1H, PERIOD_4H, PRICE_RING_SEED, VAULT_SEED,
 };
 use crate::error::ErrorCode;
 use crate::events::MarketCreated;
@@ -94,18 +94,24 @@ pub fn handle_create_market(ctx: Context<CreateMarket>, params: CreateMarketPara
 
     let (start_price, start_price_expo) = match params.kind {
         kind @ (MarketKind::Price1h | MarketKind::Price4h) => {
-            let expected_period = if kind == MarketKind::Price1h {
-                PERIOD_1H
+            let (expected_period, max_early_open) = if kind == MarketKind::Price1h {
+                (PERIOD_1H, MAX_EARLY_OPEN_1H)
             } else {
-                PERIOD_4H
+                (PERIOD_4H, MAX_EARLY_OPEN_4H)
             };
-            let end_expected = params
-                .start_time
-                .checked_add(expected_period)
+            require!(
+                params.end_time.rem_euclid(expected_period) == 0,
+                ErrorCode::InvalidTimestamps
+            );
+            let canonical_start = params
+                .end_time
+                .checked_sub(expected_period)
+                .ok_or(ErrorCode::MathOverflow)?;
+            let earliest_start = canonical_start
+                .checked_sub(max_early_open)
                 .ok_or(ErrorCode::MathOverflow)?;
             require!(
-                params.start_time.rem_euclid(expected_period) == 0
-                    && params.end_time == end_expected,
+                params.start_time >= earliest_start && params.start_time <= canonical_start,
                 ErrorCode::InvalidTimestamps
             );
             require!(params.dispute_window == 0, ErrorCode::InvalidMarketParams);
