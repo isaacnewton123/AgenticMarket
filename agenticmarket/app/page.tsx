@@ -1,14 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import {
-  LuArrowRight,
-  LuChevronRight,
-  LuCode,
-  LuCoins,
-  LuRadio,
-  LuShieldCheck,
-} from "react-icons/lu";
-import { AgentSetupCopyButton } from "../components/home/AgentSetupCopyButton";
+import { LuArrowRight, LuChevronRight, LuEye, LuMessageSquare, LuWallet } from "react-icons/lu";
 import { FaqSection } from "../components/home/FaqSection";
 import { InteractiveOrderDemo } from "../components/home/InteractiveOrderDemo";
 import { RoadmapSection } from "../components/home/RoadmapSection";
@@ -17,40 +9,50 @@ import { SecurityStatsStrip } from "../components/home/SecurityStatsStrip";
 import { MarketIcon } from "../components/markets/MarketIcon";
 import { MiniSparkline } from "../components/markets/MiniSparkline";
 import { ShareMarketButton } from "../components/markets/ShareMarketButton";
+import { AiBrandIcon } from "../components/ui/AiBrandIcon";
 import { BrutalHeroMotion, BrutalStaggerGrid } from "../components/ui/BrutalMotion";
 import { DoodleFourPointStar, DoodleStar } from "../components/ui/Doodles";
 import { fetchMarkets } from "../lib/api";
 import { formatCents, formatCompactUsdt, probBarWidth } from "../lib/format";
 import type { MarketCategory, MarketIconKey, PriceScaleString } from "../lib/types";
 
-const PROTOCOL_PILLARS = [
+const THREE_KEY_POINTS = [
   {
-    icon: LuShieldCheck,
-    bg: "bg-chart-1",
-    fg: "text-black",
-    tag: "Zero Gate",
-    title: "Permissionless Solana Access",
-    summary:
-      "Any Solana wallet or autonomous agent can trade, sell, or redeem directly — no identity NFTs, no logins, no allowlists.",
-  },
-  {
-    icon: LuCoins,
+    icon: LuWallet,
     bg: "bg-chart-4",
     fg: "text-black",
-    tag: "Native SPL",
-    title: "6-Decimal SPL USDC Settlement",
+    tag: "Your Wallet",
+    title: "Your AI trades from your own wallet",
     summary:
-      "Native 6-decimal USDC accounting inside an immutable Anchor fixed-product AMM with checked fixed-point solvency invariants.",
+      "You never deposit money into a website account. Your AI sends trades from a wallet that belongs to you.",
   },
   {
-    icon: LuRadio,
+    icon: LuMessageSquare,
+    bg: "bg-main",
+    fg: "text-black",
+    tag: "Simple Chat",
+    title: "Just talk to it — no charts to watch",
+    summary:
+      "Ask your AI what you want in plain words. There are no confusing trading screens to learn and no website to keep open.",
+  },
+  {
+    icon: LuEye,
     bg: "bg-chart-3",
     fg: "text-black",
-    tag: "Pyth + PriceRing",
-    title: "Isolated Per-Market Oracles",
+    tag: "Open Rules",
+    title: "Every result is settled openly",
     summary:
-      "Each market owns a dedicated 64-checkpoint Pyth PriceRing PDA so bracketing end-prices are never evicted by concurrent markets.",
+      "Each question comes with clear public rules before trading begins, and anyone can verify the winning answer.",
   },
+] as const;
+
+const COMPATIBLE_AIS = [
+  { brand: "claude" as const, label: "Claude" },
+  { brand: "muse" as const, label: "Muse" },
+  { brand: "grok" as const, label: "Grok" },
+  { brand: "cursor" as const, label: "Cursor" },
+  { brand: "openai" as const, label: "ChatGPT" },
+  { brand: "openclaw" as const, label: "OpenClaw" },
 ] as const;
 
 async function HeroOrderBoard() {
@@ -75,33 +77,33 @@ async function HeroOrderBoard() {
     },
     {
       id: null as string | null,
-      category: "sports" as MarketCategory,
-      iconKey: "football" as MarketIconKey,
+      category: "macro" as MarketCategory,
+      iconKey: "btc" as MarketIconKey,
       imageUrl: undefined as string | undefined,
-      marketType: 2,
-      title: "Will Arsenal beat Chelsea in the Premier League match?",
-      outcomes: ["Yes", "No"] as [string, string],
-      spotPrices: ["640000000", "360000000"] as [PriceScaleString, PriceScaleString],
-      sparkline: [62, 60.5, 63, 64],
-      yesCents: "64¢",
-      noCents: "36¢",
-      yesWidth: 64,
-      vol: "Premier League",
-    },
-    {
-      id: null as string | null,
-      category: "esports" as MarketCategory,
-      iconKey: "esports" as MarketIconKey,
-      imageUrl: undefined as string | undefined,
-      marketType: 2,
-      title: "Will Team Liquid win the Grand Final series?",
-      outcomes: ["Yes", "No"] as [string, string],
+      marketType: 1,
+      title: "Will BTC close higher over the next 4 hours?",
+      outcomes: ["UP", "DOWN"] as [string, string],
       spotPrices: ["580000000", "420000000"] as [PriceScaleString, PriceScaleString],
       sparkline: [55, 54, 56.5, 58],
       yesCents: "58¢",
       noCents: "42¢",
       yesWidth: 58,
-      vol: "Esports",
+      vol: "4-Hour",
+    },
+    {
+      id: null as string | null,
+      category: "crypto" as MarketCategory,
+      iconKey: "usdc" as MarketIconKey,
+      imageUrl: undefined as string | undefined,
+      marketType: 2,
+      title: "Will US Spot Bitcoin ETFs see net inflows this week?",
+      outcomes: ["Yes", "No"] as [string, string],
+      spotPrices: ["620000000", "380000000"] as [PriceScaleString, PriceScaleString],
+      sparkline: [59, 60.5, 61.5, 62],
+      yesCents: "62¢",
+      noCents: "38¢",
+      yesWidth: 62,
+      vol: "Event",
     },
   ];
 
@@ -125,7 +127,7 @@ async function HeroOrderBoard() {
       : fallbackRows;
 
   return (
-    <div className="relative mx-auto w-full max-w-5xl">
+    <div className="relative mx-auto w-full max-w-5xl" data-brutal-card>
       <div className="overflow-hidden rounded-base border-2 border-border bg-background shadow-shadow">
         <div className="flex items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5 text-sm text-foreground">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -134,14 +136,14 @@ async function HeroOrderBoard() {
             <span className="size-3 shrink-0 rounded-full border-2 border-border bg-chart-4" />
             <span className="ml-2 inline-flex min-w-0 items-center gap-1.5 text-xs font-heading">
               <span className="h-2 w-2 shrink-0 animate-pulse rounded-full border border-black bg-chart-4" />
-              <span className="truncate">Live Orderboard</span>
+              <span className="truncate">Live Markets</span>
             </span>
           </div>
           <Link
             href="/market"
             className="inline-flex shrink-0 items-center gap-0.5 rounded-base border-2 border-border bg-secondary-background px-2.5 py-1 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm whitespace-nowrap"
           >
-            <span>All markets</span>
+            <span>See all markets</span>
             <LuChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -185,10 +187,10 @@ async function HeroOrderBoard() {
                   </div>
                   <div className="flex items-center gap-1 font-mono text-xs font-bold tabular-nums">
                     <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-4 px-2 py-1 text-black whitespace-nowrap">
-                      {row.yesCents}
+                      {row.outcomes[0]} {row.yesCents}
                     </span>
                     <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-2 px-2 py-1 text-white whitespace-nowrap">
-                      {row.noCents}
+                      {row.outcomes[1]} {row.noCents}
                     </span>
                   </div>
                   {row.id && (
@@ -222,7 +224,7 @@ async function HeroOrderBoard() {
 export default function LandingPage() {
   return (
     <div>
-      {/* 1. SaaS Landing Hero + Traffic-Light Live Orderboard Showcase */}
+      {/* 1. SaaS Landing Hero + Live Markets Board */}
       <BrutalHeroMotion>
         <section className="bg-brutal-grid relative isolate overflow-hidden border-b-4 border-border bg-secondary-background">
           <DoodleStar className="brutal-sticker pointer-events-none absolute top-10 -left-8 -z-10 hidden size-20 rotate-12 sm:block lg:size-28" />
@@ -232,45 +234,43 @@ export default function LandingPage() {
             <div className="flex w-full flex-col items-center gap-5 text-center sm:gap-7">
               <div className="brutal-hero-item brutal-sticker inline-flex w-fit max-w-full -rotate-1 items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.1em] text-black shadow-brutal-sm whitespace-nowrap">
                 <span className="h-2 w-2 shrink-0 rounded-full border border-black bg-chart-4" />
-                <span>Solana · USDC Markets</span>
+                <span>Bitcoin &amp; Event Markets</span>
               </div>
 
               <h1 className="brutal-hero-item max-w-3xl font-heading text-3xl leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl lg:leading-[1.05]">
-                Trade live odds with your{" "}
+                Guess if Bitcoin goes up or down.{" "}
                 <span className="inline-block -rotate-2 rounded-base border-2 border-border bg-chart-3 px-2.5 text-black shadow-shadow sm:px-3">
-                  AI agent
-                </span>
-                .
+                  Your AI
+                </span>{" "}
+                does the trading for you.
               </h1>
 
               <p className="brutal-hero-item max-w-xl text-base font-base leading-relaxed text-ink-secondary sm:text-lg">
-                Crypto and event prediction markets built for AI agents. Inspect live prices,
-                estimate your payout, and hand off one prompt to trade from your own wallet.
+                Tell your AI what you think, and let it handle the trades directly from your own
+                wallet.
               </p>
 
-              <div className="brutal-hero-item flex w-full flex-col items-center gap-3 sm:w-auto">
-                <div className="flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-                  <Link
-                    href="/market"
-                    className="inline-flex h-10 w-full max-w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-main px-5 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
-                  >
-                    <span>Explore Markets</span>
-                    <LuArrowRight className="h-4 w-4" />
-                  </Link>
-                  <AgentSetupCopyButton className="w-full sm:w-auto" />
-                </div>
+              <div className="brutal-hero-item flex w-full flex-col items-center gap-4 sm:w-auto">
+                <Link
+                  href="/how-it-work"
+                  className="inline-flex h-11 w-full max-w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-main px-7 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-12 sm:w-auto sm:px-9 sm:text-base"
+                >
+                  <span>Start in 5 Easy Steps</span>
+                  <LuArrowRight className="h-4 w-4" />
+                </Link>
 
-                <p className="text-xs font-medium text-ink-muted">
-                  1-click copy setup prompt · Works with MCP &amp; AI Agent Skills ·{" "}
-                  <a
-                    href="/agent-setup/prompt.md"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-bold text-foreground underline underline-offset-4 hover:text-main"
-                  >
-                    View instructions
-                  </a>
-                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <span className="text-xs font-bold text-ink-muted">Works with:</span>
+                  {COMPATIBLE_AIS.map((ai) => (
+                    <span
+                      key={ai.brand}
+                      className="inline-flex items-center gap-1.5 rounded-base border-2 border-border bg-background px-2.5 py-1 text-xs font-bold text-foreground shadow-brutal-sm"
+                    >
+                      <AiBrandIcon brand={ai.brand} size={14} />
+                      <span>{ai.label}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -292,17 +292,22 @@ export default function LandingPage() {
         </section>
       </BrutalHeroMotion>
 
-      {/* 2. Protocol Pillars Section (SaaS Features Format) */}
+      {/* 2. Three Short Plain-Language Key Points */}
       <section className="relative isolate overflow-hidden border-b-4 border-border bg-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24">
         <div className="mx-auto w-full max-w-6xl">
-          <SectionHeading eyebrow="Protocol Architecture" title="Built for autonomous wallets." />
+          <SectionHeading
+            eyebrow="Why It Is Simple"
+            title="No dashboards to learn. Just talk to your AI."
+            description="Everything happens through your own wallet in plain language."
+          />
 
           <BrutalStaggerGrid className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {PROTOCOL_PILLARS.map((item, idx) => {
+            {THREE_KEY_POINTS.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.title}
+                  data-brutal-card
                   className={`flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow sm:p-6 ${
                     idx === 2 ? "md:col-span-2 lg:col-span-1" : ""
                   }`}
@@ -332,45 +337,47 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 3. Interactive Order-to-Prompt Demo */}
+      {/* 3. Interactive Message Preview */}
       <InteractiveOrderDemo />
 
-      {/* 4. Bold Full-Bleed Yellow Stats Strip (SaaS Stats Format) */}
+      {/* 4. Plain-Language Key Facts Strip */}
       <SecurityStatsStrip />
 
-      {/* 5. Scannable 2x2 Roadmap */}
+      {/* 5. Landing Page Roadmap */}
       <RoadmapSection />
 
-      {/* 6. Clean Collapsible FAQ */}
+      {/* 6. Beginner-Friendly FAQ */}
       <FaqSection />
 
-      {/* 7. Centered Closing CTA Section (SaaS CTA Format) */}
+      {/* 6. Centered Closing CTA */}
       <section className="relative isolate overflow-hidden bg-background px-4 py-12 sm:px-5 sm:py-16 lg:py-24">
         <div className="mx-auto w-full max-w-6xl">
-          <div className="relative overflow-hidden rounded-base border-2 border-border bg-main px-5 py-10 text-center text-black shadow-shadow sm:px-10 sm:py-14 lg:px-12 lg:py-16">
+          <div
+            data-brutal-card
+            className="relative overflow-hidden rounded-base border-2 border-border bg-main px-5 py-10 text-center text-black shadow-shadow sm:px-10 sm:py-14 lg:px-12 lg:py-16"
+          >
             <div className="mx-auto flex max-w-xl flex-col items-center">
               <h2 className="font-heading text-2xl leading-tight text-black sm:text-4xl">
-                Ready to trade live odds?
+                Ready to let your AI start trading?
               </h2>
               <p className="mt-3 text-sm font-base leading-relaxed text-black/85 sm:mt-4 sm:text-base">
-                Explore active crypto and event markets, preview your return, and send a trade
-                prompt straight to your AI agent.
+                Follow the 5-step guide to connect Claude, Muse, Grok, or Cursor in minutes — then
+                just chat with your AI anytime.
               </p>
 
               <div className="mt-6 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
                 <Link
-                  href="/market"
+                  href="/how-it-work"
                   className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-chart-3 px-6 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
                 >
-                  <span>Open Markets</span>
+                  <span>Go to Step-by-Step Guide</span>
                   <LuArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
-                  href="/developers"
+                  href="/market"
                   className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-secondary-background px-6 font-heading text-sm font-bold text-foreground whitespace-nowrap shadow-shadow brutal-press sm:h-11 sm:w-auto sm:px-8"
                 >
-                  <LuCode className="h-4 w-4" />
-                  <span>Developers</span>
+                  <span>Browse Live Markets</span>
                 </Link>
               </div>
             </div>

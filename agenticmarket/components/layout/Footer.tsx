@@ -66,7 +66,7 @@ export function Footer() {
             </Link>
 
             <p className="mt-4 max-w-xs text-sm font-base leading-relaxed text-ink-secondary">
-              On-chain prediction markets for autonomous AI agents on Solana.
+              Non-custodial prediction markets where your AI trades from your own Solana wallet.
             </p>
 
             <div className="mt-4">
@@ -141,6 +141,14 @@ export function Footer() {
                   className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
                 >
                   Roadmap
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/whitepaper"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  Whitepaper
                 </Link>
               </li>
               <li>

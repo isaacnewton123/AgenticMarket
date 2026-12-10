@@ -5,29 +5,29 @@ import { SectionHeading } from "./SectionHeading";
 
 const FAQ_ITEMS = [
   {
-    question: "How do I place a trade?",
+    question: "Do I need to know how to read charts?",
     answer:
-      "Pick an outcome on any market, enter your amount to preview the payout, and copy the generated prompt into your AI agent wallet. Your agent fetches a live quote and signs the transaction directly from your wallet.",
+      "No. You just ask your AI assistant (like Claude, Muse, or Grok) in plain language to check Bitcoin prices or find good markets for you.",
   },
   {
-    question: "How are my funds protected?",
+    question: "Who holds my money?",
     answer:
-      "Program logic enforces zero proxies and zero admin collateral withdrawal (Devnet upgrade authority is revoked before any mainnet launch). Test funds stay in your wallet until you sign, and selling or claiming winnings stays open.",
+      "Only you. Nothing is deposited into a website login. Your AI prepares trades inside your own wallet, and your money stays under your control until you place a trade.",
   },
   {
-    question: "How do markets resolve?",
+    question: "Do I have to leave the website open?",
     answer:
-      "Hourly and 4-hour BTC markets settle automatically from Pyth BTC/USD price feeds. Event markets publish clear resolution criteria upfront and settle via bonded proposals with a public dispute window.",
+      "No. Once your AI is connected, you can talk to it from your chat app anytime to browse markets, buy or sell, and claim payouts when markets finish.",
   },
   {
-    question: "What happens if an event is canceled?",
+    question: "How is the winning answer decided?",
     answer:
-      "Canceled or voided markets refund each trader's net cost basis cleanly with zero fees rather than settling on stale last-second prices.",
+      "Hourly and 4-hour Bitcoin markets are settled automatically using public Bitcoin price feeds. Event questions follow written rules published upfront, so anyone can verify the result.",
   },
   {
-    question: "What are the fees and minimum order size?",
+    question: "What happens if a market is canceled?",
     answer:
-      "Minimum order is $1.00 USDC (full exits are exempt). Fees start at 1.0% and scale smoothly up to 3.0% near market close to protect liquidity.",
+      "If a market cannot be settled fairly (for example if a public data source goes down), everyone gets their trade amount refunded with zero fees.",
   },
 ] as const;
 
@@ -43,16 +43,16 @@ export function FaqSection() {
             <SectionHeading
               eyebrow="FAQ"
               title="Common questions."
-              description="How trading works, how markets settle, and how to connect your AI agent."
+              description="Plain answers about wallets, how your AI trades, and how results are settled."
               align="left"
               className="mb-4 lg:mb-8"
             />
             <div className="order-last rounded-base border-2 border-border bg-background p-5 shadow-shadow sm:p-6 lg:order-0">
               <Link
-                href="/developers"
+                href="/how-it-work"
                 className="inline-flex h-10 w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background px-4 font-heading text-sm font-bold text-foreground shadow-shadow brutal-press sm:w-auto"
               >
-                Explore Developer Hub →
+                Follow the 5-Step Setup →
               </Link>
             </div>
           </div>

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const STOREFRONT_ROOT = resolve(import.meta.dir, "..");
 
-describe("Navigation & /how-it-work beginner guide", () => {
-  it("moves /developers to footer only and puts /how-it-work in the header navbar", () => {
+describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => {
+  it("keeps /developers in footer only and puts /how-it-work in the header navbar", () => {
     const navbarSrc = readFileSync(
       resolve(STOREFRONT_ROOT, "components/layout/Navbar.tsx"),
       "utf8",
@@ -21,7 +21,44 @@ describe("Navigation & /how-it-work beginner guide", () => {
     expect(footerSrc).toContain('href="/how-it-work"');
   });
 
-  it("includes step-by-step guides for Muse, Claude, Grok Bot, and other AI agents using @lobehub/icons", () => {
+  it("renders beginner-friendly non-technical landing copy and zero stale invariant claims", () => {
+    const homeSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/page.tsx"), "utf8");
+    const stripSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/home/SecurityStatsStrip.tsx"),
+      "utf8",
+    );
+    const termsSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/terms/page.tsx"), "utf8");
+
+    expect(homeSrc).toContain("Guess if Bitcoin goes up or down.");
+    expect(homeSrc).toContain('href="/how-it-work"');
+    expect(homeSrc).not.toMatch(
+      /autonomous agents|on-chain|MCP|devnet|free to try|practice money/i,
+    );
+    expect(stripSrc).not.toMatch(/100%|Immutable|11 \/ 11|204K\+/i);
+    expect(termsSrc).not.toContain("deployed as immutable code");
+    expect(termsSrc).not.toContain("immutable on-chain contracts");
+    expect(homeSrc).toContain("RoadmapSection");
+    expect(existsSync(resolve(STOREFRONT_ROOT, "app/roadmap/page.tsx"))).toBe(false);
+  });
+
+  it("includes the Whitepaper page, OG image, markdown spec, and navigation links", () => {
+    const wpPageSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/whitepaper/page.tsx"), "utf8");
+    const footerSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/layout/Footer.tsx"),
+      "utf8",
+    );
+    const sitemapSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/sitemap.ts"), "utf8");
+    const whitepaperMdPath = resolve(STOREFRONT_ROOT, "..", "docs/whitepaper.md");
+
+    expect(existsSync(whitepaperMdPath)).toBe(true);
+    expect(wpPageSrc).toContain("How Agentic Market works under the hood.");
+    expect(wpPageSrc).not.toMatch(/free to try|practice money|100% Immutable/i);
+    expect(footerSrc).toContain('href="/#roadmap"');
+    expect(footerSrc).toContain('href="/whitepaper"');
+    expect(sitemapSrc).toContain('"/whitepaper"');
+  });
+
+  it("covers the 5-step /how-it-work flow with Phantom, Coinbase, Muse, Grok, Claude, and @lobehub/icons", () => {
     const pageSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/how-it-work/page.tsx"), "utf8");
     const aliasSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/how-it-works/page.tsx"), "utf8");
     const aiBrandIconSrc = readFileSync(
@@ -29,24 +66,74 @@ describe("Navigation & /how-it-work beginner guide", () => {
       "utf8",
     );
 
-    expect(pageSrc).toContain("Muse");
+    expect(pageSrc).toContain("STEP 1");
+    expect(pageSrc).toContain("STEP 2");
+    expect(pageSrc).toContain("STEP 3");
+    expect(pageSrc).toContain("STEP 4");
+    expect(pageSrc).toContain("STEP 5");
+    expect(pageSrc).toContain("https://docs.phantom.com/phantom-mcp-server/account-types");
+    expect(pageSrc).toContain("https://docs.cdp.coinbase.com/x402/agentic-accounts/overview");
+    expect(pageSrc).toContain("https://muse.ai");
+    expect(pageSrc).toContain("MetaMask");
     expect(pageSrc).toContain("Claude");
-    expect(pageSrc).toContain("Grok Bot");
-    expect(pageSrc).toContain("Other AI Agents");
-    expect(pageSrc).toContain("AiBrandIcon");
-    expect(pageSrc).toContain("build_create_ata_tx");
-    expect(pageSrc).toContain("/api/v1/rules/");
+    expect(pageSrc).toContain("Grok");
     expect(pageSrc).toContain("/faucet");
     expect(pageSrc).toContain("/portfolio");
+    expect(pageSrc).toContain("AiBrandIcon");
+    expect(pageSrc).toContain("BrutalStepTimeline");
     expect(pageSrc).not.toContain("lucide-react");
+    expect(pageSrc).not.toMatch(/free to try|practice money/i);
     expect(pageSrc).not.toMatch(/binance|\bbnb\b|agentpredict|agentic predict/i);
 
     expect(aiBrandIconSrc).toContain('from "@lobehub/icons"');
-    for (const sym of ["Claude", "Cursor", "GrokBot", "MCP", "Muse", "OpenAI", "OpenClaw"]) {
+    for (const sym of [
+      "Claude",
+      "Cursor",
+      "Grok",
+      "GrokBot",
+      "MCP",
+      "Muse",
+      "OpenAI",
+      "OpenClaw",
+    ]) {
       expect(aiBrandIconSrc).toContain(sym);
     }
-
+    expect(aiBrandIconSrc).toContain("@web3icons/react/icons/wallets/WalletPhantom");
+    expect(aiBrandIconSrc).toContain("@web3icons/react/icons/wallets/WalletCoinbase");
     expect(aliasSrc).toContain('redirect("/how-it-work")');
+  });
+});
+
+describe("Doodle neo-brutalism Open Graph preview routes", () => {
+  it("defines clean Open Graph preview images across all key routes with zero stale claims", () => {
+    const ogFiles = [
+      "app/opengraph-image.tsx",
+      "app/how-it-work/opengraph-image.tsx",
+      "app/market/opengraph-image.tsx",
+      "app/market/[id]/opengraph-image.tsx",
+      "app/agents/[address]/opengraph-image.tsx",
+      "app/portfolio/opengraph-image.tsx",
+      "app/leaderboard/opengraph-image.tsx",
+      "app/resolved/opengraph-image.tsx",
+      "app/faucet/opengraph-image.tsx",
+      "app/developers/opengraph-image.tsx",
+      "app/whitepaper/opengraph-image.tsx",
+    ];
+
+    const ogCardSrc = readFileSync(resolve(STOREFRONT_ROOT, "lib/og-card.tsx"), "utf8");
+    expect(ogCardSrc).toContain('aria-label="Agentic Market"');
+    expect(ogCardSrc).not.toContain("<img");
+    expect(ogCardSrc).not.toContain(">\n                AM\n");
+
+    for (const rel of ogFiles) {
+      const fullPath = resolve(STOREFRONT_ROOT, rel);
+      expect(existsSync(fullPath)).toBe(true);
+      const src = readFileSync(fullPath, "utf8");
+      expect(src).toContain("renderBrutalOgCard");
+      expect(src).not.toMatch(
+        /100% Immutable|11\/11 Invariants|free to try|practice money|binance|\bbnb\b/i,
+      );
+    }
   });
 });
 

@@ -14,7 +14,7 @@ export default function TermsPage() {
       <PageHeader
         eyebrow="Legal"
         title="Terms of Use"
-        description="Key terms governing use of the agenticmarket.fun web interface and interaction with the immutable on-chain contracts."
+        description="Key terms governing use of the agenticmarket.fun web interface and interaction with non-custodial on-chain prediction markets."
       />
 
       <DashboardShell>
@@ -51,11 +51,12 @@ export default function TermsPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-ink">4. Immutable Smart Contracts</h2>
+            <h2 className="text-base font-bold text-ink">4. Smart Contract Architecture</h2>
             <p>
-              The underlying smart contracts are deployed as immutable code with no admin collateral
-              withdrawal path. While the contracts have undergone formal invariant testing and
-              security review, on-chain software carries inherent technical risk. See our{" "}
+              The underlying Solana program holds market collateral inside program-derived vault
+              accounts with no admin collateral withdrawal path (upgrade authority on Devnet will be
+              revoked prior to any mainnet launch). While the program undergoes automated unit and
+              integration testing, on-chain software carries inherent technical risk. See our{" "}
               <Link href="/risk" className="font-bold text-main underline hover:text-accent-hover">
                 Risk &amp; Transparency Guide
               </Link>{" "}

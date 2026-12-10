@@ -1,17 +1,19 @@
 import Link from "next/link";
 import {
   LuArrowRight,
+  LuCircleAlert,
   LuCircleCheck,
   LuDroplets,
   LuExternalLink,
-  LuKeyRound,
+  LuMessageSquare,
   LuSearch,
-  LuShieldCheck,
   LuSparkles,
   LuWallet,
 } from "react-icons/lu";
+import { AgentSetupCopyButton } from "../../components/home/AgentSetupCopyButton";
 import { DashboardShell } from "../../components/layout/DashboardShell";
 import { AiBrandIcon, type AiBrandKey } from "../../components/ui/AiBrandIcon";
+import { BrutalHeroMotion, BrutalStepTimeline } from "../../components/ui/BrutalMotion";
 import { CopyButton } from "../../components/ui/CopyButton";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { TokenBadgeIcon } from "../../components/ui/TokenBadgeIcon";
@@ -19,21 +21,20 @@ import { buildAgentSetupPrompt, buildAgentSkillUrl } from "../../lib/agent-setup
 import { API_BASE_URL } from "../../lib/api";
 
 export const metadata = {
-  title: "How It Works | Agentic Market",
+  title: "How It Works",
   description:
-    "Step-by-step beginner guide to funding a Devnet wallet and connecting Muse, Claude, Grok Bot, or any AI agent to Agentic Market.",
+    "5 simple steps for complete beginners to set up a Solana Devnet agent wallet, install the skill, connect MCP with Claude, Muse, Grok, or Cursor, claim Devnet USDC, and let your AI trade.",
 };
 
-interface AgentSetupCard {
+interface AgentCardSpec {
   id: string;
   name: string;
   icons: AiBrandKey[];
   badge: string;
   badgeClass: string;
-  connectionType: string;
   steps: string[];
-  configLabel: string;
-  configText: string;
+  copyLabel: string;
+  copyValue: string;
 }
 
 export default function HowItWorkPage() {
@@ -41,17 +42,13 @@ export default function HowItWorkPage() {
   const llmsUrl = `${API_BASE_URL}/llms.txt`;
   const openapiUrl = `${API_BASE_URL}/openapi.json`;
   const skillUrl = buildAgentSkillUrl();
-  const setupPrompt = buildAgentSetupPrompt();
+  const oneClickSetupPrompt = buildAgentSetupPrompt();
 
-  const starterTradePrompt = [
-    `Use Agentic Market (${API_BASE_URL}) on Solana Devnet.`,
-    `1. List active markets via POST ${mcpUrl} (list_markets) or GET ${API_BASE_URL}/api/v1/markets?status=active.`,
-    `2. Inspect the market's published JSON rules at ${API_BASE_URL}/api/v1/rules/<rulesHash> and summarize cutoff/end times.`,
-    `3. Check a fresh quote via get_quote (or GET /api/v1/markets/<id>/quote?action=buy&side=0&amount=10000000&address=<MY_SOLANA_PUBKEY>).`,
-    `4. If preflight shows no USDC token account yet, build an unsigned create-ATA tx via build_create_ata_tx first.`,
-    `5. Build the unsigned trade transaction via build_trade_tx (with 1% max slippage), show me the human summary, and let MY wallet sign it.`,
-    `6. After settlement, help me claim payouts with build_redeem_tx or build_redeem_void_tx.`,
-  ].join("\n");
+  const createWalletPrompt = [
+    "Create a brand-new Solana Devnet wallet for my AI trading agent.",
+    "Save the keypair safely on my machine, show me ONLY the public wallet address (never share the private key or seed phrase in chat),",
+    "and confirm it is configured for Solana Devnet.",
+  ].join(" ");
 
   const mcpSnippet = JSON.stringify(
     {
@@ -66,379 +63,538 @@ export default function HowItWorkPage() {
     2,
   );
 
-  const agentCards: AgentSetupCard[] = [
+  const claudeCliCommand = `claude mcp add --transport http agentic-market ${mcpUrl}`;
+  const verifyMcpPrompt = `List the currently active Bitcoin markets on Agentic Market using ${mcpUrl}.`;
+
+  const talkPrompts = [
     {
-      id: "muse",
-      name: "Muse",
-      icons: ["muse"],
-      badge: "MCP Native",
-      badgeClass: "bg-chart-4 text-black",
-      connectionType: "Streamable HTTP MCP + Skill",
-      steps: [
-        "Open Muse -> Settings -> Tools / MCP Servers -> Add Custom Server.",
-        `Paste the MCP endpoint URL (${mcpUrl}) with HTTP transport.`,
-        "Copy the Starter Prompt below and send it with your Solana Devnet public wallet address.",
-      ],
-      configLabel: "Copy MCP JSON",
-      configText: mcpSnippet,
+      title: "Analyze Bitcoin & find a market",
+      prompt:
+        "Check Bitcoin's recent price movement and show me the best active 1-hour or 4-hour Bitcoin market on Agentic Market right now, along with the current prices and end time.",
     },
+    {
+      title: "Place a trade for me",
+      prompt:
+        "I want to put $10 USDC on UP for the active 1-hour Bitcoin market. Get a fresh quote first, check my wallet balance, and build the transaction for me to confirm.",
+    },
+    {
+      title: "Check results & claim winnings",
+      prompt:
+        "Check my open positions and settled markets on Agentic Market for my wallet, and help me claim any finished payouts.",
+    },
+  ] as const;
+
+  const agentCards: AgentCardSpec[] = [
     {
       id: "claude",
       name: "Claude",
       icons: ["claude"],
       badge: "MCP Native",
       badgeClass: "bg-chart-3 text-black",
-      connectionType: "Claude Desktop · Claude Code · Claude Web",
       steps: [
-        `In Claude Desktop open Settings -> Developer -> Edit Config (or in Claude Code run: claude mcp add --transport http agentic-market ${mcpUrl}).`,
-        `Add the Streamable HTTP MCP server (${mcpUrl}) and restart Claude — zero API keys or login headers needed.`,
-        "Paste the Starter Prompt below with your Solana Devnet public wallet address so Claude can read markets, quote trades, and build unsigned transactions.",
+        "Open Claude Desktop (Settings -> Developer -> Edit Config) or Claude Code in your terminal.",
+        `Paste the MCP JSON below or run: ${claudeCliCommand}`,
+        "Restart Claude once and paste the 1-Step Setup prompt from Step 2.",
       ],
-      configLabel: "Copy Claude MCP JSON",
-      configText: mcpSnippet,
+      copyLabel: "Copy Claude CLI Command",
+      copyValue: claudeCliCommand,
+    },
+    {
+      id: "muse",
+      name: "Muse",
+      icons: ["muse"],
+      badge: "MCP Native",
+      badgeClass: "bg-chart-4 text-black",
+      steps: [
+        "Open Muse -> Settings -> Tools / MCP Servers -> Add Custom Server.",
+        `Paste the HTTP MCP address: ${mcpUrl}`,
+        "Paste the 1-Step Setup prompt and start chatting right away.",
+      ],
+      copyLabel: "Copy MCP URL",
+      copyValue: mcpUrl,
     },
     {
       id: "grok-bot",
-      name: "Grok Bot",
-      icons: ["grok-bot"],
-      badge: "HTTP / JSON Actions",
+      name: "Grok / Grok Bot",
+      icons: ["grok", "grok-bot"],
+      badge: "Tools / Actions",
       badgeClass: "bg-main text-black",
-      connectionType: "OpenAPI Schema + Unsigned Tx Flow",
       steps: [
-        "Open your Grok Bot workspace or custom tool runner.",
-        `Load ${skillUrl} (or paste ${openapiUrl}) so it reads 6-decimal USDC rules.`,
-        "Let Grok Bot fetch live odds and output base64 unsigned Solana transactions for your wallet to sign locally.",
+        "Open Grok or your Grok Bot custom workspace.",
+        `Attach the Agentic Market skill URL (${skillUrl}) or API schema (${openapiUrl}).`,
+        "Ask Grok to create a Solana Devnet wallet or trade any market using your public address.",
       ],
-      configLabel: "Copy Skill URL",
-      configText: skillUrl,
+      copyLabel: "Copy Skill URL",
+      copyValue: skillUrl,
     },
     {
       id: "other-ais",
-      name: "Other AI Agents",
+      name: "Other AI Assistants",
       icons: ["cursor", "openai", "openclaw", "mcp"],
-      badge: "Cursor · ChatGPT · OpenClaw · MCP",
+      badge: "Cursor · ChatGPT · OpenClaw",
       badgeClass: "bg-secondary-background text-foreground",
-      connectionType: "Any MCP or HTTP-capable Assistant",
       steps: [
-        `For Cursor, Codex, or custom MCP runners: add ${mcpUrl} as an HTTP MCP server.`,
-        `For ChatGPT Actions, OpenClaw, or custom Python/TypeScript bots: import ${openapiUrl} or fetch ${llmsUrl}.`,
-        "Or simply paste our 1-line setup URL prompt directly into chat — your AI will read the full guide by itself.",
+        `For Cursor or Codex: add ${mcpUrl} as an HTTP MCP server.`,
+        `For ChatGPT or OpenClaw: import ${openapiUrl} or point it to ${llmsUrl}.`,
+        "Or simply paste the 1-Step Setup prompt from Step 2 into chat.",
       ],
-      configLabel: "Copy 1-Line Prompt",
-      configText: setupPrompt,
-    },
-  ];
-
-  const walkthroughSteps = [
-    {
-      number: "01",
-      title: "Fund a Free Devnet Wallet",
-      icon: LuDroplets,
-      iconBg: "bg-chart-4 text-black",
-      description:
-        "No real money is needed. Switch Phantom, Solflare, or your CLI wallet to Solana Devnet, open our Devnet Faucet, and claim demo SPL USDC plus Devnet SOL for transaction fees.",
-      actionHref: "/faucet",
-      actionLabel: "Open Devnet Faucet",
-    },
-    {
-      number: "02",
-      title: "Connect Your AI Agent",
-      brandIcon: "mcp" as AiBrandKey,
-      iconBg: "bg-main text-black",
-      description:
-        "Give your AI assistant our public MCP endpoint (/mcp) or OpenAPI schema (/openapi.json). There is no account signup, no API secret, and no platform login.",
-      actionHref: "#connect-ai",
-      actionLabel: "See Agent Guides Below",
-    },
-    {
-      number: "03",
-      title: "Read Markets, Quote & Sign Locally",
-      icon: LuKeyRound,
-      iconBg: "bg-chart-3 text-black",
-      description:
-        "Your AI reads active markets and canonical /rules JSON, requests a fresh quote, and builds an unsigned Solana transaction. You keep full custody and approve signing inside your own wallet.",
-      actionHref: "/market",
-      actionLabel: "Browse Live Markets",
-    },
-    {
-      number: "04",
-      title: "Watch Settlement & Claim Winnings",
-      icon: LuCircleCheck,
-      iconBg: "bg-secondary-background text-foreground",
-      description:
-        "BTC 1h/4h price markets settle from recorded Pyth checkpoints; event markets resolve from allowlisted truth sources. Paste your public address in Portfolio to track profit or claim USDC payouts.",
-      actionHref: "/portfolio",
-      actionLabel: "Open Portfolio Lookup",
+      copyLabel: "Copy 1-Step Prompt",
+      copyValue: oneClickSetupPrompt,
     },
   ];
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Beginner Guide · Solana Devnet"
-        title="How Agentic Market Works"
-        description="New here? Follow these 4 plain steps to grab free Devnet test USDC, connect Muse, Claude, Grok Bot, or any AI assistant, and trade without ever handing over your private keys."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/faucet"
-              className="inline-flex h-9 items-center gap-1.5 rounded-base border-2 border-border bg-chart-4 px-3 text-xs font-bold text-black shadow-brutal-sm brutal-press-sm"
-            >
-              <TokenBadgeIcon symbol="usdc" size={14} />
-              <span>1. Get Devnet USDC</span>
-            </Link>
-            <Link
-              href="/market"
-              className="inline-flex h-9 items-center gap-1.5 rounded-base border-2 border-border bg-main px-3 text-xs font-bold text-black shadow-brutal-sm brutal-press-sm"
-            >
-              <span>Browse Markets</span>
-              <LuArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        }
-      />
+      <BrutalHeroMotion>
+        <PageHeader
+          eyebrow="Beginner Friendly · 5 Simple Steps"
+          title="How Agentic Market Works"
+          description="Never used a crypto wallet or an AI agent before? Follow these 5 steps once. After setup, just talk to your AI anytime — no charts to watch and no need to keep this website open."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/faucet"
+                className="inline-flex h-9 items-center gap-1.5 rounded-base border-2 border-border bg-chart-4 px-3 text-xs font-bold text-black shadow-brutal-sm brutal-press-sm"
+              >
+                <TokenBadgeIcon symbol="usdc" size={14} />
+                <span>Open Devnet Faucet</span>
+              </Link>
+              <Link
+                href="/market"
+                className="inline-flex h-9 items-center gap-1.5 rounded-base border-2 border-border bg-main px-3 text-xs font-bold text-black shadow-brutal-sm brutal-press-sm"
+              >
+                <span>Browse Markets</span>
+                <LuArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          }
+        />
+      </BrutalHeroMotion>
 
       <DashboardShell>
-        {/* Quick Key Facts Strip */}
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
-          <div className="surface-card min-w-0 p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-bold uppercase text-ink-muted">
-                Network &amp; Collateral
-              </span>
-              <div className="inline-flex items-center gap-1">
-                <TokenBadgeIcon symbol="sol" size={18} />
-                <TokenBadgeIcon symbol="usdc" size={18} />
+        <BrutalStepTimeline className="flex flex-col gap-6">
+          {/* STEP 1 — Create a Solana Devnet wallet for your AI agent */}
+          <section
+            id="step-1"
+            className="brutal-step-card surface-card min-w-0 space-y-5 p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
+              <div className="flex items-center gap-3">
+                <span className="rounded-base border-2 border-border bg-chart-3 px-2.5 py-1 font-mono text-xs font-bold text-black shadow-brutal-sm">
+                  STEP 1
+                </span>
+                <h2 className="font-heading text-xl font-bold text-foreground sm:text-2xl">
+                  Create a Solana Devnet wallet for your AI agent
+                </h2>
               </div>
-            </div>
-            <p className="mt-2 font-heading text-lg font-bold text-foreground">
-              Solana Devnet · Demo USDC
-            </p>
-            <p className="mt-1 text-xs text-ink-secondary">
-              Runs strictly on Solana Devnet with mock 6-decimal SPL USDC. Zero real funds required.
-            </p>
-          </div>
-
-          <div className="surface-card min-w-0 p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-bold uppercase text-ink-muted">
-                Custody Model
-              </span>
-              <span className="inline-flex size-7 items-center justify-center rounded-base border-2 border-border bg-chart-4 text-black">
-                <LuShieldCheck className="h-4 w-4" />
+              <span className="inline-flex size-9 items-center justify-center rounded-base border-2 border-border bg-chart-4 text-black shadow-brutal-sm">
+                <LuWallet className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 font-heading text-lg font-bold text-foreground">
-              100% Non-Custodial
-            </p>
-            <p className="mt-1 text-xs text-ink-secondary">
-              No login, no password, and zero API key approvals. The API builds unsigned
-              transactions only.
-            </p>
-          </div>
 
-          <div className="surface-card min-w-0 p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-bold uppercase text-ink-muted">
-                Asset Markets
-              </span>
-              <div className="inline-flex items-center gap-1">
-                <TokenBadgeIcon symbol="btc" size={18} />
-                <TokenBadgeIcon symbol="eth" size={18} />
-              </div>
-            </div>
-            <p className="mt-2 font-heading text-lg font-bold text-foreground">
-              Price + Event Markets
+            <p className="text-sm leading-relaxed text-ink-secondary">
+              Your AI needs its own Solana Devnet wallet address so it can hold USDC and place
+              trades for you. While our markets run on Solana Devnet today, use a wallet built
+              specifically for Solana AI agents:
             </p>
-            <p className="mt-1 text-xs text-ink-secondary">
-              Early-open 1h/4h BTC Pyth markets plus curated crypto &amp; macro event markets.
-            </p>
-          </div>
-        </section>
 
-        {/* 4-Step Walkthrough */}
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-heading text-xl font-bold text-foreground sm:text-2xl">
-              4-Step First-Time Walkthrough
-            </h2>
-            <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-secondary-background px-2.5 py-1 font-mono text-[11px] font-bold text-foreground">
-              ~2 minutes setup
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 sm:gap-5">
-            {walkthroughSteps.map((step) => {
-              const Icon = "icon" in step ? step.icon : null;
-              return (
-                <div
-                  key={step.number}
-                  className="surface-card flex min-w-0 flex-col justify-between p-5"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-base border-2 border-border bg-background px-2 py-0.5 font-mono text-xs font-bold text-foreground">
-                        STEP {step.number}
-                      </span>
-                      <span
-                        className={`inline-flex size-8 items-center justify-center rounded-base border-2 border-border shadow-brutal-sm ${step.iconBg}`}
-                      >
-                        {"brandIcon" in step && step.brandIcon ? (
-                          <AiBrandIcon brand={step.brandIcon} size={16} />
-                        ) : Icon ? (
-                          <Icon className="h-4 w-4" />
-                        ) : null}
-                      </span>
-                    </div>
-                    <h3 className="mt-3 font-heading text-lg font-bold text-foreground">
-                      {step.title}
-                    </h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-                      {step.description}
-                    </p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t-2 border-border">
-                    <Link
-                      href={step.actionHref}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-main hover:underline"
-                    >
-                      <span>{step.actionLabel}</span>
-                      <LuArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
+            {/* Easiest Path: Muse or Grok */}
+            <div
+              data-brutal-card
+              className="rounded-base border-2 border-border bg-chart-3/25 p-4 shadow-brutal-sm sm:p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-base border-2 border-border bg-background px-2 py-1 text-foreground">
+                    <AiBrandIcon brand="muse" size={18} />
+                    <AiBrandIcon brand="grok" size={18} />
+                  </span>
+                  <h3 className="font-heading text-base font-bold text-foreground">
+                    Easiest Path: Ask Muse or Grok to create one for you
+                  </h3>
                 </div>
-              );
-            })}
-          </div>
-        </section>
+                <a
+                  href="https://muse.ai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-base border-2 border-border bg-background px-2.5 py-1 text-xs font-bold text-foreground shadow-brutal-sm hover:bg-chart-3 hover:text-black"
+                >
+                  <span>Visit muse.ai</span>
+                  <LuExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
+                Open{" "}
+                <a
+                  href="https://muse.ai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-foreground underline"
+                >
+                  Muse (muse.ai)
+                </a>{" "}
+                or Grok and paste this message — it creates a fresh Solana Devnet wallet locally and
+                gives you back the public address:
+              </p>
+              <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <pre className="min-w-0 flex-1 overflow-auto rounded-base border-2 border-border bg-background p-3 font-mono text-xs leading-relaxed text-foreground whitespace-pre-wrap">
+                  {createWalletPrompt}
+                </pre>
+                <div className="shrink-0 self-start sm:self-center">
+                  <CopyButton
+                    text={createWalletPrompt}
+                    label="Copy Wallet Prompt"
+                    copiedLabel="Copied!"
+                    variant="accent"
+                  />
+                </div>
+              </div>
+            </div>
 
-        {/* Connect Specific AI Agents */}
-        <section id="connect-ai" className="scroll-mt-20 space-y-4">
-          <div>
-            <span className="inline-flex w-fit items-center rounded-base border-2 border-border bg-chart-3 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase text-black">
-              Agent Setup Guides
-            </span>
-            <h2 className="mt-2 font-heading text-xl font-bold text-foreground sm:text-2xl">
-              Connect Muse, Claude, Grok Bot &amp; More
-            </h2>
-            <p className="mt-1 text-sm text-ink-secondary">
-              Pick the AI assistant you already use. Every option talks to the same open Devnet API
-              — zero credentials required.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 sm:gap-5">
-            {agentCards.map((card) => (
-              <div key={card.id} className="surface-card flex min-w-0 flex-col justify-between p-5">
-                <div className="space-y-3">
+            {/* Supported Dedicated Wallets: Phantom & Coinbase */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div
+                data-brutal-card
+                className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm sm:p-5"
+              >
+                <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="inline-flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-base border-2 border-border bg-background px-2 text-foreground shadow-brutal-sm">
-                        {card.icons.map((brand) => (
-                          <AiBrandIcon
-                            key={brand}
-                            brand={brand}
-                            size={card.icons.length > 1 ? 16 : 20}
-                          />
-                        ))}
-                      </span>
-                      <h3 className="font-heading text-lg font-bold text-foreground">
-                        {card.name}
+                    <div className="flex items-center gap-2.5">
+                      <AiBrandIcon brand="phantom" size={24} />
+                      <h3 className="font-heading text-base font-bold text-foreground">
+                        Phantom Agent Wallet
                       </h3>
                     </div>
-                    <span
-                      className={`inline-flex w-fit max-w-full items-center rounded-base border-2 border-border px-2 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap ${card.badgeClass}`}
-                    >
-                      {card.badge}
+                    <span className="rounded-base border border-border bg-chart-4 px-2 py-0.5 font-mono text-[10px] font-bold text-black">
+                      Supported
                     </span>
                   </div>
-                  <p className="font-mono text-[11px] font-bold text-ink-muted">
-                    {card.connectionType}
+                  <p className="text-xs leading-relaxed text-ink-secondary">
+                    Phantom&apos;s MCP server gives your AI an{" "}
+                    <strong className="text-foreground">isolated agent wallet</strong> separate from
+                    your personal accounts. Sign in via Phantom MCP, switch to{" "}
+                    <strong className="text-foreground">Solana Devnet</strong>, and copy the
+                    agent&apos;s public address.
                   </p>
-                  <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-ink-secondary">
-                    {card.steps.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ol>
                 </div>
+                <div className="mt-4 border-t-2 border-border pt-3">
+                  <a
+                    href="https://docs.phantom.com/phantom-mcp-server/account-types"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-main hover:underline"
+                  >
+                    <span>Official Phantom Agent Account Docs</span>
+                    <LuExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
 
-                <div className="mt-4 space-y-2 border-t-2 border-border pt-3">
-                  <pre className="max-h-32 max-w-full overflow-auto rounded-base border-2 border-border bg-background p-2.5 font-mono text-[11px] text-foreground">
-                    {card.configText}
-                  </pre>
-                  <div className="flex justify-end">
-                    <CopyButton
-                      text={card.configText}
-                      label={card.configLabel}
-                      copiedLabel="Copied!"
-                      variant="subtle"
-                    />
+              <div
+                data-brutal-card
+                className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm sm:p-5"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <AiBrandIcon brand="coinbase" size={24} />
+                      <h3 className="font-heading text-base font-bold text-foreground">
+                        Coinbase Agentic Accounts
+                      </h3>
+                    </div>
+                    <span className="rounded-base border border-border bg-chart-4 px-2 py-0.5 font-mono text-[10px] font-bold text-black">
+                      Supported
+                    </span>
                   </div>
+                  <p className="text-xs leading-relaxed text-ink-secondary">
+                    Install the Coinbase CDP CLI (
+                    <code className="font-mono font-bold">npm i -g @coinbase/cdp-cli</code>) and run{" "}
+                    <code className="font-mono font-bold">
+                      cdp solana accounts create name=my-agent
+                    </code>{" "}
+                    to spin up a dedicated Solana agent account with built-in spend limits.
+                  </p>
+                </div>
+                <div className="mt-4 border-t-2 border-border pt-3">
+                  <a
+                    href="https://docs.cdp.coinbase.com/x402/agentic-accounts/overview"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-main hover:underline"
+                  >
+                    <span>Official Coinbase Agentic Accounts Docs</span>
+                    <LuExternalLink className="h-3.5 w-3.5" />
+                  </a>
                 </div>
               </div>
-            ))}
-          </div>
-        </section>
+            </div>
 
-        {/* Ready-to-Use Trading & Redeem Prompt */}
-        <section className="surface-card space-y-4 p-5 sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 font-heading text-base font-bold text-foreground">
-                <span className="inline-flex size-7 items-center justify-center rounded-base border-2 border-border bg-chart-3 text-black">
-                  <LuSparkles className="h-4 w-4" />
-                </span>
-                <span>Starter Prompt: Read, Quote, Trade &amp; Redeem</span>
-              </div>
-              <p className="text-xs text-ink-secondary">
-                Once connected, paste this template into Muse, Claude, Grok Bot, Cursor, or any AI
-                agent. Replace <code className="font-mono font-bold">&lt;MY_SOLANA_PUBKEY&gt;</code>{" "}
-                with your public Devnet wallet address.
+            <div className="flex items-start gap-2.5 rounded-base border-2 border-border bg-down-soft p-3.5 text-xs text-foreground">
+              <LuCircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-down" />
+              <p className="leading-relaxed">
+                <strong className="font-bold">Important:</strong> Do{" "}
+                <strong className="font-bold">not</strong> use MetaMask here — MetaMask does not
+                support Solana AI agent accounts for Agentic Market.
               </p>
             </div>
-            <CopyButton
-              text={starterTradePrompt}
-              label="Copy Starter Prompt"
-              copiedLabel="Copied!"
-              variant="accent"
-            />
-          </div>
-          <pre className="max-w-full overflow-auto rounded-base border-2 border-border bg-background p-3.5 font-mono text-xs leading-relaxed text-foreground whitespace-pre-wrap">
-            {starterTradePrompt}
-          </pre>
-        </section>
+          </section>
 
-        {/* Useful Public Endpoints Quick Reference + Footer Developer Hub pointer */}
-        <section className="surface-card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-          <div className="min-w-0 space-y-1">
-            <div className="inline-flex items-center gap-2 font-heading text-sm font-bold text-foreground">
-              <LuWallet className="h-4 w-4 text-main" />
-              <span>Already traded? Inspect any wallet or check full API specs.</span>
+          {/* STEP 2 — Install the Agentic Market skill */}
+          <section
+            id="step-2"
+            className="brutal-step-card surface-card min-w-0 space-y-4 p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
+              <div className="flex items-center gap-3">
+                <span className="rounded-base border-2 border-border bg-main px-2.5 py-1 font-mono text-xs font-bold text-black shadow-brutal-sm">
+                  STEP 2
+                </span>
+                <h2 className="font-heading text-xl font-bold text-foreground sm:text-2xl">
+                  Install the Agentic Market skill
+                </h2>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-base border-2 border-border bg-chart-3 text-black shadow-brutal-sm">
+                <LuSparkles className="h-4 w-4" />
+              </span>
             </div>
-            <p className="text-xs text-ink-secondary">
-              Use read-only Portfolio Lookup for live balances &amp; PnL, or visit the Developer Hub
-              in the footer for curl examples, Scalar docs, and full JSON-RPC schemas.
+
+            <p className="text-sm leading-relaxed text-ink-secondary">
+              Click the one-step setup button below, then paste the copied sentence into your AI
+              chat (Claude, Muse, Grok, Cursor, or OpenClaw). Your AI automatically downloads our{" "}
+              <code className="font-mono font-bold text-foreground">SKILL.md</code> instructions and
+              learns how to read markets, check quotes, build transactions safely, and claim
+              payouts.
             </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Link
-              href="/portfolio"
-              className="inline-flex h-9 items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm"
-            >
-              <LuSearch className="h-3.5 w-3.5" />
-              <span>Portfolio Lookup</span>
-            </Link>
-            <a
-              href={`${API_BASE_URL}/docs`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-base border-2 border-border bg-main px-3 text-xs font-bold text-black shadow-brutal-sm brutal-press-sm"
-            >
-              <span>API Docs</span>
-              <LuExternalLink className="h-3.5 w-3.5" />
-            </a>
-          </div>
-        </section>
+
+            <div className="flex flex-col gap-3 rounded-base border-2 border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
+              <pre className="min-w-0 flex-1 overflow-auto font-mono text-xs leading-relaxed text-foreground whitespace-pre-wrap">
+                {oneClickSetupPrompt}
+              </pre>
+              <div className="shrink-0">
+                <AgentSetupCopyButton
+                  label="Copy 1-Step Setup"
+                  className="bg-main text-black sm:px-6"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* STEP 3 — Connect the MCP */}
+          <section
+            id="step-3"
+            className="brutal-step-card surface-card min-w-0 space-y-5 p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
+              <div className="flex items-center gap-3">
+                <span className="rounded-base border-2 border-border bg-chart-4 px-2.5 py-1 font-mono text-xs font-bold text-black shadow-brutal-sm">
+                  STEP 3
+                </span>
+                <h2 className="font-heading text-xl font-bold text-foreground sm:text-2xl">
+                  Connect the MCP
+                </h2>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-base border-2 border-border bg-background text-foreground shadow-brutal-sm">
+                <AiBrandIcon brand="mcp" size={20} />
+              </span>
+            </div>
+
+            <div className="rounded-base border-2 border-border bg-up-soft p-4 text-xs leading-relaxed text-foreground">
+              <strong className="font-bold">Already done automatically:</strong> Pasting the
+              one-step setup prompt from Step 2 instructs your AI to connect our MCP server (
+              <code className="font-mono font-bold">{mcpUrl}</code>) by itself.
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div
+                data-brutal-card
+                className="rounded-base border-2 border-border bg-background p-4"
+              >
+                <h3 className="font-heading text-sm font-bold text-foreground">
+                  How to verify it worked
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+                  Send this quick check to your AI. If it replies with live Bitcoin market titles
+                  and prices, your MCP connection is active:
+                </p>
+                <pre className="mt-2.5 overflow-auto rounded-base border border-border bg-secondary-background p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+                  {verifyMcpPrompt}
+                </pre>
+                <div className="mt-2.5 flex justify-end">
+                  <CopyButton text={verifyMcpPrompt} label="Copy Check Prompt" variant="subtle" />
+                </div>
+              </div>
+
+              <div
+                data-brutal-card
+                className="rounded-base border-2 border-border bg-background p-4"
+              >
+                <h3 className="font-heading text-sm font-bold text-foreground">
+                  If it did not connect automatically
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+                  Add this MCP config block manually in Claude, Muse, or Cursor settings (no API
+                  keys required):
+                </p>
+                <pre className="mt-2.5 overflow-auto rounded-base border border-border bg-secondary-background p-2.5 font-mono text-[11px] text-foreground">
+                  {mcpSnippet}
+                </pre>
+                <div className="mt-2.5 flex justify-end">
+                  <CopyButton text={mcpSnippet} label="Copy MCP JSON" variant="subtle" />
+                </div>
+              </div>
+            </div>
+
+            {/* Per-Agent Guides (Claude, Muse, Grok, Others) */}
+            <div className="space-y-3 pt-1">
+              <h3 className="font-heading text-base font-bold text-foreground">
+                Quick Setup by AI App
+              </h3>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {agentCards.map((card) => (
+                  <div
+                    key={card.id}
+                    data-brutal-card
+                    className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="inline-flex h-7 items-center gap-1 rounded-base border border-border bg-secondary-background px-1.5 text-foreground">
+                            {card.icons.map((brand) => (
+                              <AiBrandIcon key={brand} brand={brand} size={16} />
+                            ))}
+                          </span>
+                          <span className="font-heading text-sm font-bold text-foreground">
+                            {card.name}
+                          </span>
+                        </div>
+                        <span
+                          className={`rounded-base border border-border px-2 py-0.5 font-mono text-[10px] font-bold ${card.badgeClass}`}
+                        >
+                          {card.badge}
+                        </span>
+                      </div>
+                      <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-ink-secondary">
+                        {card.steps.map((line) => (
+                          <li key={line} className="break-words">
+                            {line}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                    <div className="mt-3 flex justify-end border-t-2 border-border pt-2.5">
+                      <CopyButton text={card.copyValue} label={card.copyLabel} variant="subtle" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* STEP 4 — Claim the faucet */}
+          <section
+            id="step-4"
+            className="brutal-step-card surface-card min-w-0 space-y-4 p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
+              <div className="flex items-center gap-3">
+                <span className="rounded-base border-2 border-border bg-chart-4 px-2.5 py-1 font-mono text-xs font-bold text-black shadow-brutal-sm">
+                  STEP 4
+                </span>
+                <h2 className="font-heading text-xl font-bold text-foreground sm:text-2xl">
+                  Claim the faucet
+                </h2>
+              </div>
+              <div className="inline-flex items-center gap-1.5">
+                <TokenBadgeIcon symbol="usdc" size={22} />
+                <TokenBadgeIcon symbol="sol" size={22} />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-1.5">
+                <p className="text-sm leading-relaxed text-ink-secondary">
+                  Open our Devnet Faucet, paste your AI agent&apos;s Solana public address from Step
+                  1, and click <strong className="text-foreground">Claim</strong>. It sends free{" "}
+                  <strong className="text-foreground">25 USDC</strong> +{" "}
+                  <strong className="text-foreground">0.02 SOL</strong> for network fees right to
+                  your agent wallet so it can start trading immediately.
+                </p>
+              </div>
+              <Link
+                href="/faucet"
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-base border-2 border-border bg-chart-4 px-5 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press"
+              >
+                <LuDroplets className="h-4 w-4" />
+                <span>Claim Devnet USDC + SOL</span>
+                <LuArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </section>
+
+          {/* STEP 5 — Enjoy trading */}
+          <section
+            id="step-5"
+            className="brutal-step-card surface-card min-w-0 space-y-5 p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
+              <div className="flex items-center gap-3">
+                <span className="rounded-base border-2 border-border bg-chart-3 px-2.5 py-1 font-mono text-xs font-bold text-black shadow-brutal-sm">
+                  STEP 5
+                </span>
+                <h2 className="font-heading text-xl font-bold text-foreground sm:text-2xl">
+                  Enjoy trading — just talk to your AI
+                </h2>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-base border-2 border-border bg-main text-black shadow-brutal-sm">
+                <LuMessageSquare className="h-4 w-4" />
+              </span>
+            </div>
+
+            <p className="text-sm leading-relaxed text-ink-secondary">
+              You&apos;re all set! You do <strong className="text-foreground">not</strong> need to
+              keep this website open or stare at price charts. Just chat with Claude, Muse, Grok, or
+              Cursor like normal — ask it to analyze price movements, find good markets, make
+              trades, and claim payouts when markets settle.
+            </p>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {talkPrompts.map((item) => (
+                <div
+                  key={item.title}
+                  data-brutal-card
+                  className="flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-background p-4 shadow-brutal-sm"
+                >
+                  <div className="space-y-2">
+                    <div className="inline-flex items-center gap-1.5 font-heading text-sm font-bold text-foreground">
+                      <LuCircleCheck className="h-4 w-4 text-up" />
+                      <span>{item.title}</span>
+                    </div>
+                    <p className="font-mono text-xs leading-relaxed text-ink-secondary">
+                      &ldquo;{item.prompt}&rdquo;
+                    </p>
+                  </div>
+                  <div className="mt-3 flex justify-end border-t-2 border-border pt-2.5">
+                    <CopyButton text={item.prompt} label="Copy Message" variant="subtle" />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-background p-4">
+              <span className="text-xs font-bold text-ink-secondary">
+                Want to view your agent&apos;s balance and past trades anytime?
+              </span>
+              <Link
+                href="/portfolio"
+                className="inline-flex h-9 items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3.5 text-xs font-bold text-foreground shadow-brutal-sm brutal-press-sm"
+              >
+                <LuSearch className="h-3.5 w-3.5" />
+                <span>Open Portfolio Lookup</span>
+              </Link>
+            </div>
+          </section>
+        </BrutalStepTimeline>
       </DashboardShell>
     </div>
   );

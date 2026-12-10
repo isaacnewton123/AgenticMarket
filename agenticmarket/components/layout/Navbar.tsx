@@ -205,7 +205,21 @@ export function Navbar() {
               </Link>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t-2 border-border pt-3">
                 <NetworkBadge />
-                <div className="flex items-center gap-3 text-xs font-bold text-ink-secondary">
+                <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-ink-secondary">
+                  <Link
+                    href="/#roadmap"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="hover:underline"
+                  >
+                    Roadmap
+                  </Link>
+                  <Link
+                    href="/whitepaper"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="hover:underline"
+                  >
+                    Whitepaper
+                  </Link>
                   <Link
                     href="/risk"
                     onClick={() => setMobileMenuOpen(false)}

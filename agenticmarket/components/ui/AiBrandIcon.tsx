@@ -1,8 +1,20 @@
 "use client";
 
-import { Claude, Cursor, GrokBot, MCP, Muse, OpenAI, OpenClaw } from "@lobehub/icons";
+import { Claude, Cursor, Grok, GrokBot, MCP, Muse, OpenAI, OpenClaw } from "@lobehub/icons";
+import WalletCoinbase from "@web3icons/react/icons/wallets/WalletCoinbase";
+import WalletPhantom from "@web3icons/react/icons/wallets/WalletPhantom";
 
-export type AiBrandKey = "muse" | "claude" | "grok-bot" | "cursor" | "openai" | "openclaw" | "mcp";
+export type AiBrandKey =
+  | "muse"
+  | "claude"
+  | "grok"
+  | "grok-bot"
+  | "cursor"
+  | "openai"
+  | "openclaw"
+  | "mcp"
+  | "phantom"
+  | "coinbase";
 
 interface AiBrandIconProps {
   brand: AiBrandKey;
@@ -11,8 +23,8 @@ interface AiBrandIconProps {
 }
 
 /**
- * Renders official AI model, agent, and protocol brand marks from `@lobehub/icons`
- * inside a client boundary so Server Components can compose compound variants safely.
+ * Renders official AI brand marks from `@lobehub/icons` and wallet marks from
+ * `@web3icons/react` inside a client boundary so Server Components compose cleanly.
  */
 export function AiBrandIcon({ brand, size = 20, className }: AiBrandIconProps) {
   const wrapperClass = `inline-flex shrink-0 items-center justify-center ${className ?? ""}`;
@@ -28,6 +40,12 @@ export function AiBrandIcon({ brand, size = 20, className }: AiBrandIconProps) {
       return (
         <span className={wrapperClass} aria-hidden="true">
           <Claude.Color size={size} />
+        </span>
+      );
+    case "grok":
+      return (
+        <span className={wrapperClass} aria-hidden="true">
+          <Grok size={size} />
         </span>
       );
     case "grok-bot":
@@ -58,6 +76,18 @@ export function AiBrandIcon({ brand, size = 20, className }: AiBrandIconProps) {
       return (
         <span className={wrapperClass} aria-hidden="true">
           <MCP size={size} />
+        </span>
+      );
+    case "phantom":
+      return (
+        <span className={wrapperClass} aria-hidden="true">
+          <WalletPhantom size={size} variant="branded" />
+        </span>
+      );
+    case "coinbase":
+      return (
+        <span className={wrapperClass} aria-hidden="true">
+          <WalletCoinbase size={size} variant="branded" />
         </span>
       );
   }

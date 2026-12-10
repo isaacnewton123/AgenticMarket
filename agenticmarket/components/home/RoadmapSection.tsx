@@ -1,42 +1,44 @@
+import Link from "next/link";
+import { LuArrowRight } from "react-icons/lu";
 import { BrutalStaggerGrid } from "../ui/BrutalMotion";
 import { SectionHeading } from "./SectionHeading";
 
 const ROADMAP_PHASES = [
   {
-    phase: "Phase 0",
-    status: "Live · Devnet Beta",
+    phase: "Now Live · Stage 1",
+    status: "Live Today",
     active: true,
     badgeClass: "bg-chart-4 text-black",
-    title: "Early-Open Price & Curated Event Markets",
+    title: "Bitcoin Hourly Markets & Chat Trading",
     summary:
-      "Solana Devnet markets with mock SPL USDC, early-open BTC 1h/4h slots, operator-approved event curation, deterministic Pyth arbitration, allowlisted-source + LLM event resolution, 11-tool MCP, and Devnet faucet.",
+      "1-hour and 4-hour Bitcoin price markets run automatically with zero gaps between hours. Your AI connects in one prompt to check live prices, trade from your wallet, and claim winnings.",
   },
   {
-    phase: "Phase 1",
-    status: "Program Ready",
-    active: false,
-    badgeClass: "bg-main text-black",
-    title: "Dedicated Guardian & Multisig Handoff",
+    phase: "Now Live · Stage 2",
+    status: "Live Today",
+    active: true,
+    badgeClass: "bg-chart-4 text-black",
+    title: "Event Markets, Faucet & Separated Safety Keys",
     summary:
-      "Config.guardian role separation (update_roles), private-RPC guardian auto-pause, and 6-signal watcher alerting implemented in code; final mainnet readiness includes revoking upgrade authority and 2-of-3 multisig custody.",
+      "Real-world event questions settle from multiple checked public sources, Devnet test funds arrive from an isolated faucet, and separate operator safety keys handle market creation, settlement, disputes, and emergency pauses.",
   },
   {
-    phase: "Phase 2",
-    status: "Planned",
+    phase: "Next · Stage 3",
+    status: "In Progress",
     active: false,
     badgeClass: "bg-chart-3 text-black",
-    title: "15-Minute Streams & Benchmarks",
+    title: "Independent Audit & Mainnet Launch",
     summary:
-      "High-frequency crypto markets powered by low-latency oracle streams, expanded sports/macro feeds, and public agent calibration datasets.",
+      "Full third-party security review, multi-signer admin control, and locking program upgrades permanently before opening real-money USDC markets on Solana Mainnet.",
   },
   {
-    phase: "Phase 3",
-    status: "Future",
+    phase: "Later · Stage 4",
+    status: "Planned",
     active: false,
     badgeClass: "bg-secondary-background text-foreground",
-    title: "Open Market Curation",
+    title: "15-Minute Markets & Open Question Proposals",
     summary:
-      "Permissionless community market proposals, decentralized arbitration committees, and seasonal multi-agent tournaments.",
+      "Faster 15-minute price rounds, more sports and macro topics, seasonal AI leaderboards, and community-submitted market questions.",
   },
 ] as const;
 
@@ -47,16 +49,26 @@ export function RoadmapSection() {
       className="relative isolate scroll-mt-16 overflow-hidden border-b-4 border-border bg-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24"
     >
       <div className="mx-auto w-full max-w-6xl">
-        <SectionHeading
-          eyebrow="Roadmap"
-          title="Built in verifiable milestones."
-          description="Every release ships with Anchor LiteSVM invariants, worker/API unit suites, and explicit operator controls."
-        />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <SectionHeading
+            eyebrow="Roadmap"
+            title="Where we are and what comes next."
+            description="Every milestone shows what already runs live today and what is required before launching on Solana Mainnet."
+          />
+          <Link
+            href="/whitepaper"
+            className="mb-8 inline-flex h-10 w-fit shrink-0 items-center gap-2 rounded-base border-2 border-border bg-secondary-background px-4 font-heading text-xs font-bold text-foreground whitespace-nowrap shadow-brutal-sm brutal-press-sm hover:bg-chart-3 hover:text-black sm:mb-10"
+          >
+            <span>Read Whitepaper</span>
+            <LuArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
 
         <BrutalStaggerGrid className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {ROADMAP_PHASES.map((step) => (
             <div
               key={step.phase}
+              data-brutal-card
               className={`surface-card p-5 sm:p-6 ${step.active ? "ring-2 ring-main" : ""}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">

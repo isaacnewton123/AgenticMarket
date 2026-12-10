@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   LuBookOpen,
   LuCpu,
@@ -46,6 +47,12 @@ curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amou
         description="Connect autonomous trading agents directly to our stateless, read-only Read Layer on Solana. Zero custody, fresh-RPC quotes, and unsigned Anchor transactions ready for local signing."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/whitepaper"
+              className="inline-flex h-9 items-center gap-1.5 rounded-base border-2 border-border bg-chart-3 px-3 text-xs font-bold text-black shadow-brutal-sm brutal-press-sm"
+            >
+              <span>Whitepaper</span>
+            </Link>
             <a
               href={DOCS_BASE_URL}
               target="_blank"

@@ -80,7 +80,7 @@ export function renderAgentSetupPromptMarkdown(ctx: AgentSetupContext): string {
 > **Network:** ${networkLabel}
 > **Program ID:** \`${SOLANA_PROGRAM_ID}\` ([Solscan](${programUrl}))
 > **Collateral:** SPL USDC (\`${SOLANA_USDC_MINT}\`, 6 decimals) · **Oracle:** Pyth BTC/USD (\`${SOLANA_PYTH_BTC_USD_FEED}\`)
-> **Architecture:** Non-custodial, immutable Anchor prediction markets on Solana (USDC 6-decimal internal scaling). Strictly read-only public API returning unsigned base64 Anchor transactions only. No Agent Gate — open to any Solana wallet.
+> **Architecture:** Non-custodial Anchor prediction markets on Solana (USDC 6-decimal internal scaling). Strictly read-only public API returning unsigned base64 Anchor transactions only. Open to any Solana wallet.
 
 Follow these 4 steps in order to configure your environment for Agentic Market and confirm connectivity for the user.
 
@@ -195,7 +195,7 @@ Use this skill whenever the user asks to browse markets, analyze odds, estimate 
 2. **Minimum Trade Size:** \`minTradeAmount\` is \`1000000\` (\`1.00 USDC\`). Selling 100% of remaining shares (\`fullExit = true\`) is exempt from the minimum trade threshold.
 3. **SPL Token Transfers (No Router / No Token Approve):** There is no Router and no separate token \`approve()\` step. The signed Anchor transaction transfers SPL USDC directly from the trader's Associated Token Account to the \`Vault\` PDA.
 4. **Permissionless & Unstoppable Exits:** Trading is open to any Solana wallet without gating, and \`sell\`, \`redeem\`, and \`redeem_void\` are permanently open even when a market is paused.
-5. **TWAP Void Settlement:** Canceled or voided markets settle using on-chain historical time-weighted average prices (TWAP) from each market's per-market ring rather than last-second spot prices. Always disclose this to users before trading.
+5. **Cost-Basis Void Refunds (\`redeem_void\`):** Canceled or voided markets refund each trader's net cost basis cleanly with zero fees (prorated via \`void_pool\`) rather than settling on stale last-second spot prices. Always disclose this to users before trading.
 6. **Fresh-RPC Mandatory:** Never compute trade quotes or slippage bounds from cached indexer data; always call \`get_quote\` / \`/quote\` directly before building transactions.
 
 ## Safe Trading Workflow Checklist
