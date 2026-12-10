@@ -2,6 +2,7 @@ import {
   resolveSolanaCluster,
   SOLANA_PROGRAM_ID,
   SOLANA_PYTH_BTC_USD_FEED,
+  SOLANA_PYTH_SOL_USD_FEED,
   SOLANA_USDC_MINT,
   solscanAccountUrl,
 } from "./solana-config";
@@ -79,7 +80,7 @@ export function renderAgentSetupPromptMarkdown(ctx: AgentSetupContext): string {
 > **Protocol:** Agentic Market (${ctx.siteUrl})
 > **Network:** ${networkLabel}
 > **Program ID:** \`${SOLANA_PROGRAM_ID}\` ([Solscan](${programUrl}))
-> **Collateral:** SPL USDC (\`${SOLANA_USDC_MINT}\`, 6 decimals) · **Oracle:** Pyth BTC/USD (\`${SOLANA_PYTH_BTC_USD_FEED}\`)
+> **Collateral:** SPL USDC (\`${SOLANA_USDC_MINT}\`, 6 decimals) · **Oracles:** Pyth BTC/USD (\`${SOLANA_PYTH_BTC_USD_FEED}\`) & Pyth SOL/USD (\`${SOLANA_PYTH_SOL_USD_FEED}\`)
 > **Architecture:** Non-custodial Anchor prediction markets on Solana (USDC 6-decimal internal scaling). Strictly read-only public API returning unsigned base64 Anchor transactions only. Open to any Solana wallet.
 
 Follow these 4 steps in order to configure your environment for Agentic Market and confirm connectivity for the user.
@@ -88,7 +89,7 @@ Follow these 4 steps in order to configure your environment for Agentic Market a
 
 ## Step 1 — Discover Protocol & Live Program Accounts
 
-Fetch the live protocol manifest and OpenAPI 3.1 schema to confirm the deployed \`agentic_market\` Program ID (\`${SOLANA_PROGRAM_ID}\`), SPL USDC mint (\`${SOLANA_USDC_MINT}\`), Pyth BTC/USD feed (\`${SOLANA_PYTH_BTC_USD_FEED}\`), and Config/Vault PDAs:
+Fetch the live protocol manifest and OpenAPI 3.1 schema to confirm the deployed \`agentic_market\` Program ID (\`${SOLANA_PROGRAM_ID}\`), SPL USDC mint (\`${SOLANA_USDC_MINT}\`), Pyth BTC/USD (\`${SOLANA_PYTH_BTC_USD_FEED}\`) & SOL/USD (\`${SOLANA_PYTH_SOL_USD_FEED}\`) feeds, and Config/Vault PDAs:
 
 - Agent manifest: \`GET ${llmsUrl}\`
 - OpenAPI 3.1 schema: \`GET ${openapiUrl}\`
@@ -177,6 +178,7 @@ Use this skill whenever the user asks to browse markets, analyze odds, estimate 
 - **Program ID:** \`${SOLANA_PROGRAM_ID}\`
 - **SPL USDC Mint (6 decimals):** \`${SOLANA_USDC_MINT}\`
 - **Pyth BTC/USD Feed:** \`${SOLANA_PYTH_BTC_USD_FEED}\`
+- **Pyth SOL/USD Feed:** \`${SOLANA_PYTH_SOL_USD_FEED}\`
 - **Protocol Manifest:** \`GET ${ctx.apiUrl}/llms.txt\`
 - **MCP Server (JSON-RPC 2.0):** \`POST ${ctx.apiUrl}/mcp\`
 - **OpenAPI 3.1 Schema:** \`GET ${ctx.apiUrl}/openapi.json\`

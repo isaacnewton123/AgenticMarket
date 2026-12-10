@@ -5,7 +5,7 @@ description: Architecture, Complete-Set FPMM math, early-open Pyth and curated e
 
 > **Status:** Live on **Solana Devnet** (`devnet`, Mock SPL USDC) · **Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`
 
-Agentic Market lets anyone trade Bitcoin price movements and real-world event outcomes by talking to their AI assistant — while keeping custody, signing, and wallet ownership strictly with the user.
+Agentic Market lets anyone trade Bitcoin and Solana price movements and real-world event outcomes by talking to their AI assistant — while keeping custody, signing, and wallet ownership strictly with the user.
 
 This document mirrors [`docs/whitepaper.md`](https://github.com/isaacnewton123/AgenticMarket/blob/main/docs/whitepaper.md) and summarizes the complete live system design.
 
@@ -28,7 +28,7 @@ $$
 \text{market\_id} = \operatorname{sha256}(\text{"agentic\_market:v5:market\_id"} \parallel \operatorname{LE}(\text{CreateMarketParams}))
 $$
 
-- **Hourly & 4-Hour Price Markets (`Price1h` / `Price4h`):** Close trading early (`20m` before `end_time` on 1h, `60m` before `end_time` on 4h) to block oracle latency sniping, while opening the next slot ahead of cutoff (`+20m` / `+60m`) so at least one Bitcoin market stays tradeable continuously.
+- **Hourly & 4-Hour Price Markets (`Price1h` / `Price4h`):** Close trading early (`20m` before `end_time` on 1h, `60m` before `end_time` on 4h) to block oracle latency sniping, while opening the next BTC and SOL slots ahead of cutoff (`+20m` / `+60m`) so both Bitcoin and Solana markets stay tradeable continuously.
 - **Curated Event Markets (`TrendBinary`):** Generated via a key-less `--mode=curator` queue, checked against allowlisted fetchable domains, and launched only upon explicit operator review (`scripts/curator-queue.ts`).
 
 ---

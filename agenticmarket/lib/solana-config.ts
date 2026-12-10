@@ -14,6 +14,9 @@ export const SOLANA_USDC_MINT =
 export const SOLANA_PYTH_BTC_USD_FEED =
   process.env.NEXT_PUBLIC_PYTH_BTC_USD_FEED ?? "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo";
 
+export const SOLANA_PYTH_SOL_USD_FEED =
+  process.env.NEXT_PUBLIC_PYTH_SOL_USD_FEED ?? "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE";
+
 export const SOLANA_EXPLORER_BASE = "https://solscan.io";
 
 export function resolveSolanaCluster(rawChainId?: string): SolanaCluster {

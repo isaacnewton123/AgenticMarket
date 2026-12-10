@@ -26,7 +26,7 @@
 | Document | Scope | Audience |
 | --- | --- | --- |
 | [Whitepaper](./whitepaper.md) | Complete protocol design, FPMM math, early-open Pyth & event evidence quorum settlement, role separation & security model | Everyone |
-| [Devnet Runbook & Program Manifest](./DEVNET.md) | Canonical Devnet Program ID (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), mock SPL USDC mint, Pyth BTC/USD feed, live P1/P2 proofs, and P0–P7 upgrade checklist | Operator / Devs |
+| [Devnet Runbook & Program Manifest](./DEVNET.md) | Canonical Devnet Program ID (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), mock SPL USDC mint, Pyth BTC/USD & SOL/USD feeds, live P1/P2 proofs, and upgrade checklist | Operator / Devs |
 | [System Overview](./architecture/system-overview.md) | End-to-end topology, actors, Deterministic vs. AI division, market lifecycle state machine, P0–P7 architecture | Everyone |
 | [Solana Program Specification](./architecture/smart-contracts-spec.md) | `agentic_market` Anchor `1.2.2`, Commit-to-ID `sha256` PDAs (`Config` + `guardian`, `Vault`, `Market`, `PriceRing`, `Position`), `token_interface::transfer_checked`, Pyth `PriceUpdateV2`, sniper guard, early-open, 16 instructions | Rust / Audit |
 | [Economics & AMM Specification](./architecture/economics-and-amm.md) | FPMM buy/sell math, unbalanced seeding, $N-1$ cumulative TWAP & `redeem_void` cost-basis solvency proof, fees, bonds, Leaky Bucket & Active Float | Protocol / Quant / API |

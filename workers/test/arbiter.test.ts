@@ -154,7 +154,8 @@ async function encodeDisputedMarket(params: {
     arbitrated: Boolean(params.arbitrated),
     swept: false,
     bump: 255,
-    _reserved: new Array(64).fill(0),
+    feed_id: new Array(32).fill(0),
+    _reserved: new Array(32).fill(0),
     evidence_hash: params.evidenceHash ?? "pyth:1796889595:4847023573964",
     counter_evidence_hash: params.counterEvidenceHash ?? "feature-test:dispute-2026-12-10",
   });
@@ -204,7 +205,7 @@ async function createMockArbiterPool(params: {
     vault_bump: 254,
     event_seq: new BN(10),
     guardian: params.arbiter,
-    _reserved: new Array(32).fill(0),
+    pyth_sol_feed_id: new Array(32).fill(0),
   });
 
   const accounts = new Map<string, { data: Buffer; owner: PublicKey }>();

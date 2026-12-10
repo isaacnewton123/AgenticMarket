@@ -2,7 +2,7 @@
 
 > **Product:** **Agentic Market** (`https://agenticmarket.fun`)  
 > **Network:** Solana Devnet (`devnet`, Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`)  
-> **Collateral & Oracle:** Mock Devnet 6-decimal SPL USDC (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`) · Pyth BTC/USD (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`)  
+> **Collateral & Oracles:** Mock Devnet 6-decimal SPL USDC (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`) · Pyth BTC/USD (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`) & Pyth SOL/USD (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`)  
 > **Role-Key Notice (P6 Code Complete, Pending Operator Upgrade):** P6 role separation (`Config.guardian` carved from `_reserved`, `update_roles`, and `scripts/rotate-roles.ts`) along with P4 Guardian auto-pause/alerts and P5 unified Compose (`deploy/redeploy.sh`) are **complete and verified in code**. Live Devnet continues sharing `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` across roles until the operator executes `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
 
 ---
@@ -13,8 +13,8 @@
 | --- | --- | --- |
 | **Autonomous AI Agents & Users** | **Live** | Discover markets, fetch fresh-RPC quotes, and sign unsigned Anchor txs locally with any Solana wallet (`buy`, `sell`, `dispute`, `redeem`, `redeem_void` — zero allowlist/approval gates). |
 | **Storefront (`agenticmarket/`) & Read API (`app/`)** | **Complete** | Public zero-login discovery (`/how-it-work`, footer `/developers`, `@web3icons/react` token icons), SQLite event indexer, fresh-RPC `/quote`, `/rules/:rulesHash`, `/build-*`, 11-tool `POST /mcp` (`build_create_ata_tx`), `/llms.txt` — **zero private keys, zero server signing, no public `create_market`**. |
-| **Keeper (`workers/ --mode=keeper`)** | **Live** | Early-open BTC 1h/4h launches (`+20m` / `+60m` early, `20m` / `60m` anti-sniper cutoffs), slot-level idempotency, Pyth `PriceRing` checkpoints (`~120s`), and `close_trading`. |
-| **Resolver (`workers/ --mode=resolver`)** | **Live (P2)** | Deterministic Pyth `PriceRing` proposals for BTC markets + concurrent allowlisted multi-source LLM evidence proposals (`>= 2` domains, SHA-256 `evidenceHash`) or `sourceTimeout` `VOID` for `TrendBinary` markets. |
+| **Keeper (`workers/ --mode=keeper`)** | **Live** | Early-open BTC & SOL 1h/4h launches (`+20m` / `+60m` early, `20m` / `60m` anti-sniper cutoffs), per-asset `(asset, kind, endTime)` idempotency, Pyth `PriceRing` checkpoints (`~120s`), and `close_trading`. |
+| **Resolver (`workers/ --mode=resolver`)** | **Live (P2)** | Deterministic Pyth `PriceRing` proposals for BTC & SOL price markets + concurrent allowlisted multi-source LLM evidence proposals (`>= 2` domains, SHA-256 `evidenceHash`) or `sourceTimeout` `VOID` for `TrendBinary` markets. |
 | **Arbiter (`workers/ --mode=arbiter` + `scripts/arbitrate.ts`)** | **Live (P1)** | Automatic deterministic `PriceRing` arbitration on disputed price markets; operator CLI arbitration for disputed event markets. |
 | **Curator (`workers/ --mode=curator` + `scripts/curator-queue.ts`)** | **Complete (P3)** | Key-less crypto + macro draft generator persisting to `bun:sqlite` WAL (`CURATOR_DB_PATH`), source pre-flight fetch checks, and deduplication. Operator CLI (`approve`/`reject`/`veto`/`launch`) holds the key and signs approved `create_market` launches. |
 | **Solvency Watcher (`workers/ --mode=watcher`)** | **Complete (P4)** | Read-only key-less worker auditing `INV-1` vault solvency, leaky-bucket bounds, worker heartbeats, and 6 operational alerts (`RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, `WORKER_HEARTBEAT_STALE`). |

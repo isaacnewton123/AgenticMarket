@@ -158,9 +158,10 @@ pub fn handle_buy(
             .config
             .feed_max_staleness
             .max(ctx.accounts.config.price_heartbeat_secs.saturating_mul(2));
+        let expected_feed_id = market.expected_feed_id(&ctx.accounts.config);
         let verified = read_verified_price(
             &pyth_acc.to_account_info(),
-            &ctx.accounts.config.pyth_btc_feed_id,
+            &expected_feed_id,
             max_staleness,
             ctx.accounts.config.max_conf_bps,
             now,

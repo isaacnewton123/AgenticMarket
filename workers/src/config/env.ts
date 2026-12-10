@@ -2,6 +2,7 @@ import {
   DEFAULT_DEVNET_USDC_MINT,
   DEFAULT_PROGRAM_ID,
   DEFAULT_PYTH_BTC_USD_FEED,
+  DEFAULT_PYTH_SOL_USD_FEED,
   isValidSolanaAddress,
   normalizeCluster,
   type SolanaCluster,
@@ -45,6 +46,7 @@ export interface WorkerConfig {
   programId: string;
   usdcMint: string;
   pythBtcUsdFeed: string;
+  pythSolUsdFeed: string;
   authorityKeypairRaw: string | null;
   keeperKeypairRaw: string | null;
   guardianKeypairRaw: string | null;
@@ -240,6 +242,11 @@ export function loadWorkerConfig(
       env.PYTH_BTC_USD_FEED,
       DEFAULT_PYTH_BTC_USD_FEED,
       "PYTH_BTC_USD_FEED",
+    ),
+    pythSolUsdFeed: parseSolanaPubkey(
+      env.PYTH_SOL_USD_FEED,
+      DEFAULT_PYTH_SOL_USD_FEED,
+      "PYTH_SOL_USD_FEED",
     ),
     authorityKeypairRaw,
     keeperKeypairRaw,

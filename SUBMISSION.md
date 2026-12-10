@@ -14,6 +14,7 @@
 - **Solana Devnet Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
 - **Devnet Mock SPL USDC Mint (`6` decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU` ([Solscan Devnet](https://solscan.io/account/29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU?cluster=devnet))
 - **Pyth BTC/USD Feed (`PriceUpdateV2`):** `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` ([Solscan Devnet](https://solscan.io/account/4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo?cluster=devnet))
+- **Pyth SOL/USD Feed (`PriceUpdateV2`):** `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` ([Solscan Devnet](https://solscan.io/account/7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE?cluster=devnet))
 - **Live Devnet Operator Key (Shared Across Phase-0 Roles):** `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`
 - **Live Verification Ledger:** [`DEPLOY-DEVNET.md`](./DEPLOY-DEVNET.md)
 

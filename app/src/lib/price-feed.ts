@@ -116,16 +116,18 @@ export function buildSimulatedCandles(params: {
 }
 
 async function fetchCoinbaseCandles(
+  symbol: string,
   interval: CandleInterval,
   limit: number,
   timeoutMs = 2500,
 ): Promise<OhlcCandle[] | null> {
   const granularity = INTERVAL_SECONDS[interval];
+  const pair = symbol.toUpperCase() === "SOL" ? "SOL-USD" : "BTC-USD";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(
-      `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=${granularity}`,
+      `https://api.exchange.coinbase.com/products/${pair}/candles?granularity=${granularity}`,
       {
         signal: controller.signal,
         headers: { accept: "application/json", "user-agent": "AgenticMarket/1.1" },
@@ -159,16 +161,19 @@ async function fetchCoinbaseCandles(
 }
 
 async function fetchKrakenCandles(
+  symbol: string,
   interval: CandleInterval,
   limit: number,
   timeoutMs = 2500,
 ): Promise<OhlcCandle[] | null> {
   const krakenInterval = interval === "1m" ? 1 : interval === "5m" ? 5 : 15;
+  const isSol = symbol.toUpperCase() === "SOL";
+  const krakenPair = isSol ? "SOLUSD" : "XBTUSD";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(
-      `https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=${krakenInterval}`,
+      `https://api.kraken.com/0/public/OHLC?pair=${krakenPair}&interval=${krakenInterval}`,
       {
         signal: controller.signal,
         headers: { accept: "application/json" },
@@ -178,7 +183,9 @@ async function fetchKrakenCandles(
     const json = (await res.json()) as {
       result?: Record<string, Array<[number, string, string, string, string]>>;
     };
-    const rows = json.result?.XXBTZUSD ?? json.result?.XBTUSD;
+    const rows = isSol
+      ? (json.result?.SOLUSD ?? Object.values(json.result ?? {}).find((v) => Array.isArray(v)))
+      : (json.result?.XXBTZUSD ?? json.result?.XBTUSD);
     if (!Array.isArray(rows) || rows.length === 0) return null;
 
     const dedup = new Map<number, OhlcCandle>();
@@ -226,8 +233,8 @@ export async function fetchMarketPriceFeed(params: {
       source = "live-market";
     } else {
       const live =
-        (await fetchCoinbaseCandles(params.interval, limit, 1500)) ??
-        (await fetchKrakenCandles(params.interval, limit, 1500));
+        (await fetchCoinbaseCandles(params.symbol, params.interval, limit, 1500)) ??
+        (await fetchKrakenCandles(params.symbol, params.interval, limit, 1500));
       if (live && live.length >= 2) {
         candles = live;
         source = "live-market";

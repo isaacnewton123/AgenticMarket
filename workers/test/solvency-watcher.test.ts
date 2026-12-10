@@ -4,6 +4,7 @@ import {
   type DecodedConfig,
   type DecodedMarket,
   PYTH_BTC_USD_FEED_ID_HEX,
+  ZERO_FEED_ID_HEX,
 } from "../../app/src/solana/program.ts";
 import { evaluateSolvencyState } from "../src/services/solvency-watcher.ts";
 
@@ -19,6 +20,7 @@ function makeConfig(overrides?: Partial<DecodedConfig>): DecodedConfig {
     usdcMint: "29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU",
     vaultTokenAccount: Keypair.generate().publicKey.toBase58(),
     pythBtcFeedIdHex: PYTH_BTC_USD_FEED_ID_HEX,
+    pythSolFeedIdHex: ZERO_FEED_ID_HEX,
     vaultBalanceUnits: 1_000_000_000n,
     bondBalanceUnits: 10_000_000n,
     totalFeesCollectedUnits: 250_000n,
@@ -92,6 +94,7 @@ function makeMarket(overrides?: Partial<DecodedMarket>): DecodedMarket {
     arbitrated: false,
     swept: false,
     bump: 255,
+    feedIdHex: ZERO_FEED_ID_HEX,
     evidenceHash: "",
     counterEvidenceHash: "",
     ...overrides,

@@ -68,18 +68,18 @@ async function HeroOrderBoard() {
     },
     {
       id: null as string | null,
-      category: "macro" as MarketCategory,
-      iconKey: "btc" as MarketIconKey,
+      category: "crypto" as MarketCategory,
+      iconKey: "sol" as MarketIconKey,
       imageUrl: undefined as string | undefined,
-      marketType: 1,
-      title: "Will BTC close higher over the next 4 hours?",
+      marketType: 0,
+      title: "Will SOL be above $59.00 in 1 hour?",
       outcomes: ["UP", "DOWN"] as [string, string],
       spotPrices: ["580000000", "420000000"] as [PriceScaleString, PriceScaleString],
       sparkline: [55, 54, 56.5, 58],
       yesCents: "58¢",
       noCents: "42¢",
       yesWidth: 58,
-      vol: "4-Hour",
+      vol: "Hourly",
     },
     {
       id: null as string | null,
@@ -225,11 +225,11 @@ export default function LandingPage() {
             <div className="flex w-full flex-col items-center gap-5 text-center sm:gap-7">
               <div className="brutal-hero-item brutal-sticker inline-flex w-fit max-w-full -rotate-1 items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.1em] text-black shadow-brutal-sm whitespace-nowrap">
                 <span className="h-2 w-2 shrink-0 rounded-full border border-black bg-chart-4" />
-                <span>Bitcoin &amp; Event Markets</span>
+                <span>Bitcoin, Solana &amp; Event Markets</span>
               </div>
 
               <h1 className="brutal-hero-item max-w-3xl font-heading text-3xl leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl lg:leading-[1.05]">
-                Guess if Bitcoin goes up or down.{" "}
+                Guess if Bitcoin or Solana goes up or down.{" "}
                 <span className="inline-block -rotate-2 rounded-base border-2 border-border bg-chart-3 px-2.5 text-black shadow-shadow sm:px-3">
                   Your AI
                 </span>{" "}

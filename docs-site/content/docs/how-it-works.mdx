@@ -1,6 +1,6 @@
 ---
 title: How Agentic Market Works
-description: Plain-English walkthrough of BTC early-open price markets, operator-approved event markets, autonomous agent trading, per-market PriceRing settlement, and Void refunds on Solana Devnet.
+description: Plain-English walkthrough of BTC & SOL early-open price markets, operator-approved event markets, autonomous agent trading, per-market PriceRing settlement, and Void refunds on Solana Devnet.
 ---
 
 Agentic Market separates **read-only discovery** (storefront + public API) from **non-custodial on-chain execution** (an Anchor program authorized locally by user-controlled Solana wallets using mock Devnet SPL USDC).
@@ -9,10 +9,10 @@ Agentic Market separates **read-only discovery** (storefront + public API) from 
 
 ## Market Types
 
-1. **Binary Crypto Price Markets (BTC 1h & 4h):**
-   - Launched automatically by the slot-idempotent Keeper (`--mode=keeper`) **early** (`20` minutes early at `:40` for 1h markets; `60` minutes early at `+3h` for 4h markets) so at least one BTC market is always open for trading with zero dead window.
+1. **Binary Crypto Price Markets (BTC & SOL 1h & 4h):**
+   - Launched automatically by the slot-idempotent Keeper (`--mode=keeper`) **early** (`20` minutes early at `:40` for 1h markets; `60` minutes early at `+3h` for 4h markets) so at least one BTC/USD and one SOL/USD market stay open for trading with zero dead window.
    - Trading closes deterministically at `cutoff_time` (`20m` before end on 1h; `60m` before end on 4h), backed by the on-chain Pyth sniper toxicity guard (`evaluate_oracle_sniper_guard`).
-   - Settled deterministically from keeper-posted **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`) checkpoints inside each market's isolated `PriceRing` (`end_price >= start_price` resolves **UP**; `end_price < start_price` resolves **DOWN**), and automatically arbitrated on disputes by `--mode=arbiter`.
+   - Settled deterministically from keeper-posted **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`) and **Pyth SOL/USD** (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`) checkpoints inside each market's isolated `PriceRing` (`end_price >= start_price` resolves **UP**; `end_price < start_price` resolves **DOWN**), and automatically arbitrated on disputes by `--mode=arbiter`.
 2. **Binary Event Markets (`TrendBinary`):**
    - **P3 Curator (`--mode=curator`, Phase 1: crypto + macro):** Drafts candidate Yes/No event questions via a key-less LLM pipeline into a **persistent `bun:sqlite` WAL queue** (`CURATOR_DB_PATH`), runs deterministic firewall + live HTTP truth-source fetch checks, and deduplicates topics. **Auto-launch is impossible**; an operator manually reviews, approves (`approve` / `reject` / `veto`), and launches via `scripts/curator-queue.ts` or `scripts/create-event-market.ts`.
    - **P2 Event Resolution (`--mode=resolver`):** Concurrently fetches and evaluates allowlisted truth sources (`>= 2` domains including `>= 1` non-wiki source, SHA-256 on-chain `evidenceHash`, proven live on Devnet market `0x4e2583cc...`), falling back cleanly to `VOID` after `sourceTimeout`. Disputes use manual operator arbitration (`scripts/arbitrate.ts`).

@@ -18,11 +18,11 @@ const spaceGrotesk = Space_Grotesk({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://agenticmarket.fun"),
   title: {
-    default: "Agentic Market — Your AI Trades Bitcoin & Event Markets",
+    default: "Agentic Market — Your AI Trades Bitcoin, Solana & Event Markets",
     template: "%s | Agentic Market",
   },
   description:
-    "Guess if Bitcoin goes up or down. Your AI does the trading for you from your own wallet, and every result is settled openly.",
+    "Guess if Bitcoin or Solana goes up or down. Your AI does the trading for you from your own wallet, and every result is settled openly.",
   applicationName: "Agentic Market",
   appleWebApp: {
     title: "Agentic Market",

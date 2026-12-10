@@ -41,8 +41,10 @@ import {
   type MarketKeyJson,
 } from "../lib/tx-builder.ts";
 import {
+  type DecodedConfig,
   decodeMarketAccount,
   deriveMarketPda,
+  inferPriceAssetFromFeedIdHex,
   isValidMarketIdHex,
   isValidSolanaAddress,
   MAX_EVIDENCE_LEN,
@@ -50,7 +52,10 @@ import {
   OUTCOME_NONE,
   OUTCOME_UP,
   PAUSE_EXPIRY_SEC,
+  PYTH_SOL_USD_FEED_ID_HEX,
   parsePythPriceUpdateV2,
+  resolveMarketFeedIdHex,
+  ZERO_FEED_ID_HEX,
 } from "../solana/program.ts";
 
 export class ReadLayerError extends Error {
@@ -110,6 +115,33 @@ export class ReadLayerService {
         { [field]: address },
       );
     }
+  }
+
+  private resolvePythFeedSpec(
+    feedIdHex: string | undefined,
+    decodedConfig?: DecodedConfig | null,
+    fallbackAssetSymbol?: string,
+  ): { asset: "BTC" | "SOL"; feedAccount: string; feedIdHex: `0x${string}` } {
+    const inferred =
+      feedIdHex && feedIdHex.toLowerCase() !== ZERO_FEED_ID_HEX
+        ? inferPriceAssetFromFeedIdHex(feedIdHex, decodedConfig)
+        : fallbackAssetSymbol?.toUpperCase() === "SOL"
+          ? "SOL"
+          : "BTC";
+    if (inferred === "SOL") {
+      const cfgSol = decodedConfig?.pythSolFeedIdHex;
+      return {
+        asset: "SOL",
+        feedAccount: this.config.pythSolUsdFeed,
+        feedIdHex:
+          cfgSol && cfgSol.toLowerCase() !== ZERO_FEED_ID_HEX ? cfgSol : PYTH_SOL_USD_FEED_ID_HEX,
+      };
+    }
+    return {
+      asset: "BTC",
+      feedAccount: this.config.pythBtcUsdFeed,
+      feedIdHex: resolveMarketFeedIdHex(feedIdHex, decodedConfig),
+    };
   }
 
   private assertValidMarketId(marketId: string): void {
@@ -181,7 +213,7 @@ export class ReadLayerService {
           startPrice: startPrice8.toString(),
           rulesHash: decoded.rulesHash,
         };
-        const defaults = buildDefaultTitleAndRules(marketKey);
+        const defaults = buildDefaultTitleAndRules(marketKey, decoded.feedIdHex);
         const spot = spotPricesBinary(decoded.reserveUpUnits, decoded.reserveDownUnits);
         const nowSec = Math.floor(Date.now() / 1000);
         const twap0 = computeLiveTwap0(decoded, nowSec);
@@ -481,6 +513,7 @@ export class ReadLayerService {
     const remainingQuotaUnits = maxPos > currentBasis ? maxPos - currentBasis : 0n;
 
     let surgeFeeBps = 0n;
+    let quoteFeedAccount: string | null = null;
     if (params.action === "buy") {
       if (inputUnits < MIN_TRADE_AMOUNT) {
         throw new ReadLayerError(
@@ -503,13 +536,24 @@ export class ReadLayerService {
         );
       }
 
+      const priceFeedSpec = this.resolvePythFeedSpec(
+        snapshot.market.feedIdHex,
+        snapshot.config,
+        market.assetSymbol,
+      );
+      const resolvedFeedAccount =
+        market.marketKey.marketType <= 1 ? priceFeedSpec.feedAccount : null;
       if (market.marketKey.marketType <= 1 && snapshot.market.startPrice > 0n) {
         const pythInfo = await this.client
-          .getAccountInfo(this.config.pythBtcUsdFeed)
+          .getAccountInfo(priceFeedSpec.feedAccount)
           .catch(() => null);
         if (pythInfo) {
           try {
-            const pyth = parsePythPriceUpdateV2(pythInfo.data, pythInfo.owner.toBase58());
+            const pyth = parsePythPriceUpdateV2(
+              pythInfo.data,
+              pythInfo.owner.toBase58(),
+              priceFeedSpec.feedIdHex,
+            );
             const maxStale = Math.max(
               snapshot.config.feedMaxStalenessSec,
               snapshot.config.priceHeartbeatSecs * 2,
@@ -533,7 +577,7 @@ export class ReadLayerService {
                 throw new ReadLayerError(
                   422,
                   "ORACLE_PRICE_DIVERGENCE",
-                  "Pool odds lag live Pyth BTC/USD fair probability beyond the 25% sniper circuit breaker.",
+                  `Pool odds lag live Pyth ${priceFeedSpec.asset}/USD fair probability beyond the 25% sniper circuit breaker.`,
                   {
                     lagBps: Number(guard.lagBps),
                     fairProbBps: Number(guard.fairProbBps),
@@ -548,6 +592,7 @@ export class ReadLayerService {
           }
         }
       }
+      quoteFeedAccount = resolvedFeedAccount;
     } else {
       if (params.address && snapshot.position !== null && inputUnits > heldShares) {
         throw new ReadLayerError(
@@ -662,6 +707,11 @@ export class ReadLayerService {
         blockingReasons,
       },
       _marketKey: market.marketKey,
+      _pythFeedAccount:
+        params.action === "buy" && market.marketKey.marketType <= 1
+          ? (quoteFeedAccount ??
+            this.resolvePythFeedSpec(undefined, undefined, market.assetSymbol).feedAccount)
+          : null,
     };
   }
 
@@ -736,7 +786,8 @@ export class ReadLayerService {
       side: q.side,
       inputUnits,
       minOutUnits,
-      pythPriceUpdate: q._marketKey.marketType <= 1 ? this.config.pythBtcUsdFeed : null,
+      pythPriceUpdate:
+        q._marketKey.marketType <= 1 ? (q._pythFeedAccount ?? this.config.pythBtcUsdFeed) : null,
       recentBlockhash: recentBlockhash.blockhash,
     });
 
@@ -1306,11 +1357,16 @@ export class ReadLayerService {
     }
 
     const targetPrice = truncatePrice8ToNumber(BigInt(market.marketKey.startPrice));
-    const anchorUsd = await fetchLivePythSpotUsd(this.client, this.config.pythBtcUsdFeed);
+    const feedSpec = this.resolvePythFeedSpec(undefined, undefined, market.assetSymbol);
+    const anchorUsd = await fetchLivePythSpotUsd(
+      this.client,
+      feedSpec.feedAccount,
+      feedSpec.feedIdHex,
+    );
     return fetchMarketPriceFeed({
       chainId: this.config.chainId,
       marketId: market.marketId,
-      symbol: market.assetSymbol ?? "BTC",
+      symbol: market.assetSymbol ?? feedSpec.asset,
       targetPrice,
       anchorPrice: anchorUsd ?? targetPrice,
       interval: params.interval ?? "1m",

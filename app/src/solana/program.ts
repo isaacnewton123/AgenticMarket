@@ -16,9 +16,13 @@ export const EVENT_CODER = new BorshEventCoder(AGENTIC_MARKET_IDL);
 export const DEFAULT_PROGRAM_ID = "6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP";
 export const DEFAULT_DEVNET_USDC_MINT = "29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU";
 export const DEFAULT_PYTH_BTC_USD_FEED = "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo";
+export const DEFAULT_PYTH_SOL_USD_FEED = "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE";
 export const PYTH_RECEIVER_PROGRAM_ID = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ";
 export const PYTH_BTC_USD_FEED_ID_HEX =
   "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43";
+export const PYTH_SOL_USD_FEED_ID_HEX =
+  "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
+export const ZERO_FEED_ID_HEX: `0x${string}` = `0x${"0".repeat(64)}`;
 
 export const PYTH_PRICE_UPDATE_V2_DISCRIMINATOR = Uint8Array.from([
   34, 241, 35, 99, 157, 126, 244, 205,
@@ -72,6 +76,7 @@ export interface DecodedConfig {
   usdcMint: string;
   vaultTokenAccount: string;
   pythBtcFeedIdHex: `0x${string}`;
+  pythSolFeedIdHex: `0x${string}`;
   vaultBalanceUnits: bigint;
   bondBalanceUnits: bigint;
   totalFeesCollectedUnits: bigint;
@@ -141,6 +146,7 @@ export interface DecodedMarket {
   arbitrated: boolean;
   swept: boolean;
   bump: number;
+  feedIdHex: `0x${string}`;
   evidenceHash: string;
   counterEvidenceHash: string;
 }
@@ -463,6 +469,9 @@ export function decodeConfigAccount(address: string, data: Uint8Array): DecodedC
     usdcMint: (raw.usdc_mint as PublicKey).toBase58(),
     vaultTokenAccount: (raw.vault_token_account as PublicKey).toBase58(),
     pythBtcFeedIdHex: bytesToHex(raw.pyth_btc_feed_id as number[]),
+    pythSolFeedIdHex: Array.isArray(raw.pyth_sol_feed_id)
+      ? bytesToHex(raw.pyth_sol_feed_id as number[])
+      : ZERO_FEED_ID_HEX,
     vaultBalanceUnits: toBigIntVal(raw.vault_balance),
     bondBalanceUnits: toBigIntVal(raw.bond_balance),
     totalFeesCollectedUnits: toBigIntVal(raw.total_fees_collected),
@@ -537,6 +546,7 @@ export function decodeMarketAccount(address: string, data: Uint8Array): DecodedM
     arbitrated: Boolean(raw.arbitrated),
     swept: Boolean(raw.swept),
     bump: Number(raw.bump),
+    feedIdHex: Array.isArray(raw.feed_id) ? bytesToHex(raw.feed_id as number[]) : ZERO_FEED_ID_HEX,
     evidenceHash: String(raw.evidence_hash ?? ""),
     counterEvidenceHash: String(raw.counter_evidence_hash ?? ""),
   };
@@ -1209,6 +1219,77 @@ export function buildUpdateRolesInstruction(params: {
         resolver: params.resolver ? new PublicKey(params.resolver) : null,
         arbiter: params.arbiter ? new PublicKey(params.arbiter) : null,
         guardian: params.guardian ? new PublicKey(params.guardian) : null,
+      },
+    },
+    [
+      { name: "authority", pubkey: params.authority, isSigner: true, isWritable: false },
+      { name: "config", pubkey: configPda, isSigner: false, isWritable: true },
+    ],
+  );
+}
+
+export type PriceMarketAsset = "BTC" | "SOL";
+
+/**
+ * Resolve the effective Pyth feed ID hex string for a decoded Market (mapping legacy all-zero
+ * pre-SOL Market bytes back to Config.pyth_btc_feed_id).
+ */
+export function resolveMarketFeedIdHex(
+  feedIdHex: string | undefined,
+  config?: Pick<DecodedConfig, "pythBtcFeedIdHex" | "pythSolFeedIdHex"> | null,
+): `0x${string}` {
+  const normalized = feedIdHex?.toLowerCase();
+  if (!normalized || normalized === ZERO_FEED_ID_HEX) {
+    return config?.pythBtcFeedIdHex ?? PYTH_BTC_USD_FEED_ID_HEX;
+  }
+  return normalized as `0x${string}`;
+}
+
+export function inferPriceAssetFromFeedIdHex(
+  feedIdHex: string | undefined,
+  config?: Pick<DecodedConfig, "pythBtcFeedIdHex" | "pythSolFeedIdHex"> | null,
+): PriceMarketAsset {
+  const resolved = resolveMarketFeedIdHex(feedIdHex, config).toLowerCase();
+  const solHex = (config?.pythSolFeedIdHex ?? PYTH_SOL_USD_FEED_ID_HEX).toLowerCase();
+  if (
+    resolved === PYTH_SOL_USD_FEED_ID_HEX.toLowerCase() ||
+    (solHex !== ZERO_FEED_ID_HEX && resolved === solHex)
+  ) {
+    return "SOL";
+  }
+  return "BTC";
+}
+
+function hex32ToByteArray(hex: string): number[] {
+  const clean = hex.replace(/^0x/i, "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(clean)) {
+    throw new Error(`Invalid 32-byte hex feed ID: ${hex}`);
+  }
+  return Array.from(Buffer.from(clean, "hex"));
+}
+
+export function buildUpdatePriceFeedsInstruction(params: {
+  programId?: string;
+  authority: string | PublicKey;
+  pythBtcFeedIdHex?: string | null;
+  pythSolFeedIdHex?: string | null;
+}) {
+  if (!params.pythBtcFeedIdHex && !params.pythSolFeedIdHex) {
+    throw new Error("UpdatePriceFeeds requires at least one feed ID (BTC or SOL).");
+  }
+  const programId = params.programId ?? DEFAULT_PROGRAM_ID;
+  const configPda = deriveConfigPda(programId);
+  return buildInstruction(
+    programId,
+    "update_price_feeds",
+    {
+      params: {
+        pyth_btc_feed_id: params.pythBtcFeedIdHex
+          ? hex32ToByteArray(params.pythBtcFeedIdHex)
+          : null,
+        pyth_sol_feed_id: params.pythSolFeedIdHex
+          ? hex32ToByteArray(params.pythSolFeedIdHex)
+          : null,
       },
     },
     [

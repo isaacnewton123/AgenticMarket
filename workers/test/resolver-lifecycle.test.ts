@@ -146,7 +146,7 @@ async function createSimulatedChain(params: {
     vault_bump: 254,
     event_seq: new BN(1),
     guardian: params.authority,
-    _reserved: new Array(32).fill(0),
+    pyth_sol_feed_id: new Array(32).fill(0),
   });
   accounts.set(configPda.toBase58(), { data: configBuf, owner: programPk });
 
@@ -275,7 +275,8 @@ async function createSimulatedChain(params: {
       arbitrated: false,
       swept: false,
       bump: 255,
-      _reserved: new Array(64).fill(0),
+      feed_id: new Array(32).fill(0),
+      _reserved: new Array(32).fill(0),
       evidence_hash: "",
       counter_evidence_hash: "",
     });

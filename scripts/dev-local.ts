@@ -184,6 +184,8 @@ async function main() {
   const programId = process.env.PROGRAM_ID?.trim() || DEVNET_PROGRAM_ID;
   const usdcMint = process.env.USDC_MINT?.trim() || DEVNET_USDC_MINT;
   const pythFeed = process.env.PYTH_BTC_USD_FEED?.trim() || DEVNET_PYTH_FEED;
+  const pythSolFeed =
+    process.env.PYTH_SOL_USD_FEED?.trim() || "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE";
 
   if (!existsSync(resolve(APP_DIR, "src/solana/idl/agentic_market.json"))) {
     throw new Error(
@@ -200,6 +202,7 @@ async function main() {
     PROGRAM_ID: programId,
     USDC_MINT: usdcMint,
     PYTH_BTC_USD_FEED: pythFeed,
+    PYTH_SOL_USD_FEED: pythSolFeed,
     INDEXER_ENABLED: "true",
     HOST: "127.0.0.1",
     PORT: String(opts.apiPort),
@@ -289,6 +292,7 @@ async function main() {
         NEXT_PUBLIC_PROGRAM_ID: programId,
         NEXT_PUBLIC_USDC_MINT: usdcMint,
         NEXT_PUBLIC_PYTH_BTC_USD_FEED: pythFeed,
+        NEXT_PUBLIC_PYTH_SOL_USD_FEED: pythSolFeed,
       },
       stdout: "inherit",
       stderr: "inherit",

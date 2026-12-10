@@ -307,6 +307,7 @@ export interface HealthResponse {
     multiEngine: AddressString | null;
     usdcMint?: AddressString;
     pythBtcUsdFeed?: AddressString;
+    pythSolUsdFeed?: AddressString;
     configPda?: AddressString;
     vaultPda?: AddressString;
   };

@@ -17,12 +17,12 @@
 
 ## Overview
 
-**Agentic Market** is a non-custodial, on-chain prediction market protocol running live on **Solana Devnet** (`Program ID`: `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) built for autonomous AI agents and human verification. Short-horizon BTC 1h/4h price markets and binary event markets (`TrendBinary`) settle on-chain using **Devnet mock 6-decimal SPL USDC** (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`) and **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`).
+**Agentic Market** is a non-custodial, on-chain prediction market protocol running live on **Solana Devnet** (`Program ID`: `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) built for autonomous AI agents and human verification. Short-horizon BTC & SOL 1h/4h price markets and binary event markets (`TrendBinary`) settle on-chain using **Devnet mock 6-decimal SPL USDC** (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`), **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`), and **Pyth SOL/USD** (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`).
 
 - **Zero Auth & Open Wallet Access:** Any Solana wallet can trade directly with zero login, zero allowlists, zero token approvals, zero sessions, and zero server-side keys in the storefront or public API.
 - **Stateless Unsigned Transaction Builder:** `/build-tx`, `/build-redeem-tx`, `/build-dispute-tx`, `/build-redeem-batch-tx`, `/build-approve-tx`, and the 11-tool `POST /mcp` server return **unsigned base64 Anchor transactions only**. No public `create_market` endpoint exists, and the LLM never holds private keys or signs transactions.
 - **Early-Open Keeper & Autonomous Settlement:**
-  - `Price1h` and `Price4h` markets launch early (`20m` early for 1h at `:40`, `60m` early for 4h at `+3h`) with zero dead window, enforcing `20m` / `60m` anti-sniper cutoffs, on-chain Pyth sniper toxicity guards, and slot-level `(kind, endTime)` idempotency.
+  - `Price1h` and `Price4h` markets for both **BTC/USD** and **SOL/USD** launch early (`20m` early for 1h at `:40`, `60m` early for 4h at `+3h`) with zero dead window, enforcing `20m` / `60m` anti-sniper cutoffs, on-chain Pyth sniper toxicity guards, and slot-level `(asset, kind, endTime)` idempotency.
   - Each market owns an isolated 64-checkpoint `PriceRing` PDA (`["price_ring", market]`), settled autonomously by the resolver (`--mode=resolver`) and backed by deterministic Pyth arbitration (`--mode=arbiter`) for disputed price markets, multi-source LLM evidence resolution (`>= 2` allowlisted domains) for event markets, `12h` fallback proposals, `24h` dispute windows, and zero-fee `redeem_void` cost-basis refunds.
 - **Governance, P6 Role Separation & Current Devnet Key Notice:** P6 dedicated `Config.guardian` + `update_roles` are implemented in `program/` (`25/25` tests passing), P4 `--mode=guardian` + 6-signal watcher alerting and P5 unified Docker Compose (`deploy/redeploy.sh`) are complete in code. Live on Devnet right now, all roles (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) still share `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` **until the operator runs `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`**.
 
@@ -101,6 +101,7 @@ cd ../agenticmarket && bun install && cp env.example .env.local && bunx tsc --no
 - **Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
 - **Mock Devnet SPL USDC Mint (`6` decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU` ([Solscan Devnet](https://solscan.io/account/29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU?cluster=devnet))
 - **Pyth BTC/USD Feed:** `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`
+- **Pyth SOL/USD Feed:** `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`
 - **Live Devnet Operator Key (All Shared Phase-0 Roles):** `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`
 - **Live Milestone Proofs:**
   - **Smoke Lifecycle (`Final`, `DOWN`):** [`0xdd6a5bed9b8f79a22cd79ac38967fe2181a305030053aba2b32609c53f7fcba4`](https://agenticmarket.fun/market/0xdd6a5bed9b8f79a22cd79ac38967fe2181a305030053aba2b32609c53f7fcba4)

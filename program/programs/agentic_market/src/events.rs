@@ -212,3 +212,13 @@ pub struct RolesUpdatedEvent {
     pub guardian: Pubkey,
     pub timestamp: i64,
 }
+
+/// Emitted when configured Pyth price feed IDs (`BTC/USD`, `SOL/USD`) are updated by Config.authority.
+#[event]
+pub struct PriceFeedsUpdatedEvent {
+    pub seq: u64,
+    pub authority: Pubkey,
+    pub pyth_btc_feed_id: [u8; 32],
+    pub pyth_sol_feed_id: [u8; 32],
+    pub timestamp: i64,
+}

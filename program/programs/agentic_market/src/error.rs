@@ -63,7 +63,7 @@ pub enum ErrorCode {
     #[msg("Pyth price update is not fully Wormhole-verified")]
     PythNotFullyVerified,
 
-    #[msg("Pyth feed_id does not match configured BTC/USD feed")]
+    #[msg("Pyth feed_id does not match configured oracle feed")]
     PythFeedMismatch,
 
     #[msg("Pyth price update exceeds maximum staleness")]

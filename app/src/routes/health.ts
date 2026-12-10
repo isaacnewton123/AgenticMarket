@@ -42,6 +42,7 @@ export function createHealthRoutes(deps: {
             programId: deps.config.programId,
             usdcMint: deps.config.usdcMint,
             pythBtcUsdFeed: deps.config.pythBtcUsdFeed,
+            pythSolUsdFeed: deps.config.pythSolUsdFeed,
             configPda,
             vaultPda,
           },

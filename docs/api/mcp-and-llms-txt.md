@@ -27,7 +27,7 @@ Every tool strictly inspects chain state or builds **unsigned base64 Anchor tran
 
 Generated live on every request (`Cache-Control: public, max-age=300`) exposing:
 - Active Solana cluster (`devnet` / `localnet` / `mainnet-beta`)
-- Canonical `PROGRAM_ID` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), `Config` PDA, `Vault` PDA, SPL USDC Mint (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`), and Pyth BTC/USD Feed (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`)
+- Canonical `PROGRAM_ID` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`), `Config` PDA, `Vault` PDA, SPL USDC Mint (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`), Pyth BTC/USD Feed (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`), and Pyth SOL/USD Feed (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`)
 - Open permissionless trading notice (zero allowlist gating)
 - Full REST endpoint (including `GET /api/v1/rules/:rulesHash`), `build_create_ata_tx`, and MCP Quickstart directory.
 

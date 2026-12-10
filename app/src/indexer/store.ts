@@ -7,6 +7,7 @@ import {
   spotPricesBinary,
 } from "../lib/math.ts";
 import type { MarketKeyJson } from "../lib/tx-builder.ts";
+import { inferPriceAssetFromFeedIdHex } from "../solana/program.ts";
 
 export type MarketStatusLabel =
   | "active"
@@ -250,9 +251,10 @@ function formatPrice8(price: bigint): string {
 export function defaultIconKeyForCategory(
   category: MarketCategory,
   marketType: number,
+  feedIdHex?: string,
 ): MarketIconKey {
   if (marketType === MARKET_TYPE_PRICE_BTC_1H || marketType === MARKET_TYPE_PRICE_BTC_4H) {
-    return "btc";
+    return inferPriceAssetFromFeedIdHex(feedIdHex) === "SOL" ? "sol" : "btc";
   }
   switch (category) {
     case "crypto":
@@ -330,7 +332,10 @@ export const DEFAULT_TREND_METADATA_CATALOG: Readonly<Record<string, MarketMetad
   },
 };
 
-export function buildDefaultTitleAndRules(key: MarketKeyJson): {
+export function buildDefaultTitleAndRules(
+  key: MarketKeyJson,
+  feedIdHex?: string,
+): {
   title: string;
   category: MarketCategory;
   iconKey: MarketIconKey;
@@ -340,26 +345,29 @@ export function buildDefaultTitleAndRules(key: MarketKeyJson): {
   rules: MarketRulesJson;
 } {
   if (key.marketType === MARKET_TYPE_PRICE_BTC_1H || key.marketType === MARKET_TYPE_PRICE_BTC_4H) {
+    const asset = inferPriceAssetFromFeedIdHex(feedIdHex);
+    const isSol = asset === "SOL";
     const startPriceStr = formatPrice8(BigInt(key.startPrice));
     const endIso = new Date(key.estimatedEndTime * 1000).toISOString().slice(11, 16);
     const endWindowStr = formatUtcMonthDayTime(key.estimatedEndTime);
     const timeoutHuman = formatDurationHuman(key.sourceTimeout);
-    const title = `Will BTC be above ${startPriceStr} at ${endIso} UTC?`;
+    const title = `Will ${asset} be above ${startPriceStr} at ${endIso} UTC?`;
+    const feedSlug = isSol ? "crypto-sol-usd" : "crypto-btc-usd";
     return {
       title,
       category: "crypto",
-      iconKey: "btc",
-      assetSymbol: "BTC",
+      iconKey: isSol ? "sol" : "btc",
+      assetSymbol: asset,
       outcomes: ["UP", "DOWN"],
       rules: {
         version: "1.0",
         question: title,
         outcomes: ["UP", "DOWN"],
-        truthSources: ["https://pyth.network/price-feeds/crypto-btc-usd"],
-        resolutionLogic: `Resolves UP if the bracketing Pyth BTC/USD price checkpoint at ${endWindowStr} is at or above ${startPriceStr}; otherwise resolves DOWN.`,
+        truthSources: [`https://pyth.network/price-feeds/${feedSlug}`],
+        resolutionLogic: `Resolves UP if the bracketing Pyth ${asset}/USD price checkpoint at ${endWindowStr} is at or above ${startPriceStr}; otherwise resolves DOWN.`,
         tieRule: "Exact tie at the target price resolves UP.",
         voidConditions: [
-          `Pyth BTC/USD checkpoints missing or stale past 2x heartbeat or ${timeoutHuman} fallback timeout`,
+          `Pyth ${asset}/USD checkpoints missing or stale past 2x heartbeat or ${timeoutHuman} fallback timeout`,
           "Emergency protocol pause followed by Rapid Void or 72-hour pause expiry",
         ],
       },

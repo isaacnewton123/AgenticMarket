@@ -29,7 +29,7 @@ During Solana **Devnet** testing, the `agentic_market` program (`6VAq5RGi5vANzas
 
 ## 3. Oracle & External Data Risk
 
-- **Price Markets (BTC 1h & 4h):** Depend on **Pyth Network** `PriceUpdateV2` BTC/USD feeds on Solana and keeper checkpoints posted into each market's per-market `PriceRing` PDA. Oracle latency, confidence spikes (`max_conf_bps`), staleness bounds (`2x heartbeat`), or feed halts can affect resolution timing.
+- **Price Markets (BTC & SOL 1h & 4h):** Depend on **Pyth Network** `PriceUpdateV2` BTC/USD and SOL/USD feeds on Solana and keeper checkpoints posted into each market's per-market `PriceRing` PDA. Oracle latency, confidence spikes (`max_conf_bps`), staleness bounds (`2x heartbeat`), or feed halts can affect resolution timing.
 - **Trend Markets:** Depend on whitelisted external truth sources, bonded proposals, and—when disputed—Arbiter adjudication. External publishers may revise scores, delay official rulings, or experience outages, potentially triggering a dispute (`24h` window) or `Void` timeout (`12h` fallback / `7d` arbiter dead-man switch).
 
 ---

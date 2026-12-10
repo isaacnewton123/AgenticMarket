@@ -134,8 +134,9 @@ pub fn handle_propose_outcome(
             .ok_or_else(|| error!(ErrorCode::MissingAccount))?;
         require_keys_eq!(ring.market, market_key, ErrorCode::InvalidMarketParams);
         require_keys_eq!(ring.config, config_key, ErrorCode::InvalidMarketParams);
+        let expected_feed_id = market.expected_feed_id(&ctx.accounts.config);
         require!(
-            ring.feed_id == ctx.accounts.config.pyth_btc_feed_id,
+            ring.feed_id == expected_feed_id,
             ErrorCode::PriceRingFeedMismatch
         );
 

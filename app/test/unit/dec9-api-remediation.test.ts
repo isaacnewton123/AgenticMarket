@@ -194,7 +194,7 @@ describe("Dec 9 Audit Remediation — Read Layer API, Quoting, Disputes, Validat
         vault_bump: 254,
         event_seq: new BN(2),
         guardian: authority,
-        _reserved: new Array(32).fill(0),
+        pyth_sol_feed_id: new Array(32).fill(0),
       }),
     });
 
@@ -254,7 +254,8 @@ describe("Dec 9 Audit Remediation — Read Layer API, Quoting, Disputes, Validat
         arbitrated: false,
         swept: false,
         bump: 255,
-        _reserved: new Array(64).fill(0),
+        feed_id: new Array(32).fill(0),
+        _reserved: new Array(32).fill(0),
         evidence_hash: "",
         counter_evidence_hash: "",
       }),
@@ -311,7 +312,8 @@ describe("Dec 9 Audit Remediation — Read Layer API, Quoting, Disputes, Validat
         arbitrated: false,
         swept: false,
         bump: 255,
-        _reserved: new Array(64).fill(0),
+        feed_id: new Array(32).fill(0),
+        _reserved: new Array(32).fill(0),
         evidence_hash: "QmInitialEvidence",
         counter_evidence_hash: "",
       }),
