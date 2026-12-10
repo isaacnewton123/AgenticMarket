@@ -9,6 +9,7 @@ import {
   type MarketStore,
   truncatePrice8ToNumber,
 } from "../indexer/store.ts";
+import { buildIndexedResolution } from "../indexer/sync.ts";
 import { RISK_AND_GOVERNANCE_DISCLOSURE } from "../lib/disclosures.ts";
 import {
   applySlippage,
@@ -216,7 +217,7 @@ export class ReadLayerService {
           frozenTwap0: decoded.frozenTwapUp > 0n ? decoded.frozenTwapUp : null,
           voidReason: statusCode === 6 ? (decoded.isRapidVoid ? 1 : 0) : null,
           sweptToVaultUnits: null,
-          resolution: null,
+          resolution: buildIndexedResolution(decoded),
           rules: defaults.rules,
           createdBlock: BigInt(slot),
           createdAt: decoded.startTime,
@@ -314,7 +315,7 @@ export class ReadLayerService {
       ],
       feeAccUnits: snapshot.market.feesCollectedUnits.toString(),
       pauseTime: snapshot.market.pauseTime,
-      resolution: market.resolution,
+      resolution: buildIndexedResolution(snapshot.market) ?? market.resolution,
       rules: market.rules,
       disclosure: RISK_AND_GOVERNANCE_DISCLOSURE,
     };

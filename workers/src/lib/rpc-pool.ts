@@ -8,6 +8,8 @@ import {
   sendAndConfirmTransaction,
   Transaction,
   TransactionInstruction,
+  TransactionMessage,
+  VersionedTransaction,
 } from "@solana/web3.js";
 import type { SerializedInstructionSpec } from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
@@ -29,6 +31,10 @@ export interface SolanaRpcPool {
     signers: readonly Keypair[],
     opts?: { simulateOnly?: boolean },
   ): Promise<{ signature: string; logs: string[] }>;
+  simulateUnsignedSpecs?(
+    specs: readonly SerializedInstructionSpec[],
+    feePayer: string,
+  ): Promise<{ ok: boolean; err: unknown; logs: string[]; unitsConsumed?: number }>;
 }
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -140,6 +146,31 @@ export function createSolanaRpcPool(endpointsInput: string[]): SolanaRpcPool {
           commitment: "confirmed",
         });
         return { signature, logs: [] };
+      });
+    },
+    simulateUnsignedSpecs: async (specs, feePayer) => {
+      return call(async (connection) => {
+        const payerKey = new PublicKey(feePayer);
+        const { blockhash } = await connection.getLatestBlockhash("confirmed");
+        const messageV0 = new TransactionMessage({
+          payerKey,
+          recentBlockhash: blockhash,
+          instructions: specs.map(specToInstruction),
+        }).compileToV0Message();
+        const vtx = new VersionedTransaction(messageV0);
+        const sim = await connection.simulateTransaction(vtx, {
+          sigVerify: false,
+          replaceRecentBlockhash: true,
+          commitment: "confirmed",
+        });
+        return {
+          ok: sim.value.err === null,
+          err: sim.value.err,
+          logs: sim.value.logs ?? [],
+          ...(sim.value.unitsConsumed !== undefined
+            ? { unitsConsumed: sim.value.unitsConsumed }
+            : {}),
+        };
       });
     },
   };

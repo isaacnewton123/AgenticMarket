@@ -5,6 +5,7 @@ import { PRICE_SCALE, spotPricesBinary } from "../lib/math.ts";
 import { computeLiveTwap0, marketStateToStatusCode, type SolanaReadClient } from "../lib/solana.ts";
 import type { MarketKeyJson } from "../lib/tx-builder.ts";
 import {
+  ARBITER_TIMEOUT_SEC,
   accountDiscriminatorBase58,
   BORSH_CODER,
   bytesToHex,
@@ -24,11 +25,40 @@ import {
   defaultIconKeyForCategory,
   type IndexedMarket,
   type IndexedRedemption,
+  type IndexedResolution,
   type IndexedTrade,
   type MarketMetadataOverride,
   type MarketRulesJson,
   type MarketStore,
 } from "./store.ts";
+
+const ZERO_PUBKEY = "11111111111111111111111111111111";
+
+export function buildIndexedResolution(decoded: DecodedMarket): IndexedResolution | null {
+  const hasProposal =
+    Boolean(decoded.proposer) && decoded.proposer !== ZERO_PUBKEY && decoded.proposedAt > 0;
+  if (!hasProposal) return null;
+  const disputeTime = decoded.disputeTime > 0 ? decoded.disputeTime : null;
+  return {
+    status: decoded.state.toLowerCase(),
+    proposer: decoded.proposer,
+    proposedOutcome: decoded.proposedOutcome,
+    proposalTime: decoded.proposedAt,
+    disputeDeadline: decoded.disputeDeadline,
+    disputer: decoded.disputer && decoded.disputer !== ZERO_PUBKEY ? decoded.disputer : null,
+    disputeTime,
+    arbiterDeadline: disputeTime !== null ? disputeTime + ARBITER_TIMEOUT_SEC : null,
+    arbitrated: Boolean(decoded.arbitrated),
+    arbiter: decoded.arbiter && decoded.arbiter !== ZERO_PUBKEY ? decoded.arbiter : null,
+    proposalBondUnits: (decoded.proposalBondUnits ?? 0n).toString(),
+    disputeBondUnits: (decoded.disputeBondUnits ?? 0n).toString(),
+    ruling: decoded.resolvedOutcome !== OUTCOME_NONE ? decoded.resolvedOutcome : null,
+    evidenceHash: decoded.evidenceHash,
+    counterEvidenceHash: decoded.counterEvidenceHash || null,
+    rulingHash: null,
+    isFallback: decoded.isFallbackProposal,
+  };
+}
 
 function toBigIntField(v: unknown): bigint {
   if (typeof v === "bigint") return v;
@@ -242,23 +272,7 @@ export class SolanaProgramIndexer {
     const twap0 = computeLiveTwap0(decoded, nowSec);
     const statusCode = marketStateToStatusCode(decoded.state);
 
-    const zeroPk = "11111111111111111111111111111111";
-    const hasProposal = decoded.proposer !== zeroPk && decoded.proposedAt > 0;
-    const resolution = hasProposal
-      ? {
-          status: decoded.state.toLowerCase(),
-          proposer: decoded.proposer,
-          proposedOutcome: decoded.proposedOutcome,
-          proposalTime: decoded.proposedAt,
-          disputeDeadline: decoded.disputeDeadline,
-          disputer: decoded.disputer !== zeroPk ? decoded.disputer : null,
-          ruling: decoded.resolvedOutcome !== OUTCOME_NONE ? decoded.resolvedOutcome : null,
-          evidenceHash: decoded.evidenceHash,
-          counterEvidenceHash: decoded.counterEvidenceHash || null,
-          rulingHash: null,
-          isFallback: decoded.isFallbackProposal,
-        }
-      : null;
+    const resolution = buildIndexedResolution(decoded);
 
     return {
       marketId: decoded.marketId,
@@ -606,6 +620,32 @@ export class SolanaProgramIndexer {
               engine: "binary",
               timestamp: nowSec,
               data: { marketId: next.marketId, engine: "binary", pauseTime: next.pauseTime },
+            });
+          } else if (next.statusCode === 3) {
+            this.bus.emit({
+              type: "market.proposed",
+              marketId: next.marketId,
+              engine: "binary",
+              timestamp: nowSec,
+              data: {
+                marketId: next.marketId,
+                engine: "binary",
+                proposedOutcome: next.resolution?.proposedOutcome ?? null,
+                disputeDeadline: next.resolution?.disputeDeadline ?? 0,
+              },
+            });
+          } else if (next.statusCode === 4) {
+            this.bus.emit({
+              type: "market.disputed",
+              marketId: next.marketId,
+              engine: "binary",
+              timestamp: nowSec,
+              data: {
+                marketId: next.marketId,
+                engine: "binary",
+                disputer: next.resolution?.disputer ?? null,
+                arbiterDeadline: next.resolution?.arbiterDeadline ?? null,
+              },
             });
           } else if (next.statusCode === 5) {
             this.bus.emit({

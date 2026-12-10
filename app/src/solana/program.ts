@@ -962,6 +962,64 @@ export function buildDisputeInstruction(params: {
   );
 }
 
+export function buildArbitrateInstruction(params: {
+  programId?: string;
+  arbiter: string | PublicKey;
+  marketIdHex: string;
+  proposer: string | PublicKey;
+  disputer: string | PublicKey;
+  rulingOutcome: 0 | 1 | 2;
+  refundBothBonds?: boolean;
+  usdcMint?: string | PublicKey;
+  proposerUsdc?: string | PublicKey;
+  disputerUsdc?: string | PublicKey;
+  tokenProgramId?: string | PublicKey;
+}) {
+  if (params.rulingOutcome !== 0 && params.rulingOutcome !== 1 && params.rulingOutcome !== 2) {
+    throw new Error(
+      `InvalidOutcome: rulingOutcome must be 0, 1, or 2; got ${params.rulingOutcome}`,
+    );
+  }
+  const programId = params.programId ?? DEFAULT_PROGRAM_ID;
+  const usdcMint = params.usdcMint ?? DEFAULT_DEVNET_USDC_MINT;
+  const tokenProgramId = params.tokenProgramId ?? TOKEN_PROGRAM_ID;
+  const configPda = deriveConfigPda(programId);
+  const vaultPda = deriveVaultPda(programId);
+  const marketPda = deriveMarketPda(programId, params.marketIdHex);
+  const proposerUsdc = new PublicKey(
+    params.proposerUsdc ?? deriveUsdcAta(params.proposer, usdcMint, tokenProgramId),
+  );
+  const disputerUsdc = new PublicKey(
+    params.disputerUsdc ?? deriveUsdcAta(params.disputer, usdcMint, tokenProgramId),
+  );
+
+  if (proposerUsdc.equals(disputerUsdc)) {
+    throw new Error("DuplicateTokenAccount: proposerUsdc and disputerUsdc must be distinct.");
+  }
+  if (proposerUsdc.equals(vaultPda) || disputerUsdc.equals(vaultPda)) {
+    throw new Error("DuplicateTokenAccount: bond token accounts cannot match vault_token_account.");
+  }
+
+  return buildInstruction(
+    programId,
+    "arbitrate",
+    {
+      ruling_outcome: params.rulingOutcome,
+      refund_both_bonds: Boolean(params.refundBothBonds),
+    },
+    [
+      { name: "arbiter", pubkey: params.arbiter, isSigner: true, isWritable: false },
+      { name: "config", pubkey: configPda, isSigner: false, isWritable: true },
+      { name: "market", pubkey: marketPda, isSigner: false, isWritable: true },
+      { name: "usdc_mint", pubkey: usdcMint, isSigner: false, isWritable: false },
+      { name: "vault_token_account", pubkey: vaultPda, isSigner: false, isWritable: true },
+      { name: "proposer_usdc", pubkey: proposerUsdc, isSigner: false, isWritable: true },
+      { name: "disputer_usdc", pubkey: disputerUsdc, isSigner: false, isWritable: true },
+      { name: "token_program", pubkey: tokenProgramId, isSigner: false, isWritable: false },
+    ],
+  );
+}
+
 export function buildProposeOutcomeInstruction(params: {
   programId?: string;
   proposer: string | PublicKey;

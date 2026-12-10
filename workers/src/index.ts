@@ -1,5 +1,6 @@
 import { loadWorkerConfig, type WorkerMode } from "./config/env.ts";
 import { createWorkerRpcPool, parseSolanaKeypair } from "./lib/rpc-pool.ts";
+import { runArbiterTick } from "./services/arbiter.ts";
 import { DraftVetoQueue, runCuratorTick, runResolverTick } from "./services/curator-resolver.ts";
 import {
   createRpcFaucetChainAdapter,
@@ -27,12 +28,13 @@ function parseCliArgs(argv: string[]): {
         value === "watcher" ||
         value === "guardian" ||
         value === "curator" ||
-        value === "faucet"
+        value === "faucet" ||
+        value === "arbiter"
       ) {
         mode = value;
       } else {
         throw new Error(
-          `Unsupported --mode=${value}. Expected keeper|resolver|watcher|guardian|curator|faucet.`,
+          `Unsupported --mode=${value}. Expected keeper|resolver|watcher|guardian|curator|faucet|arbiter.`,
         );
       }
     } else if (arg === "--once") {
@@ -218,6 +220,36 @@ async function run() {
         dryRun,
       });
       console.log(JSON.stringify({ type: "CURATOR_TICK", ...res }));
+    };
+
+    await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
+    return;
+  }
+
+  if (mode === "arbiter") {
+    const arbiterKeypair = config.arbiterKeypairRaw
+      ? parseSolanaKeypair(config.arbiterKeypairRaw)
+      : null;
+    if (!dryRun && !arbiterKeypair) {
+      throw new Error("ARBITER_KEYPAIR is required in --mode=arbiter (unless --dry-run).");
+    }
+    console.log(
+      JSON.stringify({
+        type: "ARBITER_READY",
+        mode,
+        arbiterPubkey: arbiterKeypair?.publicKey.toBase58() ?? "DRY_RUN",
+        dryRun,
+      }),
+    );
+
+    const tick = async () => {
+      const res = await runArbiterTick({
+        rpcPool,
+        config,
+        arbiterKeypair,
+        dryRun,
+      });
+      console.log(JSON.stringify({ type: "ARBITER_TICK", ...res }));
     };
 
     await startPollingLoop({ mode, once, pollIntervalMs: config.pollIntervalMs, tick });
