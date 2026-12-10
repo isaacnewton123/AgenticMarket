@@ -6,6 +6,7 @@
       "name": "agenticmarket",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
+        "@web3icons/react": "^4.1.28",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "geist": "^1.9.2",
@@ -603,6 +604,10 @@
     "@unrs/resolver-binding-win32-ia32-msvc": ["@unrs/resolver-binding-win32-ia32-msvc@1.13.0", "", { "os": "win32", "cpu": "ia32" }, "sha512-N4gDKkDoiyIQEcn3vTqe2ksRxUAtBvQ8c5TiT+WonSa6FHgCAY5+RggnZ134hXJoRj57JEjv4/m+i/pAKHWrTQ=="],
 
     "@unrs/resolver-binding-win32-x64-msvc": ["@unrs/resolver-binding-win32-x64-msvc@1.13.0", "", { "os": "win32", "cpu": "x64" }, "sha512-DpLMlAqlrk4zBVK3DiDjwKD0oq7pZNy+8BiIBRuByqb6dm5jsdoLMhIiyh/xR7+WejaW/1Ui+XgbgMNa4+zWJg=="],
+
+    "@web3icons/common": ["@web3icons/common@0.11.57", "", {}, "sha512-NfMBtchsM+W2ER/tvPl4oI5/ONB/zFgogIhPjr4d/ynkCDzGUnaDaLlrn3bqCASYBwghIFlijM49BoQnS3fF0A=="],
+
+    "@web3icons/react": ["@web3icons/react@4.1.28", "", { "dependencies": { "@web3icons/common": "0.11.57" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0" } }, "sha512-NxQin7myfDp2bsXrzALvRUaFZuocsYXojCKHUDl5LU1R8Ax2rH2oGxseFN7Dr4g/OUDCQmh/xWbiudwOozNNfw=="],
 
     "abort-controller": ["abort-controller@3.0.0", "", { "dependencies": { "event-target-shim": "^5.0.0" } }, "sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg=="],
 

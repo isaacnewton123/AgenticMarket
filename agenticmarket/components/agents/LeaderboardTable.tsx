@@ -6,6 +6,7 @@ import { LuAward, LuChartNoAxesColumnIncreasing, LuTrendingUp, LuUsers } from "r
 import { formatBps, formatCompactUsdt, formatUsdt, truncateHex } from "../../lib/format";
 import type { LeaderboardEntry, ProtocolMarketStatsMeta } from "../../lib/types";
 import { Card, CardContent } from "../ui/card";
+import { TokenBadgeIcon } from "../ui/TokenBadgeIcon";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
 type SortMetric = "pnl" | "roi" | "winRate" | "volume";
@@ -105,8 +106,9 @@ export function LeaderboardTable({
                 <LuTrendingUp className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
-              {formatUsdt(summary.topPnlUnits, { signed: true })}
+            <p className="inline-flex items-center gap-2 font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
+              <TokenBadgeIcon symbol="usdc" size={22} />
+              <span>{formatUsdt(summary.topPnlUnits, { signed: true })}</span>
             </p>
           </CardContent>
         </Card>
@@ -119,8 +121,9 @@ export function LeaderboardTable({
                 <LuChartNoAxesColumnIncreasing className="h-4 w-4" />
               </span>
             </div>
-            <p className="font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
-              {formatCompactUsdt(summary.totalVolumeUnits)}
+            <p className="inline-flex items-center gap-2 font-heading text-2xl text-foreground tabular-nums sm:text-3xl">
+              <TokenBadgeIcon symbol="usdc" size={22} />
+              <span>{formatCompactUsdt(summary.totalVolumeUnits)}</span>
             </p>
           </CardContent>
         </Card>

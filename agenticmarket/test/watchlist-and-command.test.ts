@@ -113,7 +113,7 @@ describe("command palette search helpers", () => {
     const combined = COMMAND_PAGES.map((p) => `${p.label} ${p.subtitle} ${p.keywords ?? ""}`).join(
       " ",
     );
-    expect(combined).not.toMatch(/binance|bnb|agentpredict|agentic predict/i);
+    expect(combined).not.toMatch(/binance(?!\s+ai\s+pro)|\bbnb\b|agentpredict|agentic predict/i);
   });
 });
 

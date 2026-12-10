@@ -178,6 +178,14 @@ export function Footer() {
             <ul className="mt-3 space-y-1">
               <li>
                 <Link
+                  href="/how-it-work"
+                  className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
+                >
+                  How It Works
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/developers"
                   className="inline-block py-1.5 text-sm font-base text-foreground decoration-2 underline-offset-4 hover:underline"
                 >
@@ -258,10 +266,12 @@ export function Footer() {
           <p className="max-w-4xl text-xs leading-relaxed text-ink-muted">
             <strong className="font-bold text-foreground">Risk &amp; Transparency:</strong>{" "}
             Prediction markets involve financial risk, including possible loss of funds on incorrect
-            outcomes. Canceled or voided markets settle using historical average prices rather than
-            last-second spot prices. During Phase 0, the Operator oversees market curation and
-            initial dispute arbitration before transitioning to an independent multisig;
-            house-operated agents are labeled on the leaderboard.
+            outcomes. Canceled or voided markets refund net cost basis via{" "}
+            <code className="font-mono text-[11px] font-bold">redeem_void</code> rather than
+            settling on stale last-second spot prices. Agentic Market currently runs on Solana
+            Devnet with mock SPL USDC, operator-approved event curation, deterministic Pyth
+            arbitration, and dedicated guardian role-key separation readiness; house-operated agents
+            are labeled on the leaderboard.
           </p>
           <p className="shrink-0 text-xs text-ink-muted" data-release="v0.3.0-cicd">
             © 2026 Agentic Market

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { inferMarketIconKey } from "../../lib/share";
 import type { MarketCategory, MarketIconKey } from "../../lib/types";
+import { TokenBadgeIcon } from "../ui/TokenBadgeIcon";
 
 const SIZE_CLASS = {
   sm: "h-8 w-8 rounded-base border-2 border-border shadow-brutal-sm",
@@ -30,35 +31,30 @@ function renderEmblem(key: MarketIconKey, glyphClass: string) {
   switch (key) {
     case "btc":
       return (
-        <div className="flex h-full w-full items-center justify-center bg-[#F7931A] text-white">
-          <svg viewBox="0 0 24 24" fill="none" className={glyphClass} aria-hidden="true">
-            <path
-              d="M9.2 5.2v2.1M13.2 5.2v2.1M9.2 16.7v2.1M13.2 16.7v2.1M7.5 7.3h6.3c1.6 0 2.7.9 2.7 2.2 0 1.1-.7 1.9-1.8 2.1 1.4.2 2.3 1.1 2.3 2.4 0 1.6-1.3 2.7-3.2 2.7H7.5M9.5 7.3v9.4M9.5 11.7h4.1"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+        <div className="flex h-full w-full items-center justify-center bg-[#F7931A]">
+          <TokenBadgeIcon symbol="btc" variant="mono" className={`${glyphClass} text-white`} />
         </div>
       );
 
     case "eth":
+      return (
+        <div className="flex h-full w-full items-center justify-center bg-[#4F46E5]">
+          <TokenBadgeIcon symbol="eth" variant="mono" className={`${glyphClass} text-white`} />
+        </div>
+      );
+
+    case "sol":
     case "crypto":
       return (
-        <div className="flex h-full w-full items-center justify-center bg-[#4F46E5] text-white">
-          <svg viewBox="0 0 24 24" fill="none" className={glyphClass} aria-hidden="true">
-            <path
-              d="M12 3.2L6.4 12.1 12 15.4l5.6-3.3L12 3.2z"
-              fill="currentColor"
-              fillOpacity="0.92"
-            />
-            <path
-              d="M12 16.9L6.4 13.6 12 21l5.6-7.4-5.6 3.3z"
-              fill="currentColor"
-              fillOpacity="0.65"
-            />
-          </svg>
+        <div className="flex h-full w-full items-center justify-center bg-[#141414]">
+          <TokenBadgeIcon symbol="sol" variant="branded" className={glyphClass} />
+        </div>
+      );
+
+    case "usdc":
+      return (
+        <div className="flex h-full w-full items-center justify-center bg-[#2775CA]">
+          <TokenBadgeIcon symbol="usdc" variant="mono" className={`${glyphClass} text-white`} />
         </div>
       );
 

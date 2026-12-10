@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { LuChevronDown, LuCode, LuExternalLink, LuFileCheck2, LuShieldCheck } from "react-icons/lu";
-import { fetchBuildTradeTx } from "../../lib/api";
+import { API_BASE_URL, fetchBuildTradeTx } from "../../lib/api";
 import {
   formatDurationHuman,
   formatOraclePrice8,
@@ -90,9 +90,11 @@ export function ResolutionRulesCard({ market }: { market: MarketDetail }) {
       )}
 
       <p className="mt-4 rounded-base border-2 border-border bg-chart-3/30 p-3.5 text-xs font-medium leading-relaxed text-foreground">
-        <strong className="font-bold">Fair Refund Protection:</strong> If this event is canceled or
-        an official source is unavailable, positions settle fairly using recent average market
-        prices rather than last-second spot prices.
+        <strong className="font-bold">Fair Refund Protection:</strong> If this market is voided due
+        to missing oracle data or unavailable truth sources after the source timeout window,
+        positions refund net cost basis in SPL USDC via{" "}
+        <code className="font-mono font-bold">redeem_void</code> rather than settling on stale
+        last-second prices.
       </p>
     </section>
   );
@@ -160,8 +162,16 @@ export function TechnicalProofDrawer({ market }: { market: MarketDetail }) {
             </div>
           </div>
           <div className="min-w-0 rounded-base border-2 border-border bg-secondary-background p-3">
-            <div className="text-[11px] font-bold text-ink-muted">
-              Rules Fingerprint (rulesHash)
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-ink-muted">
+              <span>Rules Fingerprint (rulesHash)</span>
+              <a
+                href={`${API_BASE_URL}/api/v1/rules/${market.marketKey.rulesHash}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-bold text-main hover:underline"
+              >
+                Published Rules JSON <LuExternalLink className="h-3 w-3" />
+              </a>
             </div>
             <div className="mt-1.5 truncate font-mono text-[11px] font-bold text-foreground">
               {market.marketKey.rulesHash}

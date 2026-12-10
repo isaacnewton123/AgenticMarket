@@ -9,6 +9,7 @@ import {
 } from "../../lib/format";
 import type { MarketSummary } from "../../lib/types";
 import { StatusBadge } from "../ui/StatusBadge";
+import { TokenBadgeIcon } from "../ui/TokenBadgeIcon";
 import { MarketIcon } from "./MarketIcon";
 import { MiniSparkline } from "./MiniSparkline";
 import { ShareMarketButton } from "./ShareMarketButton";
@@ -113,8 +114,9 @@ export function MarketCard({ market, nowSec }: { market: MarketSummary; nowSec: 
 
       {/* Footer: Volume + Mini Sparkline + Inspect */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-3.5 text-xs tabular-nums">
-        <span className="font-mono font-bold text-foreground">
-          {formatCompactUsdt(market.volume24hUnits)} Vol.
+        <span className="inline-flex items-center gap-1.5 font-mono font-bold text-foreground">
+          <TokenBadgeIcon symbol="usdc" size={14} />
+          <span>{formatCompactUsdt(market.volume24hUnits)} Vol.</span>
         </span>
         <div className="flex items-center gap-3">
           <MiniSparkline points={market.sparkline} width={58} height={20} />

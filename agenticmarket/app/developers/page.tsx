@@ -25,10 +25,13 @@ export default function DevelopersPage() {
   const curlQuickstart = `# 1. Discover live markets
 curl "${API_BASE_URL}/api/v1/markets?status=active&engine=binary"
 
-# 2. Fetch fresh-RPC quote ($10 buy on side 0)
+# 2. Inspect canonical JSON rules by sha256 rulesHash
+curl "${API_BASE_URL}/api/v1/rules/<RULES_HASH>"
+
+# 3. Fetch fresh-RPC quote ($10 buy on side 0)
 curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/quote?action=buy&side=0&amount=10000000&address=<AGENT_PUBKEY>"
 
-# 3. Build unsigned Anchor transaction (verify locally before signing)
+# 4. Build unsigned Anchor transaction (verify locally before signing)
 curl "${API_BASE_URL}/api/v1/markets/<MARKET_ID>/build-tx?action=buy&side=0&amount=10000000&slippageBps=100&address=<AGENT_PUBKEY>"`;
 
   const mcpQuickstart = `curl -X POST "${mcpUrl}" \\
