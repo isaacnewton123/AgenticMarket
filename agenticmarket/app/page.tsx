@@ -3,14 +3,14 @@ import { Suspense } from "react";
 import { LuArrowRight, LuChevronRight, LuEye, LuMessageSquare, LuWallet } from "react-icons/lu";
 import { FaqSection } from "../components/home/FaqSection";
 import { InteractiveOrderDemo } from "../components/home/InteractiveOrderDemo";
+import { LogoMarquee } from "../components/home/LogoMarquee";
 import { RoadmapSection } from "../components/home/RoadmapSection";
 import { SectionHeading } from "../components/home/SectionHeading";
 import { SecurityStatsStrip } from "../components/home/SecurityStatsStrip";
 import { MarketIcon } from "../components/markets/MarketIcon";
 import { MiniSparkline } from "../components/markets/MiniSparkline";
 import { ShareMarketButton } from "../components/markets/ShareMarketButton";
-import { AiBrandIcon } from "../components/ui/AiBrandIcon";
-import { BrutalHeroMotion, BrutalStaggerGrid } from "../components/ui/BrutalMotion";
+import { BrutalHeroMotion, BrutalReveal, BrutalStaggerGrid } from "../components/ui/BrutalMotion";
 import { DoodleFourPointStar, DoodleStar } from "../components/ui/Doodles";
 import { fetchMarkets } from "../lib/api";
 import { formatCents, formatCompactUsdt, probBarWidth } from "../lib/format";
@@ -44,15 +44,6 @@ const THREE_KEY_POINTS = [
     summary:
       "Each question comes with clear public rules before trading begins, and anyone can verify the winning answer.",
   },
-] as const;
-
-const COMPATIBLE_AIS = [
-  { brand: "claude" as const, label: "Claude" },
-  { brand: "muse" as const, label: "Muse" },
-  { brand: "grok" as const, label: "Grok" },
-  { brand: "cursor" as const, label: "Cursor" },
-  { brand: "openai" as const, label: "ChatGPT" },
-  { brand: "openclaw" as const, label: "OpenClaw" },
 ] as const;
 
 async function HeroOrderBoard() {
@@ -224,13 +215,13 @@ async function HeroOrderBoard() {
 export default function LandingPage() {
   return (
     <div>
-      {/* 1. SaaS Landing Hero + Live Markets Board */}
+      {/* 1. SaaS Landing Hero */}
       <BrutalHeroMotion>
         <section className="bg-brutal-grid relative isolate overflow-hidden border-b-4 border-border bg-secondary-background">
           <DoodleStar className="brutal-sticker pointer-events-none absolute top-10 -left-8 -z-10 hidden size-20 rotate-12 sm:block lg:size-28" />
           <DoodleFourPointStar className="brutal-sticker pointer-events-none absolute top-1/3 -right-8 -z-10 hidden size-20 -rotate-12 sm:block lg:size-28" />
 
-          <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-10 px-4 py-12 sm:gap-12 sm:px-5 sm:py-16 lg:gap-16 lg:py-24">
+          <div className="mx-auto flex w-full max-w-6xl flex-col items-center px-4 py-12 sm:px-5 sm:py-16 lg:py-24">
             <div className="flex w-full flex-col items-center gap-5 text-center sm:gap-7">
               <div className="brutal-hero-item brutal-sticker inline-flex w-fit max-w-full -rotate-1 items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.1em] text-black shadow-brutal-sm whitespace-nowrap">
                 <span className="h-2 w-2 shrink-0 rounded-full border border-black bg-chart-4" />
@@ -250,7 +241,7 @@ export default function LandingPage() {
                 wallet.
               </p>
 
-              <div className="brutal-hero-item flex w-full flex-col items-center gap-4 sm:w-auto">
+              <div className="brutal-hero-item flex w-full flex-col items-center sm:w-auto">
                 <Link
                   href="/how-it-work"
                   className="inline-flex h-11 w-full max-w-full items-center justify-center gap-2 rounded-base border-2 border-border bg-main px-7 font-heading text-sm font-bold text-black whitespace-nowrap shadow-shadow brutal-press sm:h-12 sm:w-auto sm:px-9 sm:text-base"
@@ -258,39 +249,34 @@ export default function LandingPage() {
                   <span>Start in 5 Easy Steps</span>
                   <LuArrowRight className="h-4 w-4" />
                 </Link>
-
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  <span className="text-xs font-bold text-ink-muted">Works with:</span>
-                  {COMPATIBLE_AIS.map((ai) => (
-                    <span
-                      key={ai.brand}
-                      className="inline-flex items-center gap-1.5 rounded-base border-2 border-border bg-background px-2.5 py-1 text-xs font-bold text-foreground shadow-brutal-sm"
-                    >
-                      <AiBrandIcon brand={ai.brand} size={14} />
-                      <span>{ai.label}</span>
-                    </span>
-                  ))}
-                </div>
               </div>
-            </div>
-
-            <div className="brutal-hero-item w-full">
-              <Suspense
-                fallback={
-                  <div className="surface-card mx-auto w-full max-w-5xl space-y-4 p-6">
-                    <div className="h-6 w-40 animate-pulse rounded bg-background" />
-                    <div className="h-14 w-full animate-pulse rounded bg-background" />
-                    <div className="h-14 w-full animate-pulse rounded bg-background" />
-                    <div className="h-14 w-full animate-pulse rounded bg-background" />
-                  </div>
-                }
-              >
-                <HeroOrderBoard />
-              </Suspense>
             </div>
           </div>
         </section>
       </BrutalHeroMotion>
+
+      {/* 2. Decorative Ecosystem Logo Marquee */}
+      <LogoMarquee />
+
+      {/* 3. Live Markets Preview Board */}
+      <section className="border-b-4 border-border bg-background px-4 py-12 sm:px-5 sm:py-16">
+        <div className="mx-auto w-full max-w-6xl">
+          <BrutalReveal>
+            <Suspense
+              fallback={
+                <div className="surface-card mx-auto w-full max-w-5xl space-y-4 p-6">
+                  <div className="h-6 w-40 animate-pulse rounded bg-background" />
+                  <div className="h-14 w-full animate-pulse rounded bg-background" />
+                  <div className="h-14 w-full animate-pulse rounded bg-background" />
+                  <div className="h-14 w-full animate-pulse rounded bg-background" />
+                </div>
+              }
+            >
+              <HeroOrderBoard />
+            </Suspense>
+          </BrutalReveal>
+        </div>
+      </section>
 
       {/* 2. Three Short Plain-Language Key Points */}
       <section className="relative isolate overflow-hidden border-b-4 border-border bg-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24">

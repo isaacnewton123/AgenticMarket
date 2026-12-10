@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   LuArrowRight,
-  LuCircleAlert,
   LuCircleCheck,
   LuDroplets,
   LuExternalLink,
@@ -318,15 +317,6 @@ export default function HowItWorkPage() {
                   </a>
                 </div>
               </div>
-            </div>
-
-            <div className="flex items-start gap-2.5 rounded-base border-2 border-border bg-down-soft p-3.5 text-xs text-foreground">
-              <LuCircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-down" />
-              <p className="leading-relaxed">
-                <strong className="font-bold">Important:</strong> Do{" "}
-                <strong className="font-bold">not</strong> use MetaMask here — MetaMask does not
-                support Solana AI agent accounts for Agentic Market.
-              </p>
             </div>
           </section>
 
