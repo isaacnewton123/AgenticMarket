@@ -1,21 +1,27 @@
 ---
 title: Off-Chain Workers
-description: Isolated least-privilege operational workers for Price Engine, INV-1 Solvency Watcher, Guardian pause, and AI Curator/Resolver on Solana.
+description: Operational workers for Early-Open Keeper, Multi-Source LLM Resolver, Deterministic Pyth Arbiter, Approval-Gated Curator, Solvency Watcher, and Devnet Faucet.
 ---
 
-All privileged off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token`) and runs strictly as separate single-role processes. None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
+All off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token`, **`51 / 51` passing tests across 10 files**). None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
+
+<Callout type="info" title="Devnet Operator Key Disclosure & Roadmap">
+  `--mode=watcher` and `--mode=curator` hold **zero private keys**. On Devnet during hackathon judging (through Dec 15, 2026), on-chain role pubkeys (`authority`, `keeper`, `resolver`, `arbiter`, `guardian`) share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`); `--mode=faucet` uses an isolated low-balance keypair. Guardian auto-pause (`P4`), Compose consolidation (`P5`), and role-key separation (`P6`) remain roadmap items.
+</Callout>
 
 ---
 
-## Isolated Worker Modes (`workers/src/index.ts`)
+## Worker Modes (`workers/src/index.ts`)
 
-| Mode Flag | Package Script | On-Chain Role | Allowed Operations |
+| Mode Flag | Status | Keypair / Role | Allowed Operations |
 | --- | --- | --- | --- |
-| `--mode=watcher` | `bun run watcher` | *Read-only (no keypair)* | Continuous `INV-1` solvency audit (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), exact 6-decimal parity, Vault & Leaky Bucket alerts |
-| `--mode=keeper` | `bun run keeper` | `Config.keeper` | Deterministic BTC 1h/4h `create_market` launches, Pyth per-market `PriceRing` checkpoints (`post_price_checkpoint` every `~120s`), and `close_trading` triggers |
-| `--mode=resolver` | `bun run resolver` | `Config.resolver` | Bracketing Pyth BTC/USD `PriceRing` resolution (`propose_outcome`), cross-source Trend proposals, and post-window `finalize_and_sweep` calls |
-| `--mode=guardian` | `bun run guardian` | `Config.authority` | Emergency `pause` routed over dedicated low-latency/private Solana RPC (`PRIVATE_RPC_URL` + fallback) |
-| `--mode=curator` | `bun run curator` | *Off-chain / `resolver`* | 3-tier LLM trend curation gated by the deterministic validation & prompt-injection firewall |
+| `--mode=watcher` | **Live** | *Zero keys (read-only)* | Continuous `INV-1` solvency audit (`vaultTokenUnits >= config.vault_balance + config.bond_balance`), exact 6-decimal parity, Vault & Leaky Bucket checks |
+| `--mode=keeper` | **Live** | `Config.keeper` | Slot-idempotent early-open BTC 1h/4h launches (`+20m` / `+60m`), Pyth per-market `PriceRing` checkpoints (`~120s`), and `close_trading` triggers |
+| `--mode=resolver` | **Live (P2)** | `Config.resolver` | Bracketing Pyth BTC/USD `PriceRing` proposals, concurrent allowlisted multi-source LLM event proposals (`>= 2` domains + SHA-256 `evidenceHash`, `15m` backoff, per-tick cap), `VOID` timeout fallbacks, and `finalize_and_sweep` |
+| `--mode=arbiter` | **Live (P1)** | `Config.arbiter` | Automatic deterministic Pyth arbitration on disputed BTC price markets (proven live on `0x243b...`); alerts for manual CLI arbitration (`scripts/arbitrate.ts`) on `TrendBinary` disputes |
+| `--mode=curator` | **Live (P3)** | *Zero keys (draft-only)* | Drafts Phase-1 **crypto + macro** candidates into a persistent JSON store (`CURATOR_DRAFTS_PATH`), live source-fetch validation, topic deduplication, rate limits — **never auto-launches or signs** |
+| `--mode=faucet` | **Live (Devnet)** | Isolated `FAUCET_KEYPAIR` | Devnet-locked demo faucet (`25.00 mock USDC + 0.02 SOL` with SQLite caps & pre-signed transaction reconciliation) |
+| `--mode=guardian` | **Roadmap (`P4`)** | `Config.authority` | Initializes config telemetry only today; automated `pause()` on solvency deficits/ledger drift + alerts ship in `P4` |
 
 Add `--once --dry-run` for zero-write Devnet verification runs:
 
@@ -23,32 +29,32 @@ Add `--once --dry-run` for zero-write Devnet verification runs:
 cd workers
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=keeper --once --dry-run
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=resolver --once --dry-run
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=arbiter --once --dry-run
+CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=curator --once --dry-run
 CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mode=watcher --once --dry-run
 ```
 
 ---
 
-## 3-Tier LLM Failover & Validation Firewall
+## P2 Event Resolution & P3 Curator Source Rules (`workers/src/lib/validator.ts`, `event-evidence.ts`)
 
-AI Curator and AI Resolver inference routes through structured JSON output mode (`30s` hard timeout):
-
-1. **Primary:** Nemotron 3 Ultra 550B
-2. **Secondary Failover:** NVIDIA NIM (hosted Nemotron 3 Ultra)
-3. **Platform Failover:** Gemini 3.5 Flash
-
-Every draft and resolution output must pass `workers/src/lib/validator.ts`:
-
-- **Adaptive Seed Bounds (`OD-6`):** `initialProbBps` sums to `10_000`; `[15%, 85%]` for lean seeds (`< 100 USDC`); `[10%, 90%]` for deep seeds (`>= 100 USDC`); post-seed `R_MIN >= 5 USDC`.
-- **MECE Enforcement:** Requires slot 5 = `"Other"` whenever `contestantsCount > 5`.
-- **Whitelisted Domains & Quorum:** Rejects single-wiki or non-whitelisted URLs; requires `>= 2` independent allowlisted sources for high-value cross-source resolution quorum and `>= 10m` pre-match cutoff buffers for sports/esports.
-- **Prompt-Injection Sanitizer:** Strips HTML scripts/hidden nodes and neutralizes imperative instruction strings inside untrusted external web content.
+1. **LLM Failover Models & Separate Timeouts:**
+   - `LLM_PRIMARY_MODEL` / `LLM_NIM_MODEL` default to `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`; `LLM_GEMINI_MODEL` defaults to `gemini-3.5-flash`.
+   - `LLM_TIMEOUT_MS` defaults to `120000` (`120s`), independent of `SOURCE_FETCH_TIMEOUT_MS` (`12000`, `12s`).
+   - All untrusted external text is HTML-stripped and wrapped inside `<untrusted_source_data>` tags. The LLM **never holds private keys and never signs transactions**.
+2. **Pre-Flight Fetchable Source Rules (3 Sources Recommended):**
+   - Configure **3 allowlisted, fetch-tested truth sources** per event market so 2-domain quorum tolerates single-source outages.
+   - **Viable:** SSR / open data pages like `coingecko.com`, `theblock.co/data/crypto-markets/prices`, `federalreserve.gov`, `bls.gov`, `coinmarketcap.com`, `en.wikipedia.org` (wiki requires a non-wiki primary domain).
+   - **Avoid:** Cloudflare-challenged sites (`farside.co.uk`, `sosovalue.com` -> detected as `SOURCE_BLOCKED_CLOUDFLARE`), bot-blocked news (`reuters.com` 401, `apnews.com` 403), and JS-rendered SPAs (`pyth.network` -> `INCONCLUSIVE`).
+3. **Human-Gated Curator CLI (`scripts/curator-queue.ts`):**
+   - Operators run `list`, `show`, `check-sources`, `approve`, `reject`, and `launch` (`launchTrendMarket` using the operator's signing key). Approval refuses any draft with fewer than `2` fetchable allowlisted non-wiki sources.
 
 ---
 
-## Verification (`13 / 13` Passing)
+## Verification (`51 / 51` Passing Across 10 Files)
 
 ```bash
 cd workers
 bunx tsc --noEmit
-bun test   # pyth.test.ts, validator.test.ts, solvency-watcher.test.ts
+bun test
 ```

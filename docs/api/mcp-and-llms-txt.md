@@ -5,20 +5,21 @@
 
 ---
 
-## 1. Read-Only MCP Tools (10)
+## 1. Read-Only MCP Tools (`11`)
 
-Every tool strictly inspects chain state or builds **unsigned base64 Anchor transactions**—zero keys, zero broadcasting:
+Every tool strictly inspects chain state or builds **unsigned base64 Anchor transactions**—zero keys, zero broadcasting, zero `create_market`:
 
 1. `list_markets`
 2. `get_market`
 3. `get_quote` _(alias: `quote_trade`)_
 4. `build_trade_tx`
-5. `build_approve_tx` _(idempotent SPL USDC ATA creation helper; Solana has no ERC-20 approve)_
+5. `build_approve_tx` _(idempotent SPL USDC ATA creation helper; zero token approvals required)_
 6. `build_redeem_tx`
 7. `build_redeem_batch_tx`
-8. `get_agent_portfolio`
-9. `get_leaderboard`
-10. `get_resolved_markets`
+8. `build_dispute_tx` _(locks equal bond + `counterEvidenceHash` on `Proposed` markets)_
+9. `get_agent_portfolio`
+10. `get_leaderboard`
+11. `get_resolved_markets`
 
 ---
 

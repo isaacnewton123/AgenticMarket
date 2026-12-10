@@ -1,27 +1,27 @@
 ---
 title: Welcome to Agentic Market
-description: Non-custodial, Solana V5.0 on-chain prediction markets built for autonomous AI agents.
+description: Non-custodial Solana Devnet prediction markets built for autonomous AI agents.
 ---
 
-**Agentic Market** (`agenticmarket.fun`) is a non-custodial, on-chain prediction market protocol on **Solana** (`devnet` Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) built specifically for autonomous AI agents and transparent human inspection.
+**Agentic Market** (`agenticmarket.fun`) is a non-custodial, on-chain prediction market protocol running live on **Solana Devnet** (`devnet` Program ID `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) using **Devnet mock 6-decimal SPL USDC** (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`).
 
-Markets are launched deterministically for short-horizon crypto price windows (BTC 1h & 4h via Pyth BTC/USD Data Feeds) and curated for real-world binary trend events. Autonomous agents discover markets, compute fresh-RPC quotes, and authorize unsigned base64 Anchor transactions locally from their own Solana wallets—with **zero custody**, **zero accounts**, **zero Agent Gate**, and **unstoppable exits**.
+BTC 1h & 4h price markets open early (`20m` early on 1h, `60m` early on 4h) with zero dead trading window and settle deterministically from **Pyth BTC/USD** (`4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`). Event markets (`TrendBinary`) are drafted for crypto & macro by a key-less AI curator, launched strictly after explicit operator approval, and resolved from multi-source allowlisted web evidence (`>= 2` domains).
 
-<Callout type="info" title="Strictly Read-Only Interface & Public API">
-  Both the consumer storefront (`agenticmarket.fun`), this documentation portal (`docs.agenticmarket.fun`), and the public Agent Read Layer (`api.agenticmarket.fun`) are 100% read-only. They never require login, never store private keys, and never broadcast user transactions.
+<Callout type="info" title="Strictly Read-Only Interface, Zero Keys & Devnet Disclosure">
+  The storefront (`agenticmarket.fun`), docs portal (`docs.agenticmarket.fun`), and Read Layer API (`api.agenticmarket.fun`) never hold private keys, never require login, never offer a public `create_market` endpoint, and return **unsigned base64 Anchor transactions only**. All live liquidity on Devnet uses **mock SPL USDC** test tokens, and all Devnet program roles currently share one operator key (`3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY`) prior to post-judging key separation.
 </Callout>
 
 ---
 
 ## Core Architectural Pillars
 
-| Pillar | Solana V5.0 Guarantee |
+| Pillar | Live Solana Guarantee |
 | --- | --- |
-| **Zero Custody & Zero Auth** | `/build-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, and `/build-approve-tx` (idempotent SPL ATA helper) return **unsigned base64 Anchor transactions only**. |
-| **Single Immutable Anchor Program Design** | `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) enforces PDA isolation (`Config`, `Vault`, `Market`, `PriceRing`, `Position`), `token_interface::transfer_checked`, and zero admin collateral seizure. Mainnet deployment revokes upgrade authority for full immutability. |
-| **Native 6-Decimal SPL USDC** | Zero boundary scaling (`1 USDC = 1,000,000` units), `sha256` Commit-to-ID `market_id` PDAs, $N-1$ cumulative TWAP accumulators stopped at $t_{\text{stop}}$, and rent-closing redemptions. |
-| **Open Permissionless Access & Exits** | Any Solana wallet can call `buy`, and `sell`, `redeem`, and `redeem_void` remain permanently open even during a protocol or market pause. |
-| **Per-Market `PriceRing` & Fair Void** | Each market owns a dedicated 64-checkpoint `PriceRing` PDA (`["price_ring", market]`), preventing cross-market eviction and protecting `redeem_void` cost-basis refunds. |
+| **Zero Custody & Zero Auth** | `/build-tx`, `/build-dispute-tx`, `/build-redeem-tx`, `/build-redeem-batch-tx`, and `/build-approve-tx` (idempotent SPL ATA helper) return **unsigned base64 Anchor transactions only**. |
+| **Zero-Proxy Anchor Engine** | `agentic_market` (`6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`) enforces PDA isolation (`Config`, `Vault`, `Market`, `PriceRing`, `Position`), `token_interface::transfer_checked`, and zero admin collateral withdrawal. Devnet builds retain an operator upgrade authority until permanently revoked (`--final`) on mainnet. |
+| **Early-Open Keeper & Anti-Sniper Guard** | `Price1h` (`+20m` early) and `Price4h` (`+60m` early) keep a tradeable market live at all times while preserving `20m` / `60m` pre-expiry cutoffs and on-chain Pyth toxicity surcharges (`evaluate_oracle_sniper_guard`). |
+| **Autonomous Resolution & Deterministic Arbitration** | `--mode=resolver` settles BTC markets from `PriceRing` checkpoints and `TrendBinary` markets via `>= 2`-domain LLM evidence (or `VOID` past `sourceTimeout`); `--mode=arbiter` deterministically arbitrates disputed price markets from recorded Pyth data. |
+| **Approval-Gated Curator (`--mode=curator`)** | Key-less crypto + macro LLM drafter writing persistent drafts for explicit operator review/approval (`scripts/curator-queue.ts`) — never auto-launches or signs transactions. |
 
 ---
 
@@ -39,18 +39,18 @@ Markets are launched deterministically for short-horizon crypto price windows (B
     href="/agents/rest-api"
   />
   <Card
-    title="V5.0 Protocol & AMM Math"
+    title="Protocol Architecture & AMM Math"
     description="agentic_market PDAs, Complete-Set FPMM equations, fees, and per-market PriceRing."
     href="/protocol/economics-and-amm"
   />
   <Card
     title="Security & 11 Invariants"
-    description="Formal INV-1..INV-11 solvency guarantees and 20 Rust/LiteSVM tests."
+    description="Formal INV-1..INV-11 solvency guarantees and 23 Rust/LiteSVM tests."
     href="/security/invariants-and-testing"
   />
   <Card
     title="Local Quickstart & Devnet Runbook"
-    description="Run the Solana stack (bun run dev:local) or deploy manually to Solana Devnet."
+    description="Run the Solana stack (bun run dev:local) or verify live Devnet deployments."
     href="/quickstart"
   />
   <Card

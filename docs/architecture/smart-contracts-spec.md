@@ -1,8 +1,8 @@
 # Smart Contracts Specification — `agentic_market` (Solana Anchor 1.2.2)
 
-> **Program Crate:** `program/programs/agentic_market/` (`Rust 1.89.0`, `Anchor 1.2.2`, `anchor-spl` `token_interface`, `LiteSVM 0.15.0`)  
-> **Devnet Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP`  
-> **Historical Reference:** Previous EVM contract details live in archival [ADR-0001](../adr/0001-v5-architecture-and-toolchain.md); the EVM `contract/` directory was removed after Phase 3 verification.
+> **Program Crate:** `program/programs/agentic_market/` (`Rust 1.89.0`, `Anchor 1.2.2`, `anchor-spl` `token_interface`, `LiteSVM 0.15.0`, `23/23` tests passing)  
+> **Devnet Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` (Devnet build retains operator upgrade authority `3whrds...`; `mainnet-beta` revokes `--final`)  
+> **Historical Reference:** Previous prototype ADRs live in archival [ADR-0001](../adr/0001-v5-architecture-and-toolchain.md); no legacy contracts remain active.
 
 ---
 
@@ -43,8 +43,8 @@ All fields are serialized in little-endian matching `program/programs/agentic_ma
 
 1. `initialize(params)` — Authority init of `Config` + `Vault`.
 2. `fund_vault(amount)` — Permissionless USDC deposit into `Vault` (`INV-1`).
-3. `create_market(params)` — Authority launch creating `Market` + per-market `PriceRing`.
-4. `buy(outcome, collateral_in, min_shares_out)` — Permissionless trade for any Solana wallet (zero Agent Gate).
+3. `create_market(params)` — Authority launch creating `Market` + per-market `PriceRing` (`Price1h` supports `20m` early open, `Price4h` supports `60m` early open).
+4. `buy(outcome, collateral_in, min_shares_out)` — Permissionless trade for any Solana wallet (zero allowlists or token approvals; enforces anti-sniper `evaluate_oracle_sniper_guard` toxicity surcharge / `OraclePriceDivergence` on price markets).
 5. `sell(outcome, shares_in, min_collateral_out)` — Unstoppable exit even when paused (`u64::MAX` full exit).
 6. `post_price_checkpoint()` — Keeper pushes monotonic Pyth observation into `PriceRing` (`Active | Closed` only).
 7. `close_trading()` — Permissionless transition `Active -> Closed` after `cutoff_time`.

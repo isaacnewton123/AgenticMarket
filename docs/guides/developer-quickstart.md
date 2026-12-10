@@ -1,6 +1,6 @@
-# Developer Quickstart (Solana V5.0)
+# Agentic Market — Developer Quickstart (Solana Devnet)
 
-> **Companion Runbooks:** [`docs/DEVNET.md`](../DEVNET.md) · [`README.md`](../../README.md)
+> **Companion Runbooks:** [`docs/DEVNET.md`](../DEVNET.md) · [`README.md`](../../README.md) · [`docs/operations/keeper-resolver-guardian.md`](../operations/keeper-resolver-guardian.md)
 
 ---
 

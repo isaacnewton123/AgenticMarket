@@ -19,14 +19,17 @@ import type { TrendDraftInput } from "../src/lib/validator.ts";
 import { launchTrendMarket, runResolverTick } from "../src/services/curator-resolver.ts";
 
 describe("Event (TrendBinary) Market Creation & Resolution Pipeline", () => {
-  test("loadWorkerConfig('curator') loads both AUTHORITY_KEYPAIR_JSON and RESOLVER_KEYPAIR_JSON", () => {
+  test("loadWorkerConfig('curator') enforces zero-keypair isolation even if key env vars are present", () => {
     const cfg = loadWorkerConfig("curator", {
       CHAIN_ID: "devnet",
       AUTHORITY_KEYPAIR_JSON: "[1,2,3]",
       RESOLVER_KEYPAIR_JSON: "[4,5,6]",
     });
-    expect(cfg.authorityKeypairRaw).toBe("[1,2,3]");
-    expect(cfg.resolverKeypairRaw).toBe("[4,5,6]");
+    expect(cfg.authorityKeypairRaw).toBeNull();
+    expect(cfg.resolverKeypairRaw).toBeNull();
+    expect(cfg.keeperKeypairRaw).toBeNull();
+    expect(cfg.guardianKeypairRaw).toBeNull();
+    expect(cfg.arbiterKeypairRaw).toBeNull();
   });
 
   test("launchTrendMarket validates Yes/No event draft, submits create_market(TrendBinary) idempotently, writes metadata JSON, and auto-resolves", async () => {

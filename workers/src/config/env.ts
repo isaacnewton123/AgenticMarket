@@ -23,6 +23,9 @@ export const DEFAULT_LLM_TIMEOUT_MS = 120_000;
 export const DEFAULT_SOURCE_FETCH_TIMEOUT_MS = 12_000;
 export const DEFAULT_EVENT_RESOLVER_BACKOFF_SEC = 900;
 export const DEFAULT_EVENT_RESOLVER_MAX_LLM_CALLS_PER_TICK = 6;
+export const DEFAULT_CURATOR_DRAFT_INTERVAL_SEC = 3600;
+export const DEFAULT_CURATOR_MAX_PENDING_DRAFTS = 5;
+export const DEFAULT_CURATOR_MAX_LLM_CALLS_PER_TICK = 4;
 
 export interface LlmTierConfig {
   name: "nemotron-primary" | "nvidia-nim" | "gemini-flash";
@@ -73,6 +76,11 @@ export interface WorkerConfig {
   faucetDailyCapClaims: number;
   marketMetadataPath: string;
   curatorSpecsPath: string | null;
+  curatorDraftsPath: string;
+  curatorDraftIntervalSec: number;
+  curatorMaxPendingDrafts: number;
+  curatorMaxLlmCallsPerTick: number;
+  curatorCandidateUrls: string[];
 }
 
 function parseSolanaPubkey(value: string | undefined, fallback: string, label: string): string {
@@ -145,12 +153,13 @@ export function loadWorkerConfig(
 
   // Least-privilege isolation: only read the keypair secret belonging to this worker mode.
   // Accept both `*_KEYPAIR` and `*_KEYPAIR_JSON` (matching deploy/env.*.example and DEVNET.md).
+  // Security invariant (P3): --mode=curator NEVER holds or loads any keypair or signs transactions.
   const rawKeeper =
     mode === "keeper"
       ? env.KEEPER_KEYPAIR?.trim() || env.KEEPER_KEYPAIR_JSON?.trim() || null
       : null;
   const rawAuthority =
-    mode === "keeper" || mode === "guardian" || mode === "curator"
+    mode === "keeper" || mode === "guardian"
       ? env.AUTHORITY_KEYPAIR?.trim() || env.AUTHORITY_KEYPAIR_JSON?.trim() || null
       : null;
   const rawGuardian =
@@ -158,7 +167,7 @@ export function loadWorkerConfig(
       ? env.GUARDIAN_KEYPAIR?.trim() || env.GUARDIAN_KEYPAIR_JSON?.trim() || null
       : null;
   const rawResolver =
-    mode === "resolver" || mode === "curator"
+    mode === "resolver"
       ? env.RESOLVER_KEYPAIR?.trim() || env.RESOLVER_KEYPAIR_JSON?.trim() || null
       : null;
   const rawArbiter =
@@ -176,12 +185,9 @@ export function loadWorkerConfig(
       ? rawAuthority || rawKeeper
       : mode === "guardian"
         ? rawAuthority || rawGuardian
-        : mode === "curator"
-          ? rawAuthority
-          : null;
+        : null;
   const guardianKeypairRaw = mode === "guardian" ? rawGuardian || rawAuthority : null;
-  const resolverKeypairRaw =
-    mode === "resolver" ? rawResolver : mode === "curator" ? rawResolver || rawAuthority : null;
+  const resolverKeypairRaw = mode === "resolver" ? rawResolver : null;
   const arbiterKeypairRaw = mode === "arbiter" ? rawArbiter : null;
 
   const llmTiers: LlmTierConfig[] = [];
@@ -271,5 +277,24 @@ export function loadWorkerConfig(
     faucetDailyCapClaims: parseIntEnv(env.FAUCET_DAILY_CAP_CLAIMS, 40, 1),
     marketMetadataPath: env.MARKET_METADATA_PATH?.trim() || "../app/data/market-metadata.json",
     curatorSpecsPath: env.CURATOR_SPECS_PATH?.trim() || null,
+    curatorDraftsPath:
+      env.CURATOR_DRAFTS_PATH?.trim() ||
+      (env.NODE_ENV === "test" ? "" : "data/curator-drafts.json"),
+    curatorDraftIntervalSec: parseIntEnv(
+      env.CURATOR_DRAFT_INTERVAL_SEC,
+      DEFAULT_CURATOR_DRAFT_INTERVAL_SEC,
+      60,
+    ),
+    curatorMaxPendingDrafts: parseIntEnv(
+      env.CURATOR_MAX_PENDING_DRAFTS,
+      DEFAULT_CURATOR_MAX_PENDING_DRAFTS,
+      1,
+    ),
+    curatorMaxLlmCallsPerTick: parseIntEnv(
+      env.CURATOR_MAX_LLM_CALLS_PER_TICK,
+      DEFAULT_CURATOR_MAX_LLM_CALLS_PER_TICK,
+      1,
+    ),
+    curatorCandidateUrls: parseCsvList(env.CURATOR_CANDIDATE_URLS),
   };
 }

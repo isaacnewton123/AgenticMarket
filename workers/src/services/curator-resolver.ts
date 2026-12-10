@@ -1031,6 +1031,11 @@ export function normalizeCuratorSpecToDraft(spec: CuratorSpecFileMarket): TrendD
   };
 }
 
+/**
+ * Legacy helper retained only for explicit operator-approved queue launches.
+ * Under P3, automated workers NEVER auto-launch spec files; operator approval
+ * via `scripts/curator-queue.ts` (or `scripts/create-event-market.ts`) is mandatory.
+ */
 export async function runCuratorTick(params: {
   rpcPool: SolanaRpcPool;
   config: WorkerConfig;
@@ -1055,16 +1060,9 @@ export async function runCuratorTick(params: {
     specPayload = JSON.parse(readFileSync(targetSpecsPath, "utf8")) as CuratorSpecFilePayload;
   }
 
+  // Only explicitly operator-approved queue entries may be launched here — NEVER raw spec markets.
   const approvedQueueDrafts = params.queue?.list("approved") ?? [];
-  const draftsToLaunch: Array<{ draft: TrendDraftInput; iconKey?: string }> = [
-    ...approvedQueueDrafts.map((q) => ({ draft: q.draft })),
-    ...(specPayload.markets ?? []).map((s) => ({
-      draft: normalizeCuratorSpecToDraft(s),
-      iconKey: s.iconKey,
-    })),
-  ];
-
-  for (const item of draftsToLaunch) {
+  for (const item of approvedQueueDrafts) {
     if (nowSec >= item.draft.cutoffTime) {
       continue;
     }
@@ -1074,7 +1072,6 @@ export async function runCuratorTick(params: {
         config: params.config,
         authorityKeypair: params.authorityKeypair,
         draft: item.draft,
-        iconKey: item.iconKey,
         metadataPath: params.metadataPath ?? params.config.marketMetadataPath,
         dryRun,
       });

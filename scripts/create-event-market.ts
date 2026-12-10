@@ -133,12 +133,10 @@ async function main(): Promise<void> {
   const workerCfg = loadWorkerConfig("curator", {
     ...process.env,
     MARKET_METADATA_PATH: metadataPath,
-    ...(resolvedKeypairRaw ? { AUTHORITY_KEYPAIR: resolvedKeypairRaw } : {}),
   });
 
-  const authorityKeypair = workerCfg.authorityKeypairRaw
-    ? parseSolanaKeypair(workerCfg.authorityKeypairRaw)
-    : null;
+  // Operator CLI reads its signing key explicitly (the curator worker itself never holds keys).
+  const authorityKeypair = resolvedKeypairRaw ? parseSolanaKeypair(resolvedKeypairRaw) : null;
   const rpcPool = createSolanaRpcPool([workerCfg.rpcUrl, ...workerCfg.fallbackRpcUrls]);
 
   for (const spec of specs) {

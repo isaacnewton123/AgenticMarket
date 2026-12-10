@@ -1,16 +1,16 @@
 ---
-title: Solana Anchor Program (V5.0)
-description: Anchor 1.2.2 agentic_market program, Commit-to-ID sha256 PDAs, native 6-decimal SPL USDC token_interface, per-market PriceRing, and 15 instructions.
+title: Solana Anchor Program
+description: Anchor 1.2.2 agentic_market program, Commit-to-ID sha256 PDAs, native 6-decimal SPL USDC token_interface, per-market PriceRing, sniper guard, and 15 instructions.
 ---
 
-Agentic Market's on-chain core runs as the **`agentic_market`** Anchor `1.2.2` program (`program/programs/agentic_market/`), compiled with Rust `1.89.0`, `anchor-spl` (`token_interface`), and verified with `LiteSVM` (`0.15.0`).
+Agentic Market's on-chain core runs as the **`agentic_market`** Anchor `1.2.2` program (`program/programs/agentic_market/`), compiled with Rust `1.89.0`, `anchor-spl` (`token_interface`), and verified with `23` tests (`5` unit + `18` `LiteSVM` `0.15.0`).
 
 - **Devnet Program ID:** `6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP` ([Solscan Devnet](https://solscan.io/account/6VAq5RGi5vANzasFL23CBNR3o5cCY5VHL4YRZFiRqsyP?cluster=devnet))
-- **SPL USDC Mint (6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`
+- **Mock Devnet SPL USDC Mint (6 decimals):** `29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`
 - **Pyth BTC/USD Sponsored `PriceUpdateV2`:** `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`
 
-<Callout type="info" title="Open Wallet Access & Immutability">
-  Participation is open to any Solana wallet without allowlists, adapters, or Router contracts. Devnet iterations may retain upgrade authority while testing; Mainnet deployment revokes upgrade authority permanently (`--final`).
+<Callout type="info" title="Open Wallet Access & Upgrade Policy">
+  Participation is open to any Solana wallet without allowlists, token approvals, or Router contracts. Devnet builds share one operator key across program roles (`3whrds...`) and retain upgrade authority during testing; Mainnet deployment separates role keys and revokes upgrade authority permanently (`--final`).
 </Callout>
 
 ---
@@ -54,8 +54,8 @@ Solana SPL USDC natively uses **6 decimals** (`UNIT = 1_000_000`). Unlike histor
 | --- | --- | --- |
 | `initialize` | `authority` (`params: InitializeParams`) | Initializes singleton `Config` and PDA-owned vault token account (`token_interface`); verifies 6-decimal USDC and rejects unsafe Token-2022 mint extensions. |
 | `fund_vault` | Permissionless (`amount: u64`) | Transfers SPL USDC via `transfer_checked`, verifies vault balance delta, credits `Config.vault_balance`, asserts `INV-1` solvency. |
-| `create_market` | `authority` (`params: CreateMarketParams`) | Verifies `sha256` Commit-to-ID `market_id`, initializes `Market` and per-market `PriceRing` (`["price_ring", market]`), enforces leaky bucket, snapshots Pyth `PriceUpdateV2` (`Price1h`/`Price4h`) or validates `TrendBinary` probability bounds. |
-| `buy` | **Any Solana Wallet** (`outcome: u8`, `collateral_in: u64`, `min_shares_out: u64`) | Permissionless entry (no Agent Gate). Enforces `1 USDC` min, position cap, opening + dynamic `ceil` fees, TWAP update, FPMM math, `transfer_checked`. |
+| `create_market` | `authority` (`params: CreateMarketParams`) | Verifies `sha256` Commit-to-ID `market_id`, initializes `Market` and per-market `PriceRing` (`["price_ring", market]`), allows early open (`20m` on `Price1h`, `60m` on `Price4h`), enforces leaky bucket, snapshots Pyth `PriceUpdateV2`. |
+| `buy` | **Any Solana Wallet** (`outcome: u8`, `collateral_in: u64`, `min_shares_out: u64`) | Permissionless entry (zero allowlists/approvals). Enforces `1 USDC` min, position cap, opening + dynamic `ceil` fees, `evaluate_oracle_sniper_guard` toxicity surcharge / divergence guard, FPMM math, `transfer_checked`. |
 | `sell` | **Any Solana Wallet** (`outcome: u8`, `shares_in: u64`, `min_collateral_out: u64`) | Unstoppable exit (works even under global or per-market pause). `u64::MAX` full exit exempt from `1 USDC` min; `net_cost_basis` saturatingly decremented. |
 | `post_price_checkpoint` | `Config.keeper` (`no args`) | Reads live Pyth `PriceUpdateV2` and pushes a monotonic checkpoint (~120s cadence) into the target market's `PriceRing` while `MarketState` is `Active` or `Closed` (rejecting `Proposed`/`Disputed`/`Final`/`Void`/`Paused`). |
 | `close_trading` | Permissionless (`no args`) | Advances TWAP to `cutoff_time` and moves `MarketState` from `Active` to `Closed` once `now >= cutoff_time`. |

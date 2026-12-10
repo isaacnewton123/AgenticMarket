@@ -2,7 +2,7 @@
 
 > **Runtime:** Bun + ElysiaJS + TypeBox + `@elysiajs/openapi` (Scalar `/docs`) + `@anchor-lang/core@^1.2.2` + `@solana/web3.js@^1.98.0` + `@solana/spl-token@^0.4.15`
 > **Default Local Port:** `3001` · **Cluster Default:** `devnet` (`https://api.devnet.solana.com`)
-> **Security Mandate:** 100% public, sessionless, zero-custody, zero Agent Gate. `/build-*` endpoints return **unsigned base64 Anchor transactions only**.
+> **Security Mandate:** 100% public, sessionless, zero-custody, open wallet access (zero allowlists, zero login, no public `create_market`). `/build-*` endpoints return **unsigned base64 Anchor transactions only**.
 
 ---
 
@@ -29,16 +29,18 @@
 | `GET /api/v1/markets/:id` | `no-store` | Full `MarketDetail`, `marketKey`, structured `rules`, reserves, resolution metadata |
 | `GET /api/v1/markets/:id/history` | `no-store` | Probability history & recent trades (`1h\|6h\|24h\|all`) |
 | `GET /api/v1/markets/:id/price-feed` | `no-store` | Live OHLC candles (`source: "live-market" | "pyth-sim"`), `targetPrice`, `currentPrice` |
-| `GET /api/v1/markets/:id/quote` | **Fresh RPC (`no-store`)** | FPMM quote + `preflight` (`minTradeOk`, `usdcAccountExists`, `engineAllowanceOk`, `remainingQuotaUnits`, `fullExitApplied`, `canExecute`, `blockingReasons` — zero `agentIdVerified`) |
+| `GET /api/v1/markets/:id/quote` | **Fresh RPC (`no-store`)** | FPMM quote + `preflight` (`minTradeOk`, `usdcAccountExists`, `engineAllowanceOk`, `remainingQuotaUnits`, `fullExitApplied`, `canExecute`, `blockingReasons` — returns `422` when unexecutable) |
 | `GET /api/v1/markets/:id/build-tx` | **Fresh RPC (`no-store`)** | Unsigned base64 Anchor `buy` / `sell` transaction |
+| `GET /api/v1/markets/:id/build-dispute-tx` | **Fresh RPC (`no-store`)** | Unsigned base64 Anchor `dispute(counter_evidence_hash)` transaction (`POST` also supported) |
 | `GET /api/v1/markets/:id/build-redeem-tx` | **Fresh RPC (`no-store`)** | Unsigned base64 Anchor `redeem` or `redeem_void` transaction |
-| `GET /api/v1/build-redeem-batch-tx` | **Fresh RPC (`no-store`)** | Multi-instruction batch `redeem` / `redeem_void` across up to 25 markets |
-| `GET /api/v1/build-approve-tx` | **Fresh RPC (`no-store`)** | Idempotent `createAssociatedTokenAccountIdempotentInstruction` for SPL USDC (Solana has no ERC-20 `approve`) |
+| `GET /api/v1/build-redeem-batch-tx` | **Fresh RPC (`no-store`)** | Multi-instruction batch `redeem` / `redeem_void` across up to 8 markets |
+| `GET /api/v1/build-approve-tx` | **Fresh RPC (`no-store`)** | Idempotent `createAssociatedTokenAccountIdempotentInstruction` for SPL USDC (Solana requires zero token approvals) |
+| `GET /api/v1/faucet/status` / `POST /api/v1/faucet/claim` | **Devnet-only (`no-store`)** | Isolated Devnet demo faucet proxy (`25.00 mock USDC + 0.02 SOL`, strictly blocked off Devnet) |
 | `GET /api/v1/resolved` | `max-age=30` | Settled `Final` and `Void` market history |
-| `GET /api/v1/agents/:address` | **Fresh RPC + Indexer (`no-store`)** | Solana Base58 wallet portfolio, trade history, live USDC/SOL balances, PnL, win rate |
+| `GET /api/v1/agents/:address` | **Fresh RPC + Indexer (`no-store`)** | Solana Base58 wallet portfolio, SQLite trade history, live USDC/SOL balances, separated realized vs. unrealized PnL, win rate |
 | `GET /api/v1/leaderboard` | `max-age=5` | Top wallets sorted by `pnl\|roi\|winRate\|volume` |
 | `GET /api/v1/stream` | SSE (`no-store`) | Live SSE stream (`price.updated`, `market.created`, `market.paused`, `market.proposed`, `market.disputed`, `market.finalized`, `market.voided`), max `3` streams/IP |
-| `POST /mcp` | `no-store` | Streamable HTTP JSON-RPC 2.0 MCP server (10 read-only tools) |
+| `POST /mcp` | `no-store` | Streamable HTTP JSON-RPC 2.0 MCP server (`11` read-only tools) |
 
 ---
 
