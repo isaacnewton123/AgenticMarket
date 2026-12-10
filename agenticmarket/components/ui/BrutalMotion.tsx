@@ -17,30 +17,6 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function attachHoverLift(root: HTMLElement): () => void {
-  const cards = Array.from(root.querySelectorAll<HTMLElement>("[data-brutal-card]"));
-  const cleanups: Array<() => void> = [];
-
-  for (const card of cards) {
-    const onEnter = () => {
-      gsap.to(card, { y: -4, duration: 0.22, ease: "power2.out", overwrite: "auto" });
-    };
-    const onLeave = () => {
-      gsap.to(card, { y: 0, duration: 0.26, ease: "back.out(1.4)", overwrite: "auto" });
-    };
-    card.addEventListener("mouseenter", onEnter);
-    card.addEventListener("mouseleave", onLeave);
-    cleanups.push(() => {
-      card.removeEventListener("mouseenter", onEnter);
-      card.removeEventListener("mouseleave", onLeave);
-    });
-  }
-
-  return () => {
-    for (const cleanup of cleanups) cleanup();
-  };
-}
-
 /**
  * Playful medium-length entrance + doodle draw-in + sticker wiggle for Heroes.
  * Never sets opacity: 0 or blocks clicks/reading on reduced motion.
@@ -58,7 +34,6 @@ export function BrutalHeroMotion({
     const root = rootRef.current;
     if (!root || prefersReducedMotion()) return;
 
-    const detachHover = attachHoverLift(root);
     const ctx = gsap.context(() => {
       const heroItems = root.querySelectorAll(".brutal-hero-item");
       if (heroItems.length > 0) {
@@ -104,7 +79,6 @@ export function BrutalHeroMotion({
     }, root);
 
     return () => {
-      detachHover();
       ctx.revert();
     };
   }, []);
@@ -117,7 +91,7 @@ export function BrutalHeroMotion({
 }
 
 /**
- * Medium-length scroll-reveal container with playful settle and optional card hover lift.
+ * Medium-length scroll-reveal container with playful settle.
  */
 export function BrutalReveal({
   children,
@@ -135,7 +109,6 @@ export function BrutalReveal({
     if (!el || prefersReducedMotion()) return;
     ensureScrollTrigger();
 
-    const detachHover = attachHoverLift(el);
     const ctx = gsap.context(() => {
       gsap.from(el, {
         y: 22,
@@ -152,7 +125,6 @@ export function BrutalReveal({
     }, el);
 
     return () => {
-      detachHover();
       ctx.revert();
     };
   }, [delay]);
@@ -165,7 +137,7 @@ export function BrutalReveal({
 }
 
 /**
- * Staggered scroll entrance + interactive hover lift for feature grids and card lists.
+ * Staggered scroll entrance for feature grids and card lists.
  */
 export function BrutalStaggerGrid({
   children,
@@ -181,7 +153,6 @@ export function BrutalStaggerGrid({
     if (!el || prefersReducedMotion()) return;
     ensureScrollTrigger();
 
-    const detachHover = attachHoverLift(el);
     const ctx = gsap.context(() => {
       const cards = el.querySelectorAll(":scope > *");
       if (cards.length > 0) {
@@ -201,7 +172,6 @@ export function BrutalStaggerGrid({
     }, el);
 
     return () => {
-      detachHover();
       ctx.revert();
     };
   }, []);
@@ -230,7 +200,6 @@ export function BrutalStepTimeline({
     if (!root || prefersReducedMotion()) return;
     ensureScrollTrigger();
 
-    const detachHover = attachHoverLift(root);
     const ctx = gsap.context(() => {
       const steps = root.querySelectorAll<HTMLElement>(".brutal-step-card");
       for (const step of steps) {
@@ -249,7 +218,6 @@ export function BrutalStepTimeline({
     }, root);
 
     return () => {
-      detachHover();
       ctx.revert();
     };
   }, []);

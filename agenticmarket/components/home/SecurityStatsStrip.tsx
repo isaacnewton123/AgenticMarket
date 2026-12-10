@@ -15,7 +15,6 @@ export function SecurityStatsStrip() {
           {PRODUCT_FACTS.map((m, i) => (
             <div
               key={m.label}
-              data-brutal-card
               className={`flex flex-col-reverse justify-end gap-1 border-border px-4 py-7 text-center tabular-nums sm:px-5 sm:py-10 ${
                 i < 3 ? "border-b-4 lg:border-b-0" : ""
               } ${i === 2 ? "sm:border-b-0" : ""} ${i % 2 === 1 ? "sm:border-l-4" : ""} ${

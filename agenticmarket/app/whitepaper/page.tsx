@@ -151,7 +151,7 @@ export default function WhitepaperPage() {
         <div className="space-y-8">
           {/* 1. Plain Summary */}
           <BrutalReveal>
-            <section id="summary" data-brutal-card className="surface-card scroll-mt-20 p-6 sm:p-8">
+            <section id="summary" className="surface-card scroll-mt-20 p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold text-black">
                   <LuBookOpen className="h-3.5 w-3.5" />
@@ -208,11 +208,7 @@ export default function WhitepaperPage() {
 
           {/* 2. Architecture */}
           <BrutalReveal>
-            <section
-              id="architecture"
-              data-brutal-card
-              className="surface-card scroll-mt-20 p-6 sm:p-8"
-            >
+            <section id="architecture" className="surface-card scroll-mt-20 p-6 sm:p-8">
               <span className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-main px-3 py-1 font-mono text-xs font-bold text-black">
                 <LuLayers className="h-3.5 w-3.5" />
                 <span>Section 2 · Program Architecture &amp; Early-Open Markets</span>
@@ -266,11 +262,7 @@ export default function WhitepaperPage() {
 
           {/* 3. AMM Math */}
           <BrutalReveal>
-            <section
-              id="amm-math"
-              data-brutal-card
-              className="surface-card scroll-mt-20 p-6 sm:p-8"
-            >
+            <section id="amm-math" className="surface-card scroll-mt-20 p-6 sm:p-8">
               <span className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-chart-4 px-3 py-1 font-mono text-xs font-bold text-black">
                 <span>Section 3 · Complete-Set FPMM &amp; Fee Curves</span>
               </span>
@@ -332,11 +324,7 @@ export default function WhitepaperPage() {
 
           {/* 4. Settlement */}
           <BrutalReveal>
-            <section
-              id="settlement"
-              data-brutal-card
-              className="surface-card scroll-mt-20 p-6 sm:p-8"
-            >
+            <section id="settlement" className="surface-card scroll-mt-20 p-6 sm:p-8">
               <span className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold text-black">
                 <span>Section 4 · Oracle Checkpoints, Event Quorum &amp; Disputes</span>
               </span>
@@ -393,7 +381,7 @@ export default function WhitepaperPage() {
 
           {/* 5. Security & Role Separation */}
           <BrutalReveal>
-            <section id="safety" data-brutal-card className="surface-card scroll-mt-20 p-6 sm:p-8">
+            <section id="safety" className="surface-card scroll-mt-20 p-6 sm:p-8">
               <span className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-main px-3 py-1 font-mono text-xs font-bold text-black">
                 <LuShieldCheck className="h-3.5 w-3.5" />
                 <span>Section 5 · Separated Roles, Guardian &amp; Solvency Watcher</span>
@@ -444,7 +432,7 @@ export default function WhitepaperPage() {
 
           {/* 6. Agent Integration */}
           <BrutalReveal>
-            <section id="agents" data-brutal-card className="surface-card scroll-mt-20 p-6 sm:p-8">
+            <section id="agents" className="surface-card scroll-mt-20 p-6 sm:p-8">
               <span className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-chart-4 px-3 py-1 font-mono text-xs font-bold text-black">
                 <span>Section 6 · 1-Step AI Setup &amp; MCP Execution</span>
               </span>
@@ -499,11 +487,7 @@ export default function WhitepaperPage() {
 
           {/* 7. Devnet & Mainnet Path */}
           <BrutalReveal>
-            <section
-              id="mainnet-path"
-              data-brutal-card
-              className="surface-card scroll-mt-20 p-6 sm:p-8"
-            >
+            <section id="mainnet-path" className="surface-card scroll-mt-20 p-6 sm:p-8">
               <span className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold text-black">
                 <span>Section 7 · Current Stage &amp; Mainnet Readiness</span>
               </span>

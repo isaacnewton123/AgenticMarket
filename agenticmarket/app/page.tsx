@@ -127,7 +127,7 @@ async function HeroOrderBoard() {
       : fallbackRows;
 
   return (
-    <div className="relative mx-auto w-full max-w-5xl" data-brutal-card>
+    <div className="relative mx-auto w-full max-w-5xl">
       <div className="overflow-hidden rounded-base border-2 border-border bg-background shadow-shadow">
         <div className="flex items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5 text-sm text-foreground">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -307,7 +307,6 @@ export default function LandingPage() {
               return (
                 <div
                   key={item.title}
-                  data-brutal-card
                   className={`flex min-w-0 flex-col justify-between rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow sm:p-6 ${
                     idx === 2 ? "md:col-span-2 lg:col-span-1" : ""
                   }`}
@@ -352,10 +351,7 @@ export default function LandingPage() {
       {/* 6. Centered Closing CTA */}
       <section className="relative isolate overflow-hidden bg-background px-4 py-12 sm:px-5 sm:py-16 lg:py-24">
         <div className="mx-auto w-full max-w-6xl">
-          <div
-            data-brutal-card
-            className="relative overflow-hidden rounded-base border-2 border-border bg-main px-5 py-10 text-center text-black shadow-shadow sm:px-10 sm:py-14 lg:px-12 lg:py-16"
-          >
+          <div className="relative overflow-hidden rounded-base border-2 border-border bg-main px-5 py-10 text-center text-black shadow-shadow sm:px-10 sm:py-14 lg:px-12 lg:py-16">
             <div className="mx-auto flex max-w-xl flex-col items-center">
               <h2 className="font-heading text-2xl leading-tight text-black sm:text-4xl">
                 Ready to let your AI start trading?
