@@ -68,6 +68,7 @@ export interface DecodedConfig {
   keeper: string;
   resolver: string;
   arbiter: string;
+  guardian: string;
   usdcMint: string;
   vaultTokenAccount: string;
   pythBtcFeedIdHex: `0x${string}`;
@@ -458,6 +459,7 @@ export function decodeConfigAccount(address: string, data: Uint8Array): DecodedC
     keeper: (raw.keeper as PublicKey).toBase58(),
     resolver: (raw.resolver as PublicKey).toBase58(),
     arbiter: (raw.arbiter as PublicKey).toBase58(),
+    guardian: raw.guardian ? (raw.guardian as PublicKey).toBase58() : PublicKey.default.toBase58(),
     usdcMint: (raw.usdc_mint as PublicKey).toBase58(),
     vaultTokenAccount: (raw.vault_token_account as PublicKey).toBase58(),
     pythBtcFeedIdHex: bytesToHex(raw.pyth_btc_feed_id as number[]),
@@ -1125,4 +1127,93 @@ export function buildPauseInstruction(params: {
       isWritable: Boolean(params.marketPda),
     },
   ]);
+}
+
+export function buildUnpauseInstruction(params: {
+  programId?: string;
+  authority: string | PublicKey;
+  marketPda?: string | PublicKey | null;
+}) {
+  const programId = params.programId ?? DEFAULT_PROGRAM_ID;
+  const configPda = deriveConfigPda(programId);
+  const progPk = new PublicKey(programId);
+  return buildInstruction(programId, "unpause", {}, [
+    { name: "authority", pubkey: params.authority, isSigner: true, isWritable: false },
+    { name: "config", pubkey: configPda, isSigner: false, isWritable: true },
+    {
+      name: "market",
+      pubkey: params.marketPda ? new PublicKey(params.marketPda) : progPk,
+      isSigner: false,
+      isWritable: false,
+    },
+  ]);
+}
+
+export function buildFundVaultInstruction(params: {
+  programId?: string;
+  funder: string | PublicKey;
+  usdcMint?: string | PublicKey;
+  funderUsdc?: string | PublicKey;
+  amountUnits: bigint | number;
+  tokenProgramId?: string | PublicKey;
+}) {
+  const amountUnits = BigInt(params.amountUnits);
+  if (amountUnits <= 0n) {
+    throw new Error("InvalidFundAmount: amountUnits must be > 0");
+  }
+  const programId = params.programId ?? DEFAULT_PROGRAM_ID;
+  const usdcMint = params.usdcMint ?? DEFAULT_DEVNET_USDC_MINT;
+  const tokenProgramId = params.tokenProgramId ?? TOKEN_PROGRAM_ID;
+  const configPda = deriveConfigPda(programId);
+  const vaultPda = deriveVaultPda(programId);
+  const funderUsdc = params.funderUsdc ?? deriveUsdcAta(params.funder, usdcMint, tokenProgramId);
+
+  return buildInstruction(
+    programId,
+    "fund_vault",
+    {
+      amount: new BN(amountUnits.toString()),
+    },
+    [
+      { name: "funder", pubkey: params.funder, isSigner: true, isWritable: false },
+      { name: "config", pubkey: configPda, isSigner: false, isWritable: true },
+      { name: "usdc_mint", pubkey: usdcMint, isSigner: false, isWritable: false },
+      { name: "funder_usdc", pubkey: funderUsdc, isSigner: false, isWritable: true },
+      { name: "vault_token_account", pubkey: vaultPda, isSigner: false, isWritable: true },
+      { name: "token_program", pubkey: tokenProgramId, isSigner: false, isWritable: false },
+    ],
+  );
+}
+
+export function buildUpdateRolesInstruction(params: {
+  programId?: string;
+  authority: string | PublicKey;
+  keeper?: string | PublicKey | null;
+  resolver?: string | PublicKey | null;
+  arbiter?: string | PublicKey | null;
+  guardian?: string | PublicKey | null;
+}) {
+  if (!params.keeper && !params.resolver && !params.arbiter && !params.guardian) {
+    throw new Error(
+      "UpdateRoles requires at least one role pubkey (keeper, resolver, arbiter, or guardian).",
+    );
+  }
+  const programId = params.programId ?? DEFAULT_PROGRAM_ID;
+  const configPda = deriveConfigPda(programId);
+  return buildInstruction(
+    programId,
+    "update_roles",
+    {
+      params: {
+        keeper: params.keeper ? new PublicKey(params.keeper) : null,
+        resolver: params.resolver ? new PublicKey(params.resolver) : null,
+        arbiter: params.arbiter ? new PublicKey(params.arbiter) : null,
+        guardian: params.guardian ? new PublicKey(params.guardian) : null,
+      },
+    },
+    [
+      { name: "authority", pubkey: params.authority, isSigner: true, isWritable: false },
+      { name: "config", pubkey: configPda, isSigner: false, isWritable: true },
+    ],
+  );
 }

@@ -12,6 +12,7 @@ pub mod propose_outcome;
 pub mod redeem;
 pub mod redeem_void;
 pub mod sell;
+pub mod update_roles;
 
 pub use arbitrate::*;
 pub use buy::*;
@@ -27,3 +28,4 @@ pub use propose_outcome::*;
 pub use redeem::*;
 pub use redeem_void::*;
 pub use sell::*;
+pub use update_roles::*;

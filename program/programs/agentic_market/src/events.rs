@@ -200,3 +200,15 @@ pub struct ProtocolUnpausedEvent {
     pub seq: u64,
     pub timestamp: i64,
 }
+
+/// Emitted when protocol role pubkeys are rotated by Config.authority.
+#[event]
+pub struct RolesUpdatedEvent {
+    pub seq: u64,
+    pub authority: Pubkey,
+    pub keeper: Pubkey,
+    pub resolver: Pubkey,
+    pub arbiter: Pubkey,
+    pub guardian: Pubkey,
+    pub timestamp: i64,
+}

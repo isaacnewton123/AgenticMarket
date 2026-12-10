@@ -6,7 +6,7 @@ use crate::events::{MarketPausedEvent, ProtocolPausedEvent, ProtocolUnpausedEven
 use crate::math::advance_twap;
 use crate::state::{Config, Market, MarketState};
 
-/// Authority-only pause: pauses an individual `Market` (one-way, 72h max before VOID)
+/// Authority or Guardian pause: pauses an individual `Market` (one-way, 72h max before VOID)
 /// when `market` is supplied, or pauses global `Config` (72h max auto-expiry) when omitted.
 #[derive(Accounts)]
 pub struct Pause<'info> {
@@ -16,7 +16,9 @@ pub struct Pause<'info> {
         mut,
         seeds = [CONFIG_SEED],
         bump = config.bump,
-        has_one = authority @ ErrorCode::Unauthorized,
+        constraint = authority.key() == config.authority
+            || (config.guardian != Pubkey::default() && authority.key() == config.guardian)
+            @ ErrorCode::Unauthorized,
     )]
     pub config: Box<Account<'info, Config>>,
 

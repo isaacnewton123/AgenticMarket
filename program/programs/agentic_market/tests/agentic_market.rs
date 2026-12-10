@@ -9,8 +9,9 @@ use agentic_market::{
     events::{
         ConfigInitialized, MarketArbitrated, MarketCreated, MarketFinalized, MarketSwept,
         MarketVoided, OutcomeDisputed, OutcomeProposed, PositionRedeemed, PriceCheckpointPosted,
-        TradeExecuted, VaultFunded,
+        RolesUpdatedEvent, TradeExecuted, VaultFunded,
     },
+    instructions::UpdateRolesParams,
     state::{
         compute_market_id, Config, CreateMarketParams, InitializeParams, Market, MarketKind,
         MarketState, Position, PriceRing,
@@ -769,6 +770,20 @@ impl TestEnv {
             .to_account_metas(None),
         );
         send_ix(&mut self.svm, ix, authority, &[authority])
+    }
+
+    fn update_roles(&mut self, signer: &Keypair, params: UpdateRolesParams) -> TxResult {
+        let (config, _) = config_pda();
+        let ix = Instruction::new_with_bytes(
+            agentic_market::id(),
+            &agentic_market::instruction::UpdateRoles { params }.data(),
+            agentic_market::accounts::UpdateRoles {
+                authority: signer.pubkey(),
+                config,
+            }
+            .to_account_metas(None),
+        );
+        send_ix(&mut self.svm, ix, signer, &[signer])
     }
 
     fn assert_global_solvency(&self) -> Config {
@@ -2100,4 +2115,140 @@ fn test_early_open_price_markets_tradable_at_cutoff() {
     assert!(env.create_market(p_bad, Some(pyth)).is_err());
 
     env.assert_global_solvency();
+}
+
+#[test]
+fn test_p6_update_roles_and_dedicated_guardian_isolation() {
+    let mut env = TestEnv::new(2_000 * ONE_USDC, 500 * ONE_USDC, 1_000 * ONE_USDC);
+    let authority = Keypair::new_from_array(env.authority.to_bytes()[..32].try_into().unwrap());
+    let new_keeper = Keypair::new();
+    let new_resolver = Keypair::new();
+    let new_arbiter = Keypair::new();
+    let new_guardian = Keypair::new();
+    env.svm
+        .airdrop(&new_keeper.pubkey(), 1_000_000_000)
+        .unwrap();
+    env.svm
+        .airdrop(&new_resolver.pubkey(), 1_000_000_000)
+        .unwrap();
+    env.svm
+        .airdrop(&new_arbiter.pubkey(), 1_000_000_000)
+        .unwrap();
+    env.svm
+        .airdrop(&new_guardian.pubkey(), 1_000_000_000)
+        .unwrap();
+
+    // 1. Default guardian initialized to authority; random key cannot pause
+    assert!(env.pause(&new_guardian, None).is_err());
+
+    // 2. Empty update or Pubkey::default() rejected
+    assert!(env
+        .update_roles(&authority, UpdateRolesParams::default())
+        .is_err());
+    assert!(env
+        .update_roles(
+            &authority,
+            UpdateRolesParams {
+                guardian: Some(Pubkey::default()),
+                ..Default::default()
+            }
+        )
+        .is_err());
+
+    // 3. Non-authority cannot rotate roles
+    assert!(env
+        .update_roles(
+            &new_keeper,
+            UpdateRolesParams {
+                keeper: Some(new_keeper.pubkey()),
+                ..Default::default()
+            }
+        )
+        .is_err());
+
+    // 4. Authority rotates all 4 operational roles to distinct pubkeys
+    let meta = env
+        .update_roles(
+            &authority,
+            UpdateRolesParams {
+                keeper: Some(new_keeper.pubkey()),
+                resolver: Some(new_resolver.pubkey()),
+                arbiter: Some(new_arbiter.pubkey()),
+                guardian: Some(new_guardian.pubkey()),
+            },
+        )
+        .unwrap();
+    let evt: RolesUpdatedEvent = find_anchor_event(&meta).unwrap();
+    assert_eq!(evt.authority, authority.pubkey());
+    assert_eq!(evt.keeper, new_keeper.pubkey());
+    assert_eq!(evt.resolver, new_resolver.pubkey());
+    assert_eq!(evt.arbiter, new_arbiter.pubkey());
+    assert_eq!(evt.guardian, new_guardian.pubkey());
+
+    let (cfg_pda, _) = config_pda();
+    let cfg = Config::try_deserialize(&mut env.svm.get_account(&cfg_pda).unwrap().data.as_slice())
+        .unwrap();
+    assert_eq!(cfg.guardian, new_guardian.pubkey());
+    assert_eq!(cfg.keeper, new_keeper.pubkey());
+
+    // 5. Dedicated guardian can call global pause(None), CANNOT call unpause(None) or update_roles
+    env.pause(&new_guardian, None).unwrap();
+    let cfg_paused =
+        Config::try_deserialize(&mut env.svm.get_account(&cfg_pda).unwrap().data.as_slice())
+            .unwrap();
+    assert!(cfg_paused.paused);
+    assert!(env.unpause(&new_guardian, None).is_err());
+    assert!(env
+        .update_roles(
+            &new_guardian,
+            UpdateRolesParams {
+                keeper: Some(new_guardian.pubkey()),
+                ..Default::default()
+            }
+        )
+        .is_err());
+
+    // Authority clears global pause
+    env.unpause(&authority, None).unwrap();
+
+    // 6. Dedicated guardian can also pause an individual market, while authority remains intact
+    let params = build_price_1h_params(100 * ONE_USDC, BASE_TS, 245);
+    let (mkt, _) = market_pda(&params.market_id);
+    let pyth = env.pyth_feed;
+    env.create_market(params, Some(pyth)).unwrap();
+    env.pause(&new_guardian, Some(mkt)).unwrap();
+    let mkt_acc =
+        Market::try_deserialize(&mut env.svm.get_account(&mkt).unwrap().data.as_slice()).unwrap();
+    assert_eq!(mkt_acc.state, MarketState::Paused);
+}
+
+#[test]
+fn test_p6_rotated_roles_enforce_new_signers() {
+    let mut env = TestEnv::new(2_000 * ONE_USDC, 500 * ONE_USDC, 1_000 * ONE_USDC);
+    let authority = Keypair::new_from_array(env.authority.to_bytes()[..32].try_into().unwrap());
+    let old_keeper = Keypair::new_from_array(env.keeper.to_bytes()[..32].try_into().unwrap());
+    let new_keeper = Keypair::new();
+    env.svm
+        .airdrop(&new_keeper.pubkey(), 1_000_000_000)
+        .unwrap();
+
+    let pyth = env.pyth_feed;
+    let params = build_price_1h_params(100 * ONE_USDC, BASE_TS, 246);
+    let (mkt, _) = market_pda(&params.market_id);
+    env.create_market(params, Some(pyth)).unwrap();
+
+    env.update_roles(
+        &authority,
+        UpdateRolesParams {
+            keeper: Some(new_keeper.pubkey()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    // Old keeper now fails; new keeper succeeds
+    set_clock(&mut env.svm, BASE_TS + 120);
+    env.update_pyth(9_510_000_000_000, 50_000_000, -8, BASE_TS + 118);
+    assert!(env.post_checkpoint_as(&old_keeper, mkt, pyth).is_err());
+    env.post_checkpoint_as(&new_keeper, mkt, pyth).unwrap();
 }

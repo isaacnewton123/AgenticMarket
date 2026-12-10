@@ -141,7 +141,8 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: InitializeParams) -> 
     config.bump = ctx.bumps.config;
     config.vault_bump = ctx.bumps.vault_token_account;
     config.event_seq = 0;
-    config._reserved = [0u8; 64];
+    config.guardian = authority_key;
+    config._reserved = [0u8; 32];
 
     let seq = config.next_seq()?;
     config.assert_solvency(ctx.accounts.vault_token_account.amount)?;
