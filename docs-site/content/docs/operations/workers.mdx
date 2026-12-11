@@ -3,7 +3,7 @@ title: Off-Chain Workers
 description: Operational workers for Early-Open Keeper, Multi-Source LLM Resolver, Deterministic Pyth Arbiter, Approval-Gated Curator, Solvency Watcher, and Devnet Faucet.
 ---
 
-All off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token` + `bun:sqlite`, **`60 / 60` passing tests across 12 files**). Every worker exposes HTTP `/health` (`GIT_SHA` + tick heartbeat). None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
+All off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token` + `bun:sqlite`, **`61 / 61` passing tests across 12 files**). Every worker exposes HTTP `/health` (`GIT_SHA` + tick heartbeat). None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
 
 <Callout type="info" title="Role Key Isolation & Devnet Rollout Status">
   `--mode=watcher` and `--mode=curator` hold **zero private keys**. Code for P4 Guardian auto-pause & 6-signal watcher alerting, P5 unified Compose (`deploy/docker-compose.yml` + `deploy/redeploy.sh`), and P6 on-chain role separation (`Config.guardian` + `update_roles` + `scripts/rotate-roles.ts`) is **complete and verified**. On live Devnet today, roles continue sharing `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` until the operator executes `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
@@ -50,13 +50,14 @@ CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mod
 3. **Human-Gated Curator & Operator CLI Suite (`scripts/`):**
    - Operators run `curator-queue.ts` (`list`, `show`, `check-sources`, `approve`, `reject` / `veto`, and `launch` using the operator's signing key). Approval refuses any draft with fewer than `2` fetchable allowlisted non-wiki sources.
    - Dedicated operator CLIs manage Vault liquidity, emergency pauses, and P6 role separation: `scripts/fund-vault.ts`, `scripts/pause.ts`, `scripts/unpause.ts`, and `scripts/rotate-roles.ts`.
-4. **RPC Failover, Cooldowns, Batching & Secret Redaction:**
-   - All workers (`keeper`, `resolver`, `arbiter`, `guardian`, `curator`, `watcher`, `faucet`) use `ResilientRpcExecutor` (`disableRetryOnRateLimit: true`, `10s` call timeout, exponential cooldown on `429`/timeout with automatic primary recovery) and automatically append `https://api.devnet.solana.com` on `devnet` (`Guardian` prioritizes `PRIVATE_RPC_URL -> PRIVATE_RPC_FALLBACK_URL -> RPC_URL -> FALLBACK_RPC_URLS -> https://api.devnet.solana.com`).
+4. **OrbitFlare Devnet RPC Failover, Cooldowns, Zero-WS Workers & Secret Redaction:**
+   - Setting `ORBITFLARE_LICENSE_KEY` (or `RPC_URL=https://devnet.rpc.orbitflare.com`) automatically resolves Devnet endpoints (never mainnet `{region}.rpc.orbitflare.com`), sends `x-api-key` headers on HTTP RPC without leaking query strings, and appends `https://api.devnet.solana.com` fallback (`Guardian` prioritizes `PRIVATE_RPC_URL -> PRIVATE_RPC_FALLBACK_URL -> RPC_URL -> FALLBACK_RPC_URLS -> https://api.devnet.solana.com`).
+   - `ResilientRpcExecutor` fails over immediately on `429`/timeout/network/`401`/`403`/`-32404` (`IP not whitelisted` / `domain not allowed`) with exponential/5m cooldowns and automatic primary recovery; workers confirm transactions via HTTP `sendRawTransaction` polling so zero hidden WS connections spawn per container.
    - Account reads batch `getMultipleAccountsInfo`, stagger poll loops (`curator: 300s`, `watcher: 90s`, `guardian: 30s`, others `60s`), coalesce `getSlot` (`1.5s`), and strip RPC keys/path tokens via `sanitizeUrlForLog` / `redactUrlSecrets`.
 
 ---
 
-## Verification (`60 / 60` Passing Across 12 Files)
+## Verification (`61 / 61` Passing Across 12 Files)
 
 ```bash
 cd workers

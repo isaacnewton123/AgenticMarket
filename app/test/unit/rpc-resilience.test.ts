@@ -1,10 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { createApp } from "../../src/app.ts";
+import { loadConfig } from "../../src/config/env.ts";
+import { EventBus } from "../../src/indexer/event-bus.ts";
 import { buildDefaultTitleAndRules, MarketStore } from "../../src/indexer/store.ts";
+import { SolanaProgramIndexer } from "../../src/indexer/sync.ts";
 import { PRICE_SCALE } from "../../src/lib/math.ts";
 import {
+  buildOrbitFlareHttpConnectionConfig,
+  buildOrbitFlareWsUrl,
   CoalescingTtlCache,
+  classifyRpcError,
+  DEFAULT_AUTH_COOLDOWN_MS,
   ManagedProgramWsSubscriber,
+  normalizeOrbitFlareEndpoint,
+  ORBITFLARE_DEVNET_RPC_URL,
   PUBLIC_DEVNET_RPC_URL,
   ResilientRpcExecutor,
   redactUrlSecrets,
@@ -337,5 +346,177 @@ describe("RPC Resilience Core (Failover, Cooldown, WS Backoff, Log Sanitization)
     expect((quoteError as ReadLayerError).httpStatus).toBe(503);
     expect((quoteError as ReadLayerError).code).toBe("RPC_UNAVAILABLE");
     expect(JSON.stringify((quoteError as ReadLayerError).details ?? {})).not.toContain("topsecret");
+  });
+
+  test("OrbitFlare Devnet normalization, x-api-key header auth, and auth/domain/whitelist failover", async () => {
+    const fakeKey = "ORBIT-TEST00-000000-000000";
+
+    // Mainnet region host entered while chainId=devnet is rewritten cleanly to devnet.rpc.orbitflare.com,
+    // and Helius-style `?api-key=` is corrected to OrbitFlare's `?api_key=`.
+    const normalized = normalizeOrbitFlareEndpoint({
+      rawUrl: `https://fra.rpc.orbitflare.com?api-key=${fakeKey}`,
+      chainId: "devnet",
+    });
+    expect(normalized).toBe(`https://devnet.rpc.orbitflare.com/?api_key=${fakeKey}`);
+
+    // HTTP connection keeps secret ONLY in x-api-key header and strips it from URL; third-party RPC receives NO header.
+    const orbitConn = buildOrbitFlareHttpConnectionConfig(normalized);
+    expect(orbitConn.endpoint).toBe("https://devnet.rpc.orbitflare.com/");
+    expect(orbitConn.httpHeaders).toEqual({ "x-api-key": fakeKey });
+    expect(buildOrbitFlareHttpConnectionConfig(PUBLIC_DEVNET_RPC_URL, fakeKey)).toEqual({
+      endpoint: PUBLIC_DEVNET_RPC_URL,
+    });
+
+    expect(buildOrbitFlareWsUrl("https://devnet.rpc.orbitflare.com", fakeKey)).toBe(
+      `wss://devnet.rpc.orbitflare.com/?api_key=${fakeKey}`,
+    );
+
+    const cfgFromKey = loadConfig({
+      CHAIN_ID: "devnet",
+      ORBITFLARE_LICENSE_KEY: fakeKey,
+    });
+    expect(cfgFromKey.rpcUrl).toContain(ORBITFLARE_DEVNET_RPC_URL);
+    expect(cfgFromKey.fallbackRpcUrls).toContain(PUBLIC_DEVNET_RPC_URL);
+
+    // Auth / IP whitelist / domain rejections MUST trigger immediate failover + 5m cooldown
+    expect(classifyRpcError(new Error('{"code":-32404,"message":"IP not whitelisted"}'))).toBe(
+      "auth_or_access",
+    );
+    expect(classifyRpcError(new Error("403 Forbidden: domain not allowed"))).toBe("auth_or_access");
+    expect(classifyRpcError(new Error("429 archival rate limit exceeded"))).toBe("rate_limited");
+
+    let now = 1_000_000;
+    const exec = new ResilientRpcExecutor<number>(
+      [
+        { url: `https://devnet.rpc.orbitflare.com/?api_key=${fakeKey}`, connection: 0 },
+        { url: PUBLIC_DEVNET_RPC_URL, connection: 1 },
+      ],
+      { nowMs: () => now, label: "orbit_auth_test" },
+    );
+
+    const hits: number[] = [];
+    const out = await exec.execute(async (_conn, idx) => {
+      hits.push(idx);
+      if (idx === 0) throw new Error('{"code":-32404,"message":"IP not whitelisted"}');
+      return 200;
+    });
+    expect(out).toBe(200);
+    expect(hits).toEqual([0, 1]);
+    expect(exec.isEndpointInCooldown(0)).toBe(true);
+    now += DEFAULT_AUTH_COOLDOWN_MS - 1_000;
+    expect(exec.isEndpointInCooldown(0)).toBe(true);
+  });
+
+  test("ManagedProgramWsSubscriber sends keepalive ping frames and backs off hard on 1008 policy violation", async () => {
+    let pingCount = 0;
+    const sockets: Array<{
+      url: string;
+      listeners: Record<string, Array<(ev: unknown) => void>>;
+    }> = [];
+    const logs: Array<Record<string, unknown>> = [];
+
+    class PingWs {
+      readyState = 1;
+      listeners: Record<string, Array<(ev: unknown) => void>> = {};
+      constructor(public url: string) {
+        sockets.push({ url, listeners: this.listeners });
+      }
+      send(_data: string): void {}
+      ping(): void {
+        pingCount += 1;
+      }
+      close(_code?: number, _reason?: string): void {
+        this.readyState = 3;
+      }
+      addEventListener(type: string, listener: (ev: unknown) => void): void {
+        const list = this.listeners[type] ?? [];
+        list.push(listener);
+        this.listeners[type] = list;
+      }
+    }
+
+    const sub = new ManagedProgramWsSubscriber({
+      wsUrls: ["wss://devnet.rpc.orbitflare.com/?api_key=ORBIT-TEST00-000000-000000"],
+      programId: DEFAULT_PROGRAM_ID,
+      onAccountChange: () => {},
+      WebSocketCtor: PingWs as unknown as new (url: string) => WsLike,
+      keepaliveIntervalMs: 15,
+      baseBackoffMs: 10,
+      maxBackoffMs: 40,
+      log: (e) => logs.push(e),
+    });
+
+    sub.start();
+    for (const fn of sockets[0]?.listeners.open ?? []) fn({});
+    await new Promise((r) => setTimeout(r, 80));
+    expect(pingCount).toBeGreaterThanOrEqual(2);
+
+    // 1008 connection limit exceeded -> schedules extended wave backoff (maxBackoffMs * 5) instead of spam
+    for (const fn of sockets[0]?.listeners.close ?? []) {
+      fn({ code: 1008, reason: "Policy Violation - connection limit exceeded" });
+    }
+    const scheduled = logs.find((l) => l.type === "WS_BACKOFF_SCHEDULED");
+    expect(scheduled).toBeDefined();
+    expect(Number(scheduled?.delayMs ?? 0)).toBeGreaterThanOrEqual(200);
+    sub.stop();
+  });
+
+  test("SolanaProgramIndexer.syncVaultEvents uses single-call getTransactionsForAddress when supported and falls back cleanly on null", async () => {
+    const store = new MarketStore();
+    const bus = new EventBus();
+    const cfg = loadConfig({ CHAIN_ID: "localnet", INDEXER_DB_PATH: ":memory:" });
+    let enrichedCalls = 0;
+    let legacySigCalls = 0;
+
+    const appRuntime = createApp({ config: cfg, store });
+    const clientWithEnriched: SolanaReadClient = {
+      ...appRuntime.client,
+      getTransactionsForAddress: async () => {
+        enrichedCalls += 1;
+        return {
+          items: [
+            {
+              signature: "sig-enriched-1",
+              slot: 55,
+              blockTime: 1700000000,
+              meta: { err: null, logMessages: [] },
+            },
+          ],
+          paginationToken: null,
+        };
+      },
+      getSignaturesForAddress: async () => {
+        legacySigCalls += 1;
+        return [];
+      },
+    };
+
+    const indexer1 = new SolanaProgramIndexer({
+      client: clientWithEnriched,
+      config: cfg,
+      store,
+      bus,
+    });
+    await indexer1.syncVaultEvents(false);
+    expect(enrichedCalls).toBe(1);
+    expect(legacySigCalls).toBe(0);
+
+    // Now test fallback when non-OrbitFlare RPC returns null for getTransactionsForAddress
+    const clientFallbackOnly: SolanaReadClient = {
+      ...appRuntime.client,
+      getTransactionsForAddress: async () => null,
+      getSignaturesForAddress: async () => {
+        legacySigCalls += 1;
+        return [];
+      },
+    };
+    const indexer2 = new SolanaProgramIndexer({
+      client: clientFallbackOnly,
+      config: cfg,
+      store,
+      bus,
+    });
+    await indexer2.syncVaultEvents(false);
+    expect(legacySigCalls).toBe(1);
   });
 });

@@ -42,6 +42,7 @@ export interface WorkerConfig {
   allowMainnetBroadcast: boolean;
   rpcUrl: string;
   fallbackRpcUrls: string[];
+  orbitflareLicenseKey?: string | null;
   privateRpcUrl: string | null;
   privateRpcFallbackUrl: string | null;
   programId: string;
@@ -238,18 +239,26 @@ export function loadWorkerConfig(
         : mode === "guardian"
           ? 30_000
           : 60_000;
-  const rpcUrl = env.RPC_URL?.trim() || defaultRpcForCluster(chainId);
+  const orbitflareLicenseKey =
+    env.ORBITFLARE_LICENSE_KEY?.trim() || env.ORBITFLARE_API_KEY?.trim() || null;
+  const rawRpcUrl =
+    env.RPC_URL?.trim() ||
+    env.ORBITFLARE_RPC_URL?.trim() ||
+    (orbitflareLicenseKey && chainId === "devnet" ? "https://devnet.rpc.orbitflare.com" : "") ||
+    defaultRpcForCluster(chainId);
   const endpoints = resolveRpcEndpoints({
     chainId,
-    rpcUrl,
+    rpcUrl: rawRpcUrl,
     fallbackRpcUrls: parseCsvList(env.FALLBACK_RPC_URLS),
+    orbitflareLicenseKey,
   });
 
   return {
     chainId,
     allowMainnetBroadcast,
-    rpcUrl: endpoints[0] ?? rpcUrl,
+    rpcUrl: endpoints[0] ?? rawRpcUrl,
     fallbackRpcUrls: endpoints.slice(1),
+    orbitflareLicenseKey,
     privateRpcUrl: env.PRIVATE_RPC_URL?.trim() || null,
     privateRpcFallbackUrl: env.PRIVATE_RPC_FALLBACK_URL?.trim() || null,
     programId: parseSolanaPubkey(env.PROGRAM_ID, DEFAULT_PROGRAM_ID, "PROGRAM_ID"),

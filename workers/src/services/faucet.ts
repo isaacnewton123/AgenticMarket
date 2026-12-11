@@ -13,7 +13,6 @@ import {
   type Keypair,
   PublicKey,
   SystemProgram,
-  sendAndConfirmTransaction,
   Transaction,
   type TransactionInstruction,
 } from "@solana/web3.js";
@@ -26,7 +25,7 @@ import {
   isValidSolanaAddress,
 } from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
-import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
+import { type SolanaRpcPool, sendAndConfirmRawTransactionByPolling } from "../lib/rpc-pool.ts";
 
 /** Canonical Solana Devnet genesis hash — guarantees faucet never fires on Mainnet or wrong cluster. */
 export const SOLANA_DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
@@ -454,9 +453,7 @@ export function createRpcFaucetChainAdapter(
           lastValidBlockHeight,
         });
         for (const ix of instructions) tx.add(ix);
-        return sendAndConfirmTransaction(connection, tx, [signer], {
-          commitment: "confirmed",
-        });
+        return sendAndConfirmRawTransactionByPolling(connection, tx, [signer]);
       });
     },
     checkSignatureStatus: async (signature: string): Promise<SignatureReconcileState> => {

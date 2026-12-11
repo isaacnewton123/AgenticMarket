@@ -18,6 +18,7 @@ export interface AppConfig {
   fallbackRpcUrls: string[];
   wsRpcUrl: string | null;
   wsDisabled: boolean;
+  orbitflareLicenseKey?: string | null;
   publicBaseUrl: string;
   programId: string;
   usdcMint: string;
@@ -91,21 +92,29 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   // IMPORTANT: Solana Base58 pubkeys are case-sensitive — NEVER lowercase them.
   const houseAddresses = new Set(parseCsvList(env.HOUSE_AGENT_ADDRESSES));
 
-  const rpcUrl = env.RPC_URL?.trim() || defaultRpcForCluster(cluster);
+  const orbitflareLicenseKey =
+    env.ORBITFLARE_LICENSE_KEY?.trim() || env.ORBITFLARE_API_KEY?.trim() || null;
+  const rawRpcUrl =
+    env.RPC_URL?.trim() ||
+    env.ORBITFLARE_RPC_URL?.trim() ||
+    (orbitflareLicenseKey && cluster === "devnet" ? "https://devnet.rpc.orbitflare.com" : "") ||
+    defaultRpcForCluster(cluster);
   const endpoints = resolveRpcEndpoints({
     chainId: cluster,
-    rpcUrl,
+    rpcUrl: rawRpcUrl,
     fallbackRpcUrls: parseCsvList(env.FALLBACK_RPC_URLS),
+    orbitflareLicenseKey,
   });
   return {
     port: parseIntEnv(env.PORT, 3001, 1),
     host: env.HOST?.trim() || "0.0.0.0",
     chainId: cluster,
     cluster,
-    rpcUrl: endpoints[0] ?? rpcUrl,
+    rpcUrl: endpoints[0] ?? rawRpcUrl,
     fallbackRpcUrls: endpoints.slice(1),
-    wsRpcUrl: env.WS_RPC_URL?.trim() || null,
+    wsRpcUrl: env.WS_RPC_URL?.trim() || env.ORBITFLARE_WS_URL?.trim() || null,
     wsDisabled: (env.WS_DISABLED ?? "false").toLowerCase() === "true",
+    orbitflareLicenseKey,
     publicBaseUrl: (env.PUBLIC_BASE_URL?.trim() || "https://api.agenticmarket.fun").replace(
       /\/+$/,
       "",

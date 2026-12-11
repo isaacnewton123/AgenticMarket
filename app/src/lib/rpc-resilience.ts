@@ -1,10 +1,140 @@
 export const PUBLIC_DEVNET_RPC_URL = "https://api.devnet.solana.com";
 export const PUBLIC_DEVNET_WS_URL = "wss://api.devnet.solana.com";
+export const ORBITFLARE_DEVNET_RPC_URL = "https://devnet.rpc.orbitflare.com";
+export const ORBITFLARE_DEVNET_WS_URL = "wss://devnet.rpc.orbitflare.com";
 export const DEFAULT_RPC_TIMEOUT_MS = 10_000;
 export const DEFAULT_ENDPOINT_COOLDOWN_MS = 30_000;
 export const DEFAULT_MAX_ENDPOINT_COOLDOWN_MS = 300_000;
+export const DEFAULT_AUTH_COOLDOWN_MS = 300_000;
 
-export type RpcFailureKind = "rate_limited" | "timeout" | "network" | "program_error";
+export type RpcFailureKind =
+  | "rate_limited"
+  | "timeout"
+  | "network"
+  | "auth_or_access"
+  | "program_error";
+
+export function isOrbitFlareUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return (
+      parsed.hostname.toLowerCase() === "orbitflare.com" ||
+      parsed.hostname.toLowerCase().endsWith(".orbitflare.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isOrbitFlareRpcHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower.endsWith(".rpc.orbitflare.com");
+}
+
+/**
+ * Normalizes OrbitFlare RPC/WS URLs:
+ * - Fixes accidental `?api-key=` (Helius style) to `?api_key=` (OrbitFlare style) on `.rpc.orbitflare.com`
+ * - Enforces `devnet.rpc.orbitflare.com` when `chainId === "devnet"` and a mainnet region host was entered
+ * - Appends `?api_key=` from `licenseKey` if no key query parameter was present
+ */
+export function normalizeOrbitFlareEndpoint(params: {
+  rawUrl?: string | null;
+  licenseKey?: string | null;
+  chainId?: string;
+}): string {
+  const trimmed = params.rawUrl?.trim() ?? "";
+  const key = params.licenseKey?.trim() ?? "";
+  const candidate =
+    trimmed || (params.chainId === "devnet" && key ? ORBITFLARE_DEVNET_RPC_URL : "");
+  if (!candidate) return "";
+  if (!isOrbitFlareUrl(candidate)) return candidate;
+
+  try {
+    const parsed = new URL(candidate);
+    if (isOrbitFlareRpcHost(parsed.hostname)) {
+      if (
+        params.chainId === "devnet" &&
+        parsed.hostname.toLowerCase() !== "devnet.rpc.orbitflare.com"
+      ) {
+        parsed.hostname = "devnet.rpc.orbitflare.com";
+      }
+      const hyphenKey = parsed.searchParams.get("api-key");
+      if (hyphenKey && !parsed.searchParams.get("api_key")) {
+        parsed.searchParams.set("api_key", hyphenKey);
+        parsed.searchParams.delete("api-key");
+      } else if (hyphenKey) {
+        parsed.searchParams.delete("api-key");
+      }
+      if (!parsed.searchParams.get("api_key") && key) {
+        parsed.searchParams.set("api_key", key);
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return candidate;
+  }
+}
+
+/**
+ * Extracts HTTP Connection config following OrbitFlare best practices:
+ * For `*.orbitflare.com` endpoints, moves `api_key` (or `licenseKey`) into `httpHeaders["x-api-key"]`
+ * and strips the query secret from the HTTP URL so secrets stay out of URLs and HTTP logs.
+ * Non-OrbitFlare URLs never receive `x-api-key`.
+ */
+export function buildOrbitFlareHttpConnectionConfig(
+  rawUrl: string,
+  licenseKey?: string | null,
+): { endpoint: string; httpHeaders?: Record<string, string> } {
+  const trimmed = rawUrl.trim();
+  if (!isOrbitFlareUrl(trimmed)) {
+    return { endpoint: trimmed };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const extracted =
+      parsed.searchParams.get("api_key")?.trim() ||
+      parsed.searchParams.get("api-key")?.trim() ||
+      licenseKey?.trim() ||
+      "";
+    parsed.searchParams.delete("api_key");
+    parsed.searchParams.delete("api-key");
+    const cleanEndpoint = parsed.toString().replace(/\?$/, "");
+    if (!extracted) {
+      return { endpoint: cleanEndpoint };
+    }
+    return {
+      endpoint: cleanEndpoint,
+      httpHeaders: { "x-api-key": extracted },
+    };
+  } catch {
+    return { endpoint: trimmed };
+  }
+}
+
+/**
+ * Formats an OrbitFlare WebSocket URL (`wss://...`) ensuring `?api_key=` is attached cleanly
+ * when using OrbitFlare WS hosts.
+ */
+export function buildOrbitFlareWsUrl(rawUrl: string, licenseKey?: string | null): string {
+  const ws = httpToWsUrl(rawUrl);
+  if (!isOrbitFlareUrl(ws)) return ws;
+  try {
+    const parsed = new URL(ws);
+    if (isOrbitFlareRpcHost(parsed.hostname)) {
+      const hyphenKey = parsed.searchParams.get("api-key");
+      if (hyphenKey && !parsed.searchParams.get("api_key")) {
+        parsed.searchParams.set("api_key", hyphenKey);
+        parsed.searchParams.delete("api-key");
+      }
+      if (!parsed.searchParams.get("api_key") && licenseKey?.trim()) {
+        parsed.searchParams.set("api_key", licenseKey.trim());
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return ws;
+  }
+}
 
 /**
  * Strips credentials, query parameters, and opaque API key paths from RPC/WS URLs
@@ -44,15 +174,21 @@ export function resolveRpcEndpoints(params: {
   chainId: string;
   rpcUrl: string;
   fallbackRpcUrls?: readonly string[];
+  orbitflareLicenseKey?: string | null;
 }): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   const add = (candidate?: string | null) => {
-    const trimmed = candidate?.trim();
+    const normalizedInput = normalizeOrbitFlareEndpoint({
+      rawUrl: candidate,
+      licenseKey: params.orbitflareLicenseKey,
+      chainId: params.chainId,
+    });
+    const trimmed = normalizedInput.trim();
     if (!trimmed) return;
-    const normalized = trimmed.replace(/\/+$/, "");
-    if (seen.has(normalized)) return;
-    seen.add(normalized);
+    const dedupKey = trimmed.replace(/\/+$/, "");
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
     out.push(trimmed);
   };
 
@@ -76,15 +212,21 @@ export function resolveGuardianRpcEndpoints(params: {
   privateRpcFallbackUrl?: string | null;
   rpcUrl?: string;
   fallbackRpcUrls?: readonly string[];
+  orbitflareLicenseKey?: string | null;
 }): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   const add = (candidate?: string | null) => {
-    const trimmed = candidate?.trim();
+    const normalizedInput = normalizeOrbitFlareEndpoint({
+      rawUrl: candidate,
+      licenseKey: params.orbitflareLicenseKey,
+      chainId: params.chainId,
+    });
+    const trimmed = normalizedInput.trim();
     if (!trimmed) return;
-    const normalized = trimmed.replace(/\/+$/, "");
-    if (seen.has(normalized)) return;
-    seen.add(normalized);
+    const dedupKey = trimmed.replace(/\/+$/, "");
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
     out.push(trimmed);
   };
 
@@ -111,12 +253,28 @@ export function classifyRpcError(err: unknown): RpcFailureKind {
   const rawMsg = err instanceof Error ? err.message : String(err);
   const msg = rawMsg.toLowerCase();
   if (
+    msg.includes("401") ||
+    msg.includes("403") ||
+    msg.includes("-32401") ||
+    msg.includes("-32402") ||
+    msg.includes("-32404") ||
+    msg.includes("missing api key") ||
+    msg.includes("invalid api key") ||
+    msg.includes("ip not whitelisted") ||
+    msg.includes("domain not allowed") ||
+    msg.includes("forbidden") ||
+    msg.includes("unauthorized")
+  ) {
+    return "auth_or_access";
+  }
+  if (
     msg.includes("429") ||
     msg.includes("too many requests") ||
     msg.includes("-32005") ||
     msg.includes("-32429") ||
     msg.includes("rate limit") ||
     msg.includes("ratelimit") ||
+    msg.includes("archival rate limit") ||
     msg.includes("quota")
   ) {
     return "rate_limited";
@@ -138,11 +296,15 @@ export function classifyRpcError(err: unknown): RpcFailureKind {
     msg.includes("fetch failed") ||
     msg.includes("socket") ||
     msg.includes("websocket") ||
+    msg.includes("-32004") ||
+    msg.includes("node unhealthy") ||
+    msg.includes("500") ||
     msg.includes("502") ||
     msg.includes("503") ||
     msg.includes("504") ||
     msg.includes("failed to get") ||
-    msg.includes("service unavailable")
+    msg.includes("service unavailable") ||
+    msg.includes("bad gateway")
   ) {
     return "network";
   }
@@ -276,10 +438,13 @@ export class ResilientRpcExecutor<TConn> {
     const now = this.nowMs();
     const wasInCooldown = now < st.cooldownUntilMs;
     st.consecutiveFailures += 1;
-    const backoff = Math.min(
-      this.maxCooldownMs,
-      this.baseCooldownMs * 2 ** Math.max(0, st.consecutiveFailures - 1),
-    );
+    const backoff =
+      kind === "auth_or_access"
+        ? Math.max(this.maxCooldownMs, DEFAULT_AUTH_COOLDOWN_MS)
+        : Math.min(
+            this.maxCooldownMs,
+            this.baseCooldownMs * 2 ** Math.max(0, st.consecutiveFailures - 1),
+          );
     st.cooldownUntilMs = now + backoff;
 
     if (!wasInCooldown && this.states.length > 1) {
@@ -401,6 +566,7 @@ export class CoalescingTtlCache {
 export interface WsLike {
   readyState: number;
   send(data: string): void;
+  ping?: () => void;
   close(code?: number, reason?: string): void;
   addEventListener(type: "open", listener: () => void): void;
   addEventListener(type: "message", listener: (ev: { data: unknown }) => void): void;
@@ -419,6 +585,7 @@ export interface ManagedWsSubscriberOptions {
   baseBackoffMs?: number;
   maxBackoffMs?: number;
   failoverDelayMs?: number;
+  keepaliveIntervalMs?: number;
   log?: (entry: Record<string, unknown>) => void;
 }
 
@@ -440,11 +607,13 @@ export class ManagedProgramWsSubscriber {
   private readonly baseBackoffMs: number;
   private readonly maxBackoffMs: number;
   private readonly failoverDelayMs: number;
+  private readonly keepaliveIntervalMs: number;
   private readonly log: (entry: Record<string, unknown>) => void;
 
   private stopped = false;
   private activeSocket: WsLike | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private primaryProbeTimer: ReturnType<typeof setInterval> | null = null;
   private currentIndex = 0;
   private consecutiveRoundFailures = 0;
@@ -459,9 +628,10 @@ export class ManagedProgramWsSubscriber {
     this.isPrimaryRecovered = options.isPrimaryRecovered;
     this.WebSocketCtor =
       options.WebSocketCtor ?? (globalThis.WebSocket as unknown as new (url: string) => WsLike);
-    this.baseBackoffMs = options.baseBackoffMs ?? 4_000;
-    this.maxBackoffMs = options.maxBackoffMs ?? 300_000;
+    this.baseBackoffMs = options.baseBackoffMs ?? 1_000;
+    this.maxBackoffMs = options.maxBackoffMs ?? 30_000;
     this.failoverDelayMs = options.failoverDelayMs ?? 1_500;
+    this.keepaliveIntervalMs = options.keepaliveIntervalMs ?? 25_000;
     this.log =
       options.log ??
       ((entry) => {
@@ -506,7 +676,15 @@ export class ManagedProgramWsSubscriber {
     this.closeActiveSocket();
   }
 
+  private clearKeepalive(): void {
+    if (this.keepaliveTimer !== null) {
+      clearInterval(this.keepaliveTimer);
+      this.keepaliveTimer = null;
+    }
+  }
+
   private closeActiveSocket(): void {
+    this.clearKeepalive();
     const sock = this.activeSocket;
     this.activeSocket = null;
     if (!sock) return;
@@ -548,6 +726,23 @@ export class ManagedProgramWsSubscriber {
     socket.addEventListener("open", () => {
       if (this.stopped || this.activeSocket !== socket) return;
       opened = true;
+      // OrbitFlare idle WS connections drop with 1006 after ~minutes; send WebSocket ping frames every 20-30s
+      if (this.keepaliveIntervalMs > 0 && typeof socket.ping === "function") {
+        this.clearKeepalive();
+        this.keepaliveTimer = setInterval(() => {
+          if (this.stopped || this.activeSocket !== socket) {
+            this.clearKeepalive();
+            return;
+          }
+          try {
+            if (socket.readyState === 1) {
+              socket.ping?.();
+            }
+          } catch {
+            // Let error/close listener handle dropped socket
+          }
+        }, this.keepaliveIntervalMs);
+      }
       try {
         socket.send(
           JSON.stringify({
@@ -617,7 +812,8 @@ export class ManagedProgramWsSubscriber {
     });
 
     socket.addEventListener("close", (ev) => {
-      failOnce(`websocket closed (${ev?.code ?? 0})`);
+      const suffix = ev?.reason ? `: ${ev.reason}` : "";
+      failOnce(`websocket closed (${ev?.code ?? 0}${suffix})`);
     });
   }
 
@@ -627,6 +823,12 @@ export class ManagedProgramWsSubscriber {
     this.onEndpointFailure?.(failedIdx, reason);
     this.waveFailures += 1;
 
+    const lowerReason = reason.toLowerCase();
+    const isPolicyOrAuthRejection =
+      classifyRpcError(reason) === "auth_or_access" ||
+      lowerReason.includes("1008") ||
+      lowerReason.includes("connection limit exceeded");
+
     let delayMs: number;
     let nextIdx: number;
 
@@ -635,7 +837,7 @@ export class ManagedProgramWsSubscriber {
       nextIdx = (failedIdx + 1) % this.wsUrls.length;
       delayMs = this.failoverDelayMs;
     } else {
-      // Entire wave failed (or single endpoint): exponential backoff with jitter, never tight loop
+      // Entire wave failed (or single endpoint): exponential backoff (1s -> 30s), or longer cooldown on policy/auth rejections
       this.waveFailures = 0;
       this.consecutiveRoundFailures += 1;
       const exp = Math.min(
@@ -643,7 +845,9 @@ export class ManagedProgramWsSubscriber {
         this.baseBackoffMs * 2 ** Math.max(0, this.consecutiveRoundFailures - 1),
       );
       const jitter = Math.floor(Math.random() * Math.min(1_000, Math.floor(exp * 0.2)));
-      delayMs = exp + jitter;
+      delayMs = isPolicyOrAuthRejection
+        ? Math.max(exp + jitter, this.maxBackoffMs * 5)
+        : exp + jitter;
       nextIdx = 0;
     }
 
