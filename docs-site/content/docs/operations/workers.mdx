@@ -52,7 +52,7 @@ CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mod
    - Dedicated operator CLIs manage Vault liquidity, emergency pauses, and P6 role separation: `scripts/fund-vault.ts`, `scripts/pause.ts`, `scripts/unpause.ts`, and `scripts/rotate-roles.ts`.
 4. **OrbitFlare Devnet RPC Failover, Cooldowns, Zero-WS Workers & Secret Redaction:**
    - Setting `ORBITFLARE_LICENSE_KEY` (or `RPC_URL=https://devnet.rpc.orbitflare.com`) automatically resolves Devnet endpoints (never mainnet `{region}.rpc.orbitflare.com`), sends `x-api-key` headers on HTTP RPC without leaking query strings, and appends `https://api.devnet.solana.com` fallback (`Guardian` prioritizes `PRIVATE_RPC_URL -> PRIVATE_RPC_FALLBACK_URL -> RPC_URL -> FALLBACK_RPC_URLS -> https://api.devnet.solana.com`).
-   - `ResilientRpcExecutor` fails over immediately on `429`/timeout/network/`401`/`403`/`-32404` (`IP not whitelisted` / `domain not allowed`) with exponential/5m cooldowns and automatic primary recovery; workers confirm transactions via HTTP `sendRawTransaction` polling so zero hidden WS connections spawn per container.
+   - `ResilientRpcExecutor` fails over immediately on `429`/timeout/network/`401`/`403`/`-32404` (`IP not whitelisted` / `domain not allowed`) with exponential/5m cooldowns and automatic primary recovery; workers broadcast and confirm transactions via HTTP JSON-RPC status polling so zero hidden WS connections spawn per container.
    - Account reads batch `getMultipleAccountsInfo`, stagger poll loops (`curator: 300s`, `watcher: 90s`, `guardian: 30s`, others `60s`), coalesce `getSlot` (`1.5s`), and strip RPC keys/path tokens via `sanitizeUrlForLog` / `redactUrlSecrets`.
 
 ---
