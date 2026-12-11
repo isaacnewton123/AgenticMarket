@@ -207,7 +207,12 @@ export function createReadClient(config: AppConfig): SolanaReadClient {
           error?: { code?: number; message?: string };
         } | null;
         if (body?.error) {
-          if (body.error.code === -32601) {
+          if (
+            body.error.code === -32601 ||
+            (body.error.message ?? "")
+              .toLowerCase()
+              .includes("transaction history is not available")
+          ) {
             return null;
           }
           throw new Error(

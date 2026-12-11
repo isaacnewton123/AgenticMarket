@@ -122,7 +122,7 @@ export async function sendAndConfirmRawTransactionByPolling(
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 850));
     const [statuses, currentHeight] = await Promise.all([
-      connection.getSignatureStatuses([signature], { searchTransactionHistory: true }),
+      connection.getSignatureStatuses([signature]),
       connection.getBlockHeight("confirmed"),
     ]);
     const st = statuses.value[0];

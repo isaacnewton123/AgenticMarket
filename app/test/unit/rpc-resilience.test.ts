@@ -519,4 +519,33 @@ describe("RPC Resilience Core (Failover, Cooldown, WS Backoff, Log Sanitization)
     await indexer2.syncVaultEvents(false);
     expect(legacySigCalls).toBe(1);
   });
+
+  test("ResilientRpcExecutor falls over cleanly on 'Transaction history is not available from this node' without poisoning primary live RPC cooldown", async () => {
+    expect(
+      classifyRpcError(
+        new Error(
+          "failed to get signatures for address: Transaction history is not available from this node",
+        ),
+      ),
+    ).toBe("history_unavailable");
+
+    const exec = new ResilientRpcExecutor<number>([
+      { url: `${ORBITFLARE_DEVNET_RPC_URL}/?api_key=ORBIT-TEST00-000000-000000`, connection: 0 },
+      { url: PUBLIC_DEVNET_RPC_URL, connection: 1 },
+    ]);
+
+    const hits: number[] = [];
+    const res = await exec.execute(async (_conn, idx) => {
+      hits.push(idx);
+      if (idx === 0) {
+        throw new Error(
+          "failed to get signatures for address: Transaction history is not available from this node",
+        );
+      }
+      return ["sig-fallback"];
+    });
+    expect(res).toEqual(["sig-fallback"]);
+    expect(hits).toEqual([0, 1]);
+    expect(exec.isEndpointInCooldown(0)).toBe(false);
+  });
 });
