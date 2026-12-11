@@ -1,4 +1,4 @@
-import type { Keypair } from "@solana/web3.js";
+import type { AccountInfo, Keypair } from "@solana/web3.js";
 import {
   ARBITER_TIMEOUT_SEC,
   accountDiscriminatorBase58,
@@ -17,7 +17,7 @@ import {
 } from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
 import { evaluatePriceMarketResolution } from "../lib/pyth.ts";
-import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
+import { fetchAccountsBatchWithFallback, type SolanaRpcPool } from "../lib/rpc-pool.ts";
 import { tryFinalizeMarket } from "./curator-resolver.ts";
 
 const ZERO_PUBKEY = "11111111111111111111111111111111";
@@ -164,6 +164,7 @@ export async function tryArbitrateDisputedPriceMarket(params: {
   feedMaxStalenessSec: number;
   nowSec: number;
   dryRun: boolean;
+  prefetchedRingInfo?: AccountInfo<Buffer> | null;
 }): Promise<
   { status: "arbitrated"; record: ArbiterActionRecord } | { status: "skipped"; reason: string }
 > {
@@ -194,7 +195,10 @@ export async function tryArbitrateDisputedPriceMarket(params: {
   }
 
   const ringPda = derivePriceRingPda(params.config.programId, m.address).toBase58();
-  const ringInfo = await params.rpcPool.getAccountInfo(ringPda);
+  const ringInfo =
+    params.prefetchedRingInfo !== undefined
+      ? params.prefetchedRingInfo
+      : await params.rpcPool.getAccountInfo(ringPda);
   const ring = ringInfo ? decodePriceRingAccount(ringPda, ringInfo.data) : null;
 
   const decision = evaluateDisputedPriceMarket({
@@ -327,10 +331,30 @@ export async function runArbiterTick(params: {
     { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
   ]);
 
+  const disputedMarkets: DecodedMarket[] = [];
   for (const item of marketAccounts) {
     const m = decodeMarketAccount(item.pubkey.toBase58(), item.account.data);
-    if (m.swept || m.state !== "Disputed") continue;
+    if (!m.swept && m.state === "Disputed") {
+      disputedMarkets.push(m);
+    }
+  }
 
+  const priceDisputedNeedingRing = disputedMarkets.filter(
+    (m) => !m.arbitrated && (m.kind === "Price1h" || m.kind === "Price4h"),
+  );
+  const ringPdas = priceDisputedNeedingRing.map((m) =>
+    derivePriceRingPda(params.config.programId, m.address).toBase58(),
+  );
+  const fetchedRings = await fetchAccountsBatchWithFallback(params.rpcPool, ringPdas);
+  const ringInfoByMarketPda = new Map<string, AccountInfo<Buffer> | null>();
+  for (let i = 0; i < priceDisputedNeedingRing.length; i++) {
+    const m = priceDisputedNeedingRing[i];
+    if (m) {
+      ringInfoByMarketPda.set(m.address, fetchedRings[i] ?? null);
+    }
+  }
+
+  for (const m of disputedMarkets) {
     if (m.arbitrated) {
       const finRes = await tryFinalizeMarket({
         market: m,
@@ -380,6 +404,7 @@ export async function runArbiterTick(params: {
       feedMaxStalenessSec,
       nowSec,
       dryRun,
+      prefetchedRingInfo: ringInfoByMarketPda.get(m.address),
     });
     if (res.status === "arbitrated") {
       arbitratedMarketIds.push(m.marketId);

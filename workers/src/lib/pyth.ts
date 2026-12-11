@@ -28,6 +28,36 @@ export interface BracketingCheckpointPair {
 }
 
 /**
+ * Parses and validates an already-fetched Pyth `PriceUpdateV2` AccountInfo without making an extra RPC call.
+ */
+export function parseFreshPythPriceAccountInfo(params: {
+  feedAccount: string;
+  data: Uint8Array | Buffer;
+  ownerBase58: string;
+  nowSec?: number;
+  maxStalenessSec: number;
+  maxConfBps: number;
+  expectedFeedIdHex?: string;
+}): PythSpotReading {
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+  const parsed = validatePythPrice(
+    parsePythPriceUpdateV2(
+      params.data,
+      params.ownerBase58,
+      params.expectedFeedIdHex ?? PYTH_BTC_USD_FEED_ID_HEX,
+    ),
+    nowSec,
+    params.maxStalenessSec,
+    params.maxConfBps,
+  );
+  return {
+    parsed,
+    usdPrice: formatPythPriceUsd(parsed.price, parsed.exponent),
+    price8: normalizePythPrice8(parsed.price, parsed.exponent),
+  };
+}
+
+/**
  * Reads and validates a live Pyth `PriceUpdateV2` account on Solana against owner,
  * discriminator, VerificationLevel::Full, feed ID, staleness, future skew, and confidence bounds.
  */
@@ -43,22 +73,15 @@ export async function readFreshPythPrice(params: {
   if (!info) {
     throw new Error(`Pyth PriceUpdateV2 account not found on-chain: ${params.feedAccount}`);
   }
-  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
-  const parsed = validatePythPrice(
-    parsePythPriceUpdateV2(
-      info.data,
-      info.owner.toBase58(),
-      params.expectedFeedIdHex ?? PYTH_BTC_USD_FEED_ID_HEX,
-    ),
-    nowSec,
-    params.maxStalenessSec,
-    params.maxConfBps,
-  );
-  return {
-    parsed,
-    usdPrice: formatPythPriceUsd(parsed.price, parsed.exponent),
-    price8: normalizePythPrice8(parsed.price, parsed.exponent),
-  };
+  return parseFreshPythPriceAccountInfo({
+    feedAccount: params.feedAccount,
+    data: info.data,
+    ownerBase58: info.owner.toBase58(),
+    nowSec: params.nowSec,
+    maxStalenessSec: params.maxStalenessSec,
+    maxConfBps: params.maxConfBps,
+    expectedFeedIdHex: params.expectedFeedIdHex,
+  });
 }
 
 /**

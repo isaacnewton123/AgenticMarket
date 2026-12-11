@@ -127,6 +127,8 @@ export class SolanaProgramIndexer {
   private wsSubId: number | null = null;
   private syncing = false;
   private syncingVaultTxs = false;
+  private lastVaultDigest = "";
+  private lastVaultSyncAtMs = 0;
 
   constructor(params: {
     client: SolanaReadClient;
@@ -726,12 +728,34 @@ export class SolanaProgramIndexer {
         ]),
       ]);
 
+      const digestParts: string[] = [];
       for (const acc of marketAccounts) {
-        this.handleAccountUpdate(acc.pubkey.toBase58(), acc.account.data, slot);
+        const pubkey = acc.pubkey.toBase58();
+        this.handleAccountUpdate(pubkey, acc.account.data, slot);
+        if (acc.account.data.length >= 8) {
+          const discHex = Buffer.from(acc.account.data.subarray(0, 8)).toString("hex");
+          if (discHex === MARKET_DISC_HEX) {
+            const dec = decodeMarketAccount(pubkey, acc.account.data);
+            digestParts.push(
+              `${dec.marketId}:${dec.volumeUnits}:${dec.collateralUnits}:${dec.state}`,
+            );
+          }
+        }
       }
+      digestParts.push(`pos:${positionAccounts.length}`);
+      const vaultDigest = digestParts.join("|");
+      const nowMs = Date.now();
+      const shouldSyncVault =
+        !this.backfillComplete ||
+        vaultDigest !== this.lastVaultDigest ||
+        nowMs - this.lastVaultSyncAtMs >= 60_000;
 
-      // Synchronize historical & new TradeExecuted / PositionRedeemed events via Vault PDA
-      await this.syncVaultEvents(this.backfillComplete);
+      if (shouldSyncVault) {
+        this.lastVaultDigest = vaultDigest;
+        this.lastVaultSyncAtMs = nowMs;
+        // Synchronize historical & new TradeExecuted / PositionRedeemed events via Vault PDA
+        await this.syncVaultEvents(this.backfillComplete);
+      }
 
       const seenPositionKeys = new Set<string>();
       for (const acc of positionAccounts) {

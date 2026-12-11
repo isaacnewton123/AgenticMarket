@@ -106,6 +106,7 @@ export interface MarketRulesJson {
 
 export interface MarketDetail extends MarketSummary {
   blockNumber: number;
+  staleFallback?: boolean;
   marketKey: MarketKeyJson;
   reservesUnits: [UnitString, UnitString];
   vaultSharesUnits: [UnitString, UnitString];

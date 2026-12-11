@@ -17,6 +17,7 @@ import {
   Transaction,
   type TransactionInstruction,
 } from "@solana/web3.js";
+import { CoalescingTtlCache } from "../../../app/src/lib/rpc-resilience.ts";
 import {
   decodeConfigAccount,
   deriveConfigPda,
@@ -404,8 +405,16 @@ export function createRpcFaucetChainAdapter(
   rpcPool: SolanaRpcPool,
   config: WorkerConfig,
 ): FaucetChainAdapter {
+  const adapterCache = new CoalescingTtlCache();
+  let cachedGenesisHash: string | null = null;
+
   return {
-    getGenesisHash: () => rpcPool.call((c) => c.getGenesisHash()),
+    getGenesisHash: async () => {
+      if (cachedGenesisHash) return cachedGenesisHash;
+      const hash = await rpcPool.call((c) => c.getGenesisHash());
+      cachedGenesisHash = hash;
+      return hash;
+    },
     getSolBalance: (address) => rpcPool.getBalance(address),
     getUsdcBalance: async (ownerAddress, mintAddress) => {
       const ata = deriveUsdcAta(ownerAddress, mintAddress).toBase58();
@@ -414,26 +423,27 @@ export function createRpcFaucetChainAdapter(
       const decoded = AccountLayout.decode(info.data.subarray(0, AccountLayout.span));
       return decoded.amount;
     },
-    getOperatorProtectedAddresses: async () => {
-      const out = new Set<string>([
-        config.programId,
-        deriveConfigPda(config.programId).toBase58(),
-        deriveVaultPda(config.programId).toBase58(),
-        SystemProgram.programId.toBase58(),
-        TOKEN_PROGRAM_ID.toBase58(),
-      ]);
-      const cfgPda = deriveConfigPda(config.programId).toBase58();
-      const cfgInfo = await rpcPool.getAccountInfo(cfgPda);
-      if (cfgInfo) {
-        const cfg = decodeConfigAccount(cfgPda, cfgInfo.data);
-        out.add(cfg.authority);
-        out.add(cfg.keeper);
-        out.add(cfg.resolver);
-        out.add(cfg.arbiter);
-        out.add(cfg.vaultTokenAccount);
-      }
-      return out;
-    },
+    getOperatorProtectedAddresses: () =>
+      adapterCache.getOrLoad(`protected:${config.programId}`, 60_000, async () => {
+        const out = new Set<string>([
+          config.programId,
+          deriveConfigPda(config.programId).toBase58(),
+          deriveVaultPda(config.programId).toBase58(),
+          SystemProgram.programId.toBase58(),
+          TOKEN_PROGRAM_ID.toBase58(),
+        ]);
+        const cfgPda = deriveConfigPda(config.programId).toBase58();
+        const cfgInfo = await rpcPool.getAccountInfo(cfgPda);
+        if (cfgInfo) {
+          const cfg = decodeConfigAccount(cfgPda, cfgInfo.data);
+          out.add(cfg.authority);
+          out.add(cfg.keeper);
+          out.add(cfg.resolver);
+          out.add(cfg.arbiter);
+          out.add(cfg.vaultTokenAccount);
+        }
+        return out;
+      }),
     sendInstructions: async (instructions, signer) => {
       return rpcPool.call(async (connection) => {
         const { blockhash, lastValidBlockHeight } =

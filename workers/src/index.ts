@@ -1,3 +1,4 @@
+import { redactUrlSecrets, sanitizeUrlForLog } from "../../app/src/lib/rpc-resilience.ts";
 import { loadWorkerConfig, type WorkerMode } from "./config/env.ts";
 import { startWorkerHealthServer, writeWorkerHeartbeat } from "./lib/heartbeat.ts";
 import {
@@ -97,7 +98,7 @@ async function startPollingLoop(params: {
         status: "ok",
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactUrlSecrets(err instanceof Error ? err.message : String(err));
       lastTickAtSec = nowSec;
       lastStatus = "error";
       lastError = msg;
@@ -135,7 +136,7 @@ async function startPollingLoop(params: {
         JSON.stringify({
           type: "WORKER_TICK_ERROR",
           mode: params.mode,
-          error: err instanceof Error ? err.message : String(err),
+          error: redactUrlSecrets(err instanceof Error ? err.message : String(err)),
         }),
       );
     } finally {
@@ -143,6 +144,12 @@ async function startPollingLoop(params: {
     }
   };
 
+  // Stagger initial poll across worker modes so Docker Compose boots don't spike RPC simultaneously
+  const modeOffsetMs =
+    Array.from(params.mode).reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 5000;
+  if (modeOffsetMs > 250) {
+    await new Promise((r) => setTimeout(r, modeOffsetMs));
+  }
   await safeTick();
   setInterval(() => {
     void safeTick();
@@ -160,7 +167,8 @@ async function run() {
       mode,
       gitSha: config.gitSha,
       chainId: config.chainId,
-      rpcUrl: config.rpcUrl,
+      rpcEndpoint: sanitizeUrlForLog(config.rpcUrl),
+      fallbackRpcCount: config.fallbackRpcUrls.length,
       programId: config.programId,
       usdcMint: config.usdcMint,
       pythBtcUsdFeed: config.pythBtcUsdFeed,

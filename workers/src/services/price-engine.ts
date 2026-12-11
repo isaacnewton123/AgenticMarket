@@ -27,8 +27,8 @@ import {
   PRICE_MARKET_ASSETS,
   type PriceMarketAsset,
 } from "../lib/market-rules.ts";
-import { type PythSpotReading, readFreshPythPrice } from "../lib/pyth.ts";
-import type { SolanaRpcPool } from "../lib/rpc-pool.ts";
+import { type PythSpotReading, parseFreshPythPriceAccountInfo } from "../lib/pyth.ts";
+import { fetchAccountsBatchWithFallback, type SolanaRpcPool } from "../lib/rpc-pool.ts";
 import { tryFinalizeMarket, tryProposeEndedPriceMarket } from "./curator-resolver.ts";
 
 export interface ScheduledPriceSlot {
@@ -171,7 +171,10 @@ export async function runKeeperTick(params: {
   const signatures: string[] = [];
 
   const configPda = deriveConfigPda(params.config.programId).toBase58();
-  const configInfo = await params.rpcPool.getAccountInfo(configPda);
+  const [configInfo, btcPythInfo, solPythInfo] = await fetchAccountsBatchWithFallback(
+    params.rpcPool,
+    [configPda, params.config.pythBtcUsdFeed, params.config.pythSolUsdFeed],
+  );
   let decodedConfig = null;
   if (configInfo) {
     try {
@@ -201,6 +204,10 @@ export async function runKeeperTick(params: {
     BTC: { feedAccount: params.config.pythBtcUsdFeed, feedIdHex: btcFeedIdHex },
     SOL: { feedAccount: params.config.pythSolUsdFeed, feedIdHex: solFeedIdHex },
   };
+  const prefetchedPythInfo = {
+    BTC: btcPythInfo,
+    SOL: solPythInfo,
+  };
 
   const pythReadings: Record<PriceMarketAsset, PythSpotReading | null> = {
     BTC: null,
@@ -209,9 +216,16 @@ export async function runKeeperTick(params: {
 
   for (const asset of PRICE_MARKET_ASSETS) {
     try {
-      pythReadings[asset] = await readFreshPythPrice({
-        rpcPool: params.rpcPool,
+      const info = prefetchedPythInfo[asset];
+      if (!info) {
+        throw new Error(
+          `Pyth PriceUpdateV2 account not found on-chain: ${feedSpecs[asset].feedAccount}`,
+        );
+      }
+      pythReadings[asset] = parseFreshPythPriceAccountInfo({
         feedAccount: feedSpecs[asset].feedAccount,
+        data: info.data,
+        ownerBase58: info.owner.toBase58(),
         nowSec,
         maxStalenessSec: effectiveFeedMaxStalenessSec,
         maxConfBps: params.config.maxConfBps,
@@ -396,20 +410,33 @@ export async function runKeeperTick(params: {
 
   // 3. Per-Market PriceRing Checkpoints (120s cadence across Active | Closed Price markets)
   if (pythReading || solPythReading) {
-    for (const m of decodedMarkets) {
-      if (m.kind === "TrendBinary") continue;
-      if (m.state !== "Active" && m.state !== "Closed") continue;
+    const checkpointCandidates = decodedMarkets
+      .filter((m) => m.kind !== "TrendBinary" && (m.state === "Active" || m.state === "Closed"))
+      .map((m) => {
+        const marketAsset = inferPriceAssetFromFeedIdHex(
+          resolveMarketFeedIdHex(m.feedIdHex, decodedConfig),
+          decodedConfig,
+        );
+        return {
+          market: m,
+          marketAsset,
+          assetReading: pythReadings[marketAsset],
+          ringPda: derivePriceRingPda(params.config.programId, m.address).toBase58(),
+        };
+      })
+      .filter((entry) => entry.assetReading !== null);
 
-      const marketAsset = inferPriceAssetFromFeedIdHex(
-        resolveMarketFeedIdHex(m.feedIdHex, decodedConfig),
-        decodedConfig,
-      );
-      const assetReading = pythReadings[marketAsset];
-      if (!assetReading) continue;
+    const ringInfos = await fetchAccountsBatchWithFallback(
+      params.rpcPool,
+      checkpointCandidates.map((entry) => entry.ringPda),
+    );
 
-      const ringPda = derivePriceRingPda(params.config.programId, m.address).toBase58();
-      const ringInfo = await params.rpcPool.getAccountInfo(ringPda);
-      if (!ringInfo) continue;
+    for (let idx = 0; idx < checkpointCandidates.length; idx++) {
+      const candidate = checkpointCandidates[idx];
+      const ringInfo = ringInfos[idx];
+      if (!candidate?.assetReading || !ringInfo) continue;
+
+      const { market: m, marketAsset, assetReading, ringPda } = candidate;
       const ring = decodePriceRingAccount(ringPda, ringInfo.data);
 
       // Unconditionally stop once any observation with timestamp > end_time has landed (whether

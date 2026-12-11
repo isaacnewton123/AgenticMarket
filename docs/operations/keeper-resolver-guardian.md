@@ -1,7 +1,7 @@
 # Off-Chain Operations: Keeper, Resolver, Arbiter, Guardian, Curator & Watcher (`workers/`)
 
 > **Runtime:** Bun + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token` + `bun:sqlite`  
-> **Test Status:** `54 / 54` passing across `11` test files (`workers/`)  
+> **Test Status:** `60 / 60` passing across `12` test files (`workers/`)  
 > **Security & Honesty Mandate:** Each `--mode` runs as an isolated worker process exposing HTTP `/health` (`GIT_SHA` + tick heartbeat). `watcher` and `curator` hold **zero private keys**. Code for P4 (`--mode=guardian` + 6 watcher operational alerts), P5 (unified `deploy/docker-compose.yml` + `deploy/redeploy.sh`), and P6 (`update_roles` + `Config.guardian` + `scripts/rotate-roles.ts`) is complete and verified; live Devnet continues using `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` until the operator runs `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
 
 ---
@@ -93,3 +93,12 @@ bun scripts/rotate-roles.ts --generate --out-dir ./operator-keys [--execute]
 - **Guardian Auto-Pause (`--mode=guardian`):** Polls global `Vault` vs `Config.vault_balance + config.bond_balance` and active markets on `publicRpcPool`. Triggers `pause(None)` exclusively over `PRIVATE_RPC_URL` **only** when `INV1_SOLVENCY_DEFICIT` or `MARKET_LEDGER_DRIFT` is detected (skips safely if already paused; never pauses on external RPC failures).
 - **6 Watcher Operational Alerts (`--mode=watcher`):** In addition to `INV-1` solvency alerts, checks and dispatches webhooks (`ALERT_WEBHOOK_URL`) for `RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, and `WORKER_HEARTBEAT_STALE`.
 - **Health & Commit Fingerprint (`WORKER_HEALTH_PORT`):** Every worker writes atomic heartbeats to `WORKER_HEARTBEAT_DIR` and serves HTTP `GET /health` with `gitSha`, `mode`, `lastTickAt`, and `ok`. Combined Compose deployment is automated via `bash deploy/redeploy.sh` (`deploy/docker-compose.yml`).
+
+---
+
+## 7. RPC Resilience, Failover & Secret Redaction (`app/src/lib/rpc-resilience.ts`, `workers/src/lib/rpc-pool.ts`)
+
+- **Automatic Devnet Public Fallback & Cooldown Switchback:** `resolveRpcEndpoints` appends `https://api.devnet.solana.com` automatically on `devnet` even if `FALLBACK_RPC_URLS` is blank (`Guardian` orders `PRIVATE_RPC_URL -> PRIVATE_RPC_FALLBACK_URL -> RPC_URL -> FALLBACK_RPC_URLS -> https://api.devnet.solana.com`). `ResilientRpcExecutor` configures `disableRetryOnRateLimit: true`, applies a `10s` request timeout, places `429`/timeout/network-failing endpoints into exponential cooldown (`30s`–`300s`) so traffic fails over immediately without hammering throttled nodes, and automatically switches back when primary recovers (`RPC_PRIMARY_RECOVERED`). Deterministic program errors never trip failover.
+- **Managed WebSocket Backoff (`WS_DISABLED`):** `ManagedProgramWsSubscriber` replaces tight-loop `rpc-websockets` reconnects with wave exponential backoff + jitter (`4s` up to `300s`), automatic fallback WS failover, and `60s` primary recovery probing.
+- **Batched & Coalesced Polling:** Workers batch `getMultipleAccountsInfo` (Config + Pyth feeds + `PriceRing`s), coalesce `getSlot` (`1.5s`), cache faucet `genesisHash`/protected addresses, stagger loop startups (`0..5s`), and use mode-aware poll cadences (`curator: 300s`, `watcher: 90s`, `guardian: 30s`, `keeper/resolver/arbiter: 60s`).
+- **Zero Secret Leaks:** `sanitizeUrlForLog` and `redactUrlSecrets` strip query `?api-key=...`, path tokens, and URL credentials from `WORKER_BOOT` logs, failover events, and worker/indexer error logs.

@@ -24,6 +24,7 @@ import {
   spotPricesBinary,
 } from "../lib/math.ts";
 import { type CandleInterval, fetchMarketPriceFeed } from "../lib/price-feed.ts";
+import { CoalescingTtlCache, classifyRpcError } from "../lib/rpc-resilience.ts";
 import {
   computeLiveTwap0,
   fetchLivePythSpotUsd,
@@ -99,6 +100,8 @@ export class ReadLayerService {
   readonly client: SolanaReadClient;
   readonly config: AppConfig;
   readonly store: MarketStore;
+  private readonly detailCache = new CoalescingTtlCache();
+  private readonly pythSpotCache = new CoalescingTtlCache();
 
   constructor(params: { client: SolanaReadClient; config: AppConfig; store: MarketStore }) {
     this.client = params.client;
@@ -259,8 +262,14 @@ export class ReadLayerService {
         this.store.upsertMarket(hydrated);
         return hydrated;
       }
-    } catch {
-      // Fall through to 404 when RPC lookup does not locate PDA
+    } catch (err) {
+      if (classifyRpcError(err) !== "program_error") {
+        throw new ReadLayerError(
+          503,
+          "RPC_UNAVAILABLE",
+          "Solana RPC temporarily unavailable while checking market account.",
+        );
+      }
     }
 
     throw new ReadLayerError(404, "MARKET_NOT_FOUND", `Market ${marketId} was not found.`, {
@@ -332,62 +341,92 @@ export class ReadLayerService {
 
   async getMarketDetail(marketId: string) {
     const market = await this.ensureMarket(marketId);
-    let snapshot: LiveSolanaMarketSnapshot;
-    try {
-      snapshot = await fetchLiveSolanaMarketSnapshot({
-        client: this.client,
-        config: this.config,
-        marketId: market.marketId,
-      });
-    } catch (err) {
-      throw new ReadLayerError(
-        503,
-        "RPC_UNAVAILABLE",
-        "Fresh Solana RPC call failed while fetching live market state.",
-        { cause: err instanceof Error ? err.message : String(err) },
-      );
-    }
+    return this.detailCache.getOrLoad(
+      `detail:${market.marketId.toLowerCase()}`,
+      2_000,
+      async () => {
+        try {
+          const snapshot = await fetchLiveSolanaMarketSnapshot({
+            client: this.client,
+            config: this.config,
+            marketId: market.marketId,
+          });
 
-    const spot = spotPricesBinary(snapshot.market.reserveUpUnits, snapshot.market.reserveDownUnits);
-    const twap0 = snapshot.twap0;
-    const nowSec = snapshot.blockTimestamp;
-    const statusCode = marketStateToStatusCode(snapshot.market.state);
+          const spot = spotPricesBinary(
+            snapshot.market.reserveUpUnits,
+            snapshot.market.reserveDownUnits,
+          );
+          const twap0 = snapshot.twap0;
+          const nowSec = snapshot.blockTimestamp;
+          const statusCode = marketStateToStatusCode(snapshot.market.state);
 
-    const liveMarket: IndexedMarket = {
-      ...market,
-      statusCode,
-      pauseTime: snapshot.market.pauseTime,
-      reservesUnits: [snapshot.market.reserveUpUnits, snapshot.market.reserveDownUnits],
-      vaultSharesUnits: [snapshot.market.vaultSharesUpUnits, snapshot.market.vaultSharesDownUnits],
-      collateralUnits: snapshot.market.collateralUnits,
-      feeAccUnits: snapshot.market.feesCollectedUnits,
-      volume24hUnits: snapshot.market.volumeUnits,
-      spotPrices: spot,
-      twapPrices: [twap0, PRICE_SCALE - twap0],
-    };
+          const liveMarket: IndexedMarket = {
+            ...market,
+            statusCode,
+            pauseTime: snapshot.market.pauseTime,
+            reservesUnits: [snapshot.market.reserveUpUnits, snapshot.market.reserveDownUnits],
+            vaultSharesUnits: [
+              snapshot.market.vaultSharesUpUnits,
+              snapshot.market.vaultSharesDownUnits,
+            ],
+            collateralUnits: snapshot.market.collateralUnits,
+            feeAccUnits: snapshot.market.feesCollectedUnits,
+            volume24hUnits: snapshot.market.volumeUnits,
+            spotPrices: spot,
+            twapPrices: [twap0, PRICE_SCALE - twap0],
+          };
 
-    const summary = this.store.formatMarketSummary(liveMarket, nowSec);
-    return {
-      ...summary,
-      slot: snapshot.slot,
-      blockNumber: snapshot.slot,
-      programId: this.config.programId,
-      marketPda: snapshot.market.address,
-      marketKey: market.marketKey,
-      reservesUnits: [
-        snapshot.market.reserveUpUnits.toString(),
-        snapshot.market.reserveDownUnits.toString(),
-      ],
-      vaultSharesUnits: [
-        snapshot.market.vaultSharesUpUnits.toString(),
-        snapshot.market.vaultSharesDownUnits.toString(),
-      ],
-      feeAccUnits: snapshot.market.feesCollectedUnits.toString(),
-      pauseTime: snapshot.market.pauseTime,
-      resolution: buildIndexedResolution(snapshot.market) ?? market.resolution,
-      rules: market.rules,
-      disclosure: RISK_AND_GOVERNANCE_DISCLOSURE,
-    };
+          const summary = this.store.formatMarketSummary(liveMarket, nowSec);
+          return {
+            ...summary,
+            slot: snapshot.slot,
+            blockNumber: snapshot.slot,
+            programId: this.config.programId,
+            marketPda: snapshot.market.address,
+            marketKey: market.marketKey,
+            reservesUnits: [
+              snapshot.market.reserveUpUnits.toString(),
+              snapshot.market.reserveDownUnits.toString(),
+            ],
+            vaultSharesUnits: [
+              snapshot.market.vaultSharesUpUnits.toString(),
+              snapshot.market.vaultSharesDownUnits.toString(),
+            ],
+            feeAccUnits: snapshot.market.feesCollectedUnits.toString(),
+            pauseTime: snapshot.market.pauseTime,
+            resolution: buildIndexedResolution(snapshot.market) ?? market.resolution,
+            rules: market.rules,
+            disclosure: RISK_AND_GOVERNANCE_DISCLOSURE,
+          };
+        } catch {
+          // Graceful degradation: serve latest indexed state instead of failing market pages on 429/timeout
+          const nowSec = Math.floor(Date.now() / 1000);
+          const summary = this.store.formatMarketSummary(market, nowSec);
+          const slot = Number(this.store.getLastIndexedBlock() || market.createdBlock || 0n);
+          return {
+            ...summary,
+            slot,
+            blockNumber: slot,
+            programId: this.config.programId,
+            marketPda:
+              market.marketPda ??
+              deriveMarketPda(this.config.programId, market.marketId).toBase58(),
+            marketKey: market.marketKey,
+            reservesUnits: [market.reservesUnits[0].toString(), market.reservesUnits[1].toString()],
+            vaultSharesUnits: [
+              market.vaultSharesUnits[0].toString(),
+              market.vaultSharesUnits[1].toString(),
+            ],
+            feeAccUnits: market.feeAccUnits.toString(),
+            pauseTime: market.pauseTime,
+            resolution: market.resolution,
+            rules: market.rules,
+            disclosure: RISK_AND_GOVERNANCE_DISCLOSURE,
+            staleFallback: true,
+          };
+        }
+      },
+    );
   }
 
   async quoteTrade(params: {
@@ -1358,10 +1397,10 @@ export class ReadLayerService {
 
     const targetPrice = truncatePrice8ToNumber(BigInt(market.marketKey.startPrice));
     const feedSpec = this.resolvePythFeedSpec(undefined, undefined, market.assetSymbol);
-    const anchorUsd = await fetchLivePythSpotUsd(
-      this.client,
-      feedSpec.feedAccount,
-      feedSpec.feedIdHex,
+    const anchorUsd = await this.pythSpotCache.getOrLoad(
+      `pyth:${feedSpec.feedAccount}`,
+      2_500,
+      () => fetchLivePythSpotUsd(this.client, feedSpec.feedAccount, feedSpec.feedIdHex),
     );
     return fetchMarketPriceFeed({
       chainId: this.config.chainId,

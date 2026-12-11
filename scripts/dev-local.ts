@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import net from "node:net";
 import { resolve } from "node:path";
+import { sanitizeUrlForLog } from "../app/src/lib/rpc-resilience.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const APP_DIR = resolve(ROOT, "app");
@@ -227,7 +228,7 @@ async function main() {
 
   try {
     console.log(
-      `[dev-local] starting Agent Read Layer API (cluster=${chainId}, rpc=${rpcUrl}, port=${opts.apiPort})...`,
+      `[dev-local] starting Agent Read Layer API (cluster=${chainId}, rpc=${sanitizeUrlForLog(rpcUrl)}, port=${opts.apiPort})...`,
     );
     const apiProc = Bun.spawn(["bun", "run", "src/index.ts"], {
       cwd: APP_DIR,
@@ -305,7 +306,7 @@ async function main() {
         `  Storefront: http://127.0.0.1:${opts.webPort}\n` +
         `  API:        ${apiBase}\n` +
         `  Scalar:     ${apiBase}/docs\n` +
-        `  Cluster:    ${chainId} (${rpcUrl})\n` +
+        `  Cluster:    ${chainId} (${sanitizeUrlForLog(rpcUrl)})\n` +
         `  Program ID: ${programId}\n`,
     );
 

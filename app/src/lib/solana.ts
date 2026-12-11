@@ -24,6 +24,13 @@ import {
   parsePythPriceUpdateV2,
 } from "../solana/program.ts";
 import { BPS, mulDiv, PRICE_SCALE, spotPrice0 } from "./math.ts";
+import {
+  CoalescingTtlCache,
+  httpToWsUrl,
+  ManagedProgramWsSubscriber,
+  ResilientRpcExecutor,
+  resolveRpcEndpoints,
+} from "./rpc-resilience.ts";
 
 export interface SolanaReadClient {
   endpoints: string[];
@@ -61,36 +68,45 @@ export interface SolanaReadClient {
 }
 
 export function createReadClient(config: AppConfig): SolanaReadClient {
-  const endpoints = [config.rpcUrl, ...config.fallbackRpcUrls].filter(Boolean);
-  const connections = endpoints.map(
-    (url, idx) =>
-      new Connection(url, {
-        commitment: "confirmed",
-        wsEndpoint: idx === 0 && config.wsRpcUrl ? config.wsRpcUrl : undefined,
-      }),
-  );
-  const primary = connections[0];
+  const endpoints = resolveRpcEndpoints({
+    chainId: config.chainId,
+    rpcUrl: config.rpcUrl,
+    fallbackRpcUrls: config.fallbackRpcUrls,
+  });
+  const entries = endpoints.map((url) => ({
+    url,
+    connection: new Connection(url, {
+      commitment: "confirmed",
+      disableRetryOnRateLimit: true,
+    }),
+  }));
+  const primary = entries[0]?.connection;
   if (!primary) {
     throw new Error("No Solana RPC URLs configured for Read Layer.");
   }
 
-  const call = async <T>(fn: (c: Connection) => Promise<T>): Promise<T> => {
-    let lastError: unknown;
-    for (const conn of connections) {
-      try {
-        return await fn(conn);
-      } catch (err) {
-        lastError = err;
-      }
-    }
-    throw lastError instanceof Error ? lastError : new Error(String(lastError));
-  };
+  const executor = new ResilientRpcExecutor(entries, {
+    label: "api-rpc",
+  });
+  const blockTimeCache = new CoalescingTtlCache();
+  const slotCache = new CoalescingTtlCache();
+
+  const call = <T>(fn: (c: Connection) => Promise<T>): Promise<T> =>
+    executor.execute((conn) => fn(conn));
+
+  let nextWsListenerId = 1;
+  const wsListeners = new Map<number, ManagedProgramWsSubscriber>();
+
+  const wsUrls = endpoints.map((url, idx) =>
+    idx === 0 && config.wsRpcUrl ? config.wsRpcUrl : httpToWsUrl(url),
+  );
 
   return {
     endpoints,
     primary,
-    getSlot: () => call((c) => c.getSlot("confirmed")),
-    getBlockTime: (slot) => call((c) => c.getBlockTime(slot)),
+    getSlot: () => slotCache.getOrLoad("slot", 1_500, () => call((c) => c.getSlot("confirmed"))),
+    getBlockTime: (slot) =>
+      blockTimeCache.getOrLoad(`bt:${slot}`, 60_000, () => call((c) => c.getBlockTime(slot))),
     getLatestBlockhash: () => call((c) => c.getLatestBlockhash("confirmed")),
     getAccountInfo: (address) => call((c) => c.getAccountInfo(new PublicKey(address), "confirmed")),
     getMultipleAccountsInfo: (addresses) =>
@@ -129,15 +145,30 @@ export function createReadClient(config: AppConfig): SolanaReadClient {
           maxSupportedTransactionVersion: 0,
         }),
       ),
-    onProgramAccountChange: (programId, cb) =>
-      primary.onProgramAccountChange(
-        new PublicKey(programId),
-        (keyed, context) => {
-          cb(keyed.accountId.toBase58(), keyed.accountInfo.data, context.slot);
-        },
-        "confirmed",
-      ),
-    removeProgramAccountChangeListener: (id) => primary.removeProgramAccountChangeListener(id),
+    onProgramAccountChange: (programId, cb) => {
+      if (config.wsDisabled) {
+        return -1;
+      }
+      const id = nextWsListenerId++;
+      const sub = new ManagedProgramWsSubscriber({
+        wsUrls,
+        programId,
+        onAccountChange: cb,
+        onEndpointFailure: (idx, reason) => executor.markFailure(idx, "network", reason),
+        onEndpointSuccess: (idx) => executor.markSuccess(idx),
+        isPrimaryRecovered: () => !executor.isEndpointInCooldown(0),
+      });
+      wsListeners.set(id, sub);
+      sub.start();
+      return id;
+    },
+    removeProgramAccountChangeListener: async (id) => {
+      const sub = wsListeners.get(id);
+      if (sub) {
+        wsListeners.delete(id);
+        sub.stop();
+      }
+    },
   };
 }
 
