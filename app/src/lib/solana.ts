@@ -25,12 +25,21 @@ import {
 } from "../solana/program.ts";
 import { BPS, mulDiv, PRICE_SCALE, spotPrice0 } from "./math.ts";
 import {
+  buildOrbitFlareHttpConnectionConfig,
+  buildOrbitFlareWsUrl,
   CoalescingTtlCache,
-  httpToWsUrl,
+  isOrbitFlareUrl,
   ManagedProgramWsSubscriber,
   ResilientRpcExecutor,
   resolveRpcEndpoints,
 } from "./rpc-resilience.ts";
+
+export interface EnrichedAddressTxRecord {
+  signature: string;
+  slot: number;
+  blockTime?: number | null;
+  meta: { err: unknown | null; logMessages?: string[] | null } | null;
+}
 
 export interface SolanaReadClient {
   endpoints: string[];
@@ -55,6 +64,10 @@ export interface SolanaReadClient {
       err: unknown | null;
     }>
   >;
+  getTransactionsForAddress?(
+    address: string,
+    options?: { paginationToken?: string; limit?: number },
+  ): Promise<{ items: EnrichedAddressTxRecord[]; paginationToken: string | null } | null>;
   getTransaction?(signature: string): Promise<{
     slot: number;
     blockTime?: number | null;
@@ -72,14 +85,21 @@ export function createReadClient(config: AppConfig): SolanaReadClient {
     chainId: config.chainId,
     rpcUrl: config.rpcUrl,
     fallbackRpcUrls: config.fallbackRpcUrls,
+    orbitflareLicenseKey: config.orbitflareLicenseKey,
   });
-  const entries = endpoints.map((url) => ({
-    url,
-    connection: new Connection(url, {
-      commitment: "confirmed",
-      disableRetryOnRateLimit: true,
-    }),
-  }));
+  const entries = endpoints.map((rawUrl) => {
+    const connCfg = buildOrbitFlareHttpConnectionConfig(rawUrl, config.orbitflareLicenseKey);
+    return {
+      url: rawUrl,
+      httpEndpoint: connCfg.endpoint,
+      httpHeaders: connCfg.httpHeaders,
+      connection: new Connection(connCfg.endpoint, {
+        commitment: "confirmed",
+        disableRetryOnRateLimit: true,
+        ...(connCfg.httpHeaders ? { httpHeaders: connCfg.httpHeaders } : {}),
+      }),
+    };
+  });
   const primary = entries[0]?.connection;
   if (!primary) {
     throw new Error("No Solana RPC URLs configured for Read Layer.");
@@ -98,7 +118,9 @@ export function createReadClient(config: AppConfig): SolanaReadClient {
   const wsListeners = new Map<number, ManagedProgramWsSubscriber>();
 
   const wsUrls = endpoints.map((url, idx) =>
-    idx === 0 && config.wsRpcUrl ? config.wsRpcUrl : httpToWsUrl(url),
+    idx === 0 && config.wsRpcUrl
+      ? buildOrbitFlareWsUrl(config.wsRpcUrl, config.orbitflareLicenseKey)
+      : buildOrbitFlareWsUrl(url, config.orbitflareLicenseKey),
   );
 
   return {
@@ -138,11 +160,86 @@ export function createReadClient(config: AppConfig): SolanaReadClient {
           err: item.err,
         }));
       }),
+    getTransactionsForAddress: async (address, options) => {
+      return executor.execute(async (_conn, idx) => {
+        const entry = entries[idx];
+        if (!entry || !isOrbitFlareUrl(entry.url)) {
+          return null;
+        }
+        const res = await fetch(entry.httpEndpoint, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(entry.httpHeaders ?? {}),
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "getTransactionsForAddress",
+            params: [
+              address,
+              {
+                transactionDetails: "full",
+                sortOrder: "desc",
+                limit: Math.min(100, Math.max(1, options?.limit ?? 100)),
+                commitment: "confirmed",
+                encoding: "json",
+                maxSupportedTransactionVersion: 1,
+                ...(options?.paginationToken ? { paginationToken: options.paginationToken } : {}),
+              },
+            ],
+          }),
+        });
+        if (res.status === 429 || res.status === 401 || res.status === 403 || res.status >= 500) {
+          throw new Error(`getTransactionsForAddress HTTP ${res.status}`);
+        }
+        const body = (await res.json().catch(() => null)) as {
+          result?: {
+            data?: Array<{
+              slot?: number;
+              blockTime?: number | null;
+              signature?: string;
+              transaction?: { signatures?: string[] };
+              meta?: { err?: unknown; logMessages?: string[] | null } | null;
+            }>;
+            paginationToken?: string | null;
+          };
+          error?: { code?: number; message?: string };
+        } | null;
+        if (body?.error) {
+          if (body.error.code === -32601) {
+            return null;
+          }
+          throw new Error(
+            `getTransactionsForAddress RPC ${body.error.code}: ${body.error.message}`,
+          );
+        }
+        const rows = body?.result?.data;
+        if (!Array.isArray(rows)) return null;
+        const items: EnrichedAddressTxRecord[] = [];
+        for (const row of rows) {
+          const sig = row.transaction?.signatures?.[0] ?? row.signature;
+          if (!sig) continue;
+          items.push({
+            signature: sig,
+            slot: Number(row.slot ?? 0),
+            blockTime: row.blockTime ?? null,
+            meta: row.meta
+              ? { err: row.meta.err ?? null, logMessages: row.meta.logMessages ?? null }
+              : null,
+          });
+        }
+        return {
+          items,
+          paginationToken: body?.result?.paginationToken ?? null,
+        };
+      });
+    },
     getTransaction: (signature) =>
       call((c) =>
         c.getTransaction(signature, {
           commitment: "confirmed",
-          maxSupportedTransactionVersion: 0,
+          maxSupportedTransactionVersion: 1,
         }),
       ),
     onProgramAccountChange: (programId, cb) => {

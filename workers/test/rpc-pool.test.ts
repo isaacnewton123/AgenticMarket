@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AccountInfo } from "@solana/web3.js";
 import {
+  ORBITFLARE_DEVNET_RPC_URL,
   PUBLIC_DEVNET_RPC_URL,
   redactUrlSecrets,
   sanitizeUrlForLog,
@@ -144,5 +145,21 @@ describe("Workers RPC Pool, Fallbacks, Batching & Secret Redaction", () => {
     const raw = "https://devnet.helius-rpc.com/?api-key=secret-key-xyz";
     expect(sanitizeUrlForLog(raw)).toBe("https://devnet.helius-rpc.com/[redacted]");
     expect(redactUrlSecrets(`tick failed against ${raw}`)).not.toContain("secret-key-xyz");
+  });
+
+  test("loadWorkerConfig + createWorkerRpcPool support ORBITFLARE_LICENSE_KEY with clean HTTP URL & Devnet fallback", () => {
+    const fakeKey = "ORBIT-TEST00-000000-000000";
+    const cfg = loadWorkerConfig("keeper", {
+      CHAIN_ID: "devnet",
+      ORBITFLARE_LICENSE_KEY: fakeKey,
+    });
+    expect(cfg.rpcUrl).toContain(ORBITFLARE_DEVNET_RPC_URL);
+    expect(cfg.fallbackRpcUrls).toContain(PUBLIC_DEVNET_RPC_URL);
+
+    const pool = createWorkerRpcPool(cfg);
+    // HTTP Connection URL keeps license key out of query string (sent via x-api-key header)
+    expect(pool.connections[0]?.rpcEndpoint).toBe(`${ORBITFLARE_DEVNET_RPC_URL}/`);
+    expect(pool.connections[0]?.rpcEndpoint).not.toContain(fakeKey);
+    expect(pool.connections[1]?.rpcEndpoint).toBe(PUBLIC_DEVNET_RPC_URL);
   });
 });

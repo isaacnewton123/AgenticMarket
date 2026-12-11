@@ -1,17 +1,18 @@
 import { existsSync, readFileSync } from "node:fs";
+import { utils as anchorUtils } from "@anchor-lang/core";
 import {
   type AccountInfo,
   Connection,
   type GetProgramAccountsFilter,
   Keypair,
   PublicKey,
-  sendAndConfirmTransaction,
   Transaction,
   TransactionInstruction,
   TransactionMessage,
   VersionedTransaction,
 } from "@solana/web3.js";
 import {
+  buildOrbitFlareHttpConnectionConfig,
   CoalescingTtlCache,
   ResilientRpcExecutor,
   resolveGuardianRpcEndpoints,
@@ -98,9 +99,54 @@ export function specToInstruction(spec: SerializedInstructionSpec): TransactionI
   });
 }
 
+/**
+ * Broadcasts a signed Transaction via HTTP `sendRawTransaction` and confirms via HTTP
+ * `getSignatureStatuses` + `getBlockHeight` polling — avoiding `@solana/web3.js`'s internal
+ * per-connection `RpcWebSocketClient` which otherwise leaks/spams WS connections across workers.
+ */
+export async function sendAndConfirmRawTransactionByPolling(
+  connection: Connection,
+  tx: Transaction,
+  signers: readonly Keypair[],
+  confirmTimeoutMs = 30_000,
+): Promise<string> {
+  tx.sign(...signers);
+  const signature = tx.signature ? anchorUtils.bytes.bs58.encode(tx.signature) : "";
+  if (!signature) {
+    throw new Error("Transaction signing failed to produce a signature.");
+  }
+  const rawTx = tx.serialize();
+  await connection.sendRawTransaction(rawTx, { skipPreflight: false, maxRetries: 2 });
+
+  const deadline = Date.now() + confirmTimeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 850));
+    const [statuses, currentHeight] = await Promise.all([
+      connection.getSignatureStatuses([signature], { searchTransactionHistory: true }),
+      connection.getBlockHeight("confirmed"),
+    ]);
+    const st = statuses.value[0];
+    if (st?.err) {
+      throw new Error(`On-chain transaction error: ${JSON.stringify(st.err)}`);
+    }
+    if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
+      return signature;
+    }
+    if (tx.lastValidBlockHeight !== undefined && currentHeight > tx.lastValidBlockHeight) {
+      throw new Error("Transaction blockhash expired before confirmation.");
+    }
+  }
+  throw new Error(`Transaction confirmation timed out after ${confirmTimeoutMs}ms (${signature}).`);
+}
+
 export function createSolanaRpcPool(
   endpointsInput: string[],
-  options?: { chainId?: string; label?: string; timeoutMs?: number },
+  options?: {
+    chainId?: string;
+    label?: string;
+    timeoutMs?: number;
+    orbitflareLicenseKey?: string | null;
+  },
 ): SolanaRpcPool {
   const raw = endpointsInput.filter(Boolean);
   const endpoints = options?.chainId
@@ -108,18 +154,23 @@ export function createSolanaRpcPool(
         chainId: options.chainId,
         rpcUrl: raw[0] ?? "",
         fallbackRpcUrls: raw.slice(1),
+        orbitflareLicenseKey: options.orbitflareLicenseKey,
       })
     : Array.from(new Set(raw));
   if (endpoints.length === 0) {
     throw new Error("No Solana RPC URLs configured for worker.");
   }
-  const entries = endpoints.map((url) => ({
-    url,
-    connection: new Connection(url, {
-      commitment: "confirmed",
-      disableRetryOnRateLimit: true,
-    }),
-  }));
+  const entries = endpoints.map((url) => {
+    const connCfg = buildOrbitFlareHttpConnectionConfig(url, options?.orbitflareLicenseKey);
+    return {
+      url,
+      connection: new Connection(connCfg.endpoint, {
+        commitment: "confirmed",
+        disableRetryOnRateLimit: true,
+        ...(connCfg.httpHeaders ? { httpHeaders: connCfg.httpHeaders } : {}),
+      }),
+    };
+  });
   const connections = entries.map((e) => e.connection);
   const executor = new ResilientRpcExecutor(entries, {
     label: options?.label ?? "worker-rpc",
@@ -165,9 +216,7 @@ export function createSolanaRpcPool(
           }
           return { signature: "SIMULATED", logs: sim.value.logs ?? [] };
         }
-        const signature = await sendAndConfirmTransaction(connection, tx, [...signers], {
-          commitment: "confirmed",
-        });
+        const signature = await sendAndConfirmRawTransactionByPolling(connection, tx, signers);
         return { signature, logs: [] };
       });
     },
@@ -224,8 +273,13 @@ export function createWorkerRpcPool(config: WorkerConfig): SolanaRpcPool {
     chainId: config.chainId,
     rpcUrl: config.rpcUrl,
     fallbackRpcUrls: config.fallbackRpcUrls,
+    orbitflareLicenseKey: config.orbitflareLicenseKey,
   });
-  return createSolanaRpcPool(endpoints, { chainId: config.chainId, label: "worker-rpc" });
+  return createSolanaRpcPool(endpoints, {
+    chainId: config.chainId,
+    label: "worker-rpc",
+    orbitflareLicenseKey: config.orbitflareLicenseKey,
+  });
 }
 
 /**
@@ -244,6 +298,11 @@ export function createGuardianPrivatePool(config: WorkerConfig): SolanaRpcPool {
     privateRpcFallbackUrl: config.privateRpcFallbackUrl,
     rpcUrl: config.rpcUrl,
     fallbackRpcUrls: config.fallbackRpcUrls,
+    orbitflareLicenseKey: config.orbitflareLicenseKey,
   });
-  return createSolanaRpcPool(endpoints, { chainId: config.chainId, label: "guardian-rpc" });
+  return createSolanaRpcPool(endpoints, {
+    chainId: config.chainId,
+    label: "guardian-rpc",
+    orbitflareLicenseKey: config.orbitflareLicenseKey,
+  });
 }

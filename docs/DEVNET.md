@@ -2,7 +2,7 @@
 
 > **Status:** **LIVE on Solana Devnet** — Deployed at slot `530791809` (`58Dc2SaM...`), upgraded on Devnet for P6 `Config.guardian` + `update_roles` ([`3dPNAjVD...`](https://solscan.io/tx/3dPNAjVDfAKPQLiFXZwNHL9SAYRY37bDDH8Si18zikC6jbeEYWWhUtLwNTDfbBmHUjyhKNEeVYbbVQRcd9WFinnU?cluster=devnet)), and role-rotated on-chain ([`qJrPFNcZ...`](https://solscan.io/tx/qJrPFNcZnW2iriYm36odJYMYKPJ5ouewcAjyMSuGuSmVyYV9TtB1gFJJUDprDmBQuBiqippjp9uy7xyx6emNMBJ?cluster=devnet)).
 > **Cluster:** Solana Devnet (`devnet`) · **Collateral:** Mock Devnet SPL USDC (`29d6BumZvBdJvRpqdKhYPoPo6EKcahFJxC3xzdxJEykU`)  
-> **Primary Public RPC:** `https://api.devnet.solana.com` _(Operator VPS uses OrbitFlare / Helius Devnet endpoints configured strictly via private `deploy/.env.*` files)_  
+> **Primary Public RPC:** `https://api.devnet.solana.com` _(Operator VPS configures OrbitFlare Devnet via `ORBITFLARE_LICENSE_KEY` + `RPC_URL=https://devnet.rpc.orbitflare.com` / `wss://devnet.rpc.orbitflare.com` strictly inside private `deploy/.env.*` files — never use mainnet `{region}.rpc.orbitflare.com` hosts on Devnet, and keep License Auth Mode either `API Key Only` or `IP Whitelist` matching the VPS IPv4)_  
 > **Explorer:** Solscan Devnet (`https://solscan.io/... ?cluster=devnet`)  
 > **Deployment Policy:** CI **never** auto-deploys programs. All Anchor program deployments (`program/`) to Devnet or Mainnet are executed manually by the Operator.
 

@@ -320,10 +320,11 @@ export class SolanaProgramIndexer {
 
   private async fetchTransactionWithRetry(signature: string) {
     if (!this.client.getTransaction) return null;
-    const delays = [0, 350, 900];
+    // OrbitFlare recommends exponential backoff starting at 1s (1s -> 2s -> 4s) on 429
+    const delays = [0, 1_000, 2_000, 4_000];
     for (let attempt = 0; attempt < delays.length; attempt++) {
       const waitMs = delays[attempt] ?? 0;
-      if (waitMs > 0) await sleep(waitMs);
+      if (waitMs > 0 && this.config.cluster !== "localnet") await sleep(waitMs);
       try {
         return await this.client.getTransaction(signature);
       } catch (err) {
@@ -335,6 +336,75 @@ export class SolanaProgramIndexer {
       }
     }
     return null;
+  }
+
+  private persistVaultTransactionRecord(params: {
+    signature: string;
+    slot: number;
+    blockTime: number | null;
+    meta: { err: unknown | null; logMessages?: string[] | null } | null;
+    emitLiveEvents: boolean;
+  }): number {
+    if (params.meta?.err !== null && params.meta?.err !== undefined) {
+      this.persistence.recordTransactionEvents({
+        signature: params.signature,
+        slot: params.slot,
+        blockTime: params.blockTime,
+        trades: [],
+        redemptions: [],
+      });
+      this.processedSignatures.add(params.signature);
+      return 0;
+    }
+
+    const decoded = this.decodeEventsFromLogs({
+      signature: params.signature,
+      slot: params.slot,
+      blockTime: params.blockTime,
+      logMessages: params.meta?.logMessages ?? [],
+    });
+
+    const { insertedTrades, insertedRedemptions } = this.persistence.recordTransactionEvents({
+      signature: params.signature,
+      slot: params.slot,
+      blockTime: params.blockTime,
+      trades: decoded.trades,
+      redemptions: decoded.redemptions,
+    });
+    this.processedSignatures.add(params.signature);
+
+    let newlyRecordedTrades = 0;
+    for (const tr of insertedTrades) {
+      const added = this.store.recordTrade(tr, { updateMarketAggregates: false });
+      if (added) {
+        newlyRecordedTrades += 1;
+        if (params.emitLiveEvents) {
+          const market = this.store.getMarket(tr.marketId);
+          if (market) {
+            this.bus.emit({
+              type: "price.updated",
+              marketId: tr.marketId,
+              engine: "binary",
+              timestamp: tr.timestamp,
+              data: {
+                marketId: tr.marketId,
+                engine: "binary",
+                spotPrices: [market.spotPrices[0].toString(), market.spotPrices[1].toString()],
+                twapPrices: [market.twapPrices[0].toString(), market.twapPrices[1].toString()],
+                collateralUnits: market.collateralUnits.toString(),
+                blockNumber: Number(tr.blockNumber),
+              },
+            });
+          }
+        }
+      }
+    }
+
+    for (const rd of insertedRedemptions) {
+      this.store.recordRedemption(rd);
+    }
+
+    return newlyRecordedTrades;
   }
 
   private decodeEventsFromLogs(params: {
@@ -403,8 +473,8 @@ export class SolanaProgramIndexer {
 
   /**
    * Synchronizes Anchor `TradeExecuted` & `PositionRedeemed` events from Vault PDA transactions.
-   * Because every `buy`, `sell`, `redeem`, and `redeem_void` passes `vault_token_account` while
-   * high-frequency `post_price_checkpoint` ticks do not, scanning Vault signatures avoids 98% noise.
+   * Uses OrbitFlare's single-call `getTransactionsForAddress` (100 full txs per call) when supported
+   * and falls back cleanly to archival-paced (`<= 1 RPS`) `getSignaturesForAddress` + `getTransaction`.
    */
   async syncVaultEvents(emitLiveEvents = false): Promise<number> {
     if (
@@ -415,9 +485,82 @@ export class SolanaProgramIndexer {
       return 0;
     }
     this.syncingVaultTxs = true;
+    const archivalPaceMs = this.config.cluster === "localnet" ? 0 : 1_050;
 
     try {
       const vaultPda = deriveVaultPda(this.config.programId).toBase58();
+
+      // 1. Prefer OrbitFlare's single-call `getTransactionsForAddress` to avoid N+1 archival requests
+      if (typeof this.client.getTransactionsForAddress === "function") {
+        try {
+          const collected: Array<{
+            signature: string;
+            slot: number;
+            blockTime: number | null;
+            meta: { err: unknown | null; logMessages?: string[] | null } | null;
+          }> = [];
+          let paginationToken: string | undefined;
+          let reachedHistoryEnd = false;
+          let handledByEnriched = false;
+
+          for (let page = 0; page < 3; page++) {
+            if (page > 0 && archivalPaceMs > 0) await sleep(archivalPaceMs);
+            const enriched = await this.client.getTransactionsForAddress(vaultPda, {
+              paginationToken,
+              limit: 100,
+            });
+            if (!enriched) {
+              handledByEnriched = false;
+              break;
+            }
+            handledByEnriched = true;
+            if (enriched.items.length === 0) {
+              reachedHistoryEnd = true;
+              break;
+            }
+            let hitKnown = false;
+            for (const row of enriched.items) {
+              if (this.processedSignatures.has(row.signature)) {
+                hitKnown = true;
+                if (this.backfillComplete) break;
+                continue;
+              }
+              collected.push({
+                signature: row.signature,
+                slot: row.slot,
+                blockTime: row.blockTime ?? null,
+                meta: row.meta,
+              });
+            }
+            if ((hitKnown && this.backfillComplete) || !enriched.paginationToken) {
+              if (!enriched.paginationToken) reachedHistoryEnd = true;
+              break;
+            }
+            paginationToken = enriched.paginationToken;
+          }
+
+          if (handledByEnriched) {
+            let recorded = 0;
+            for (const item of collected.reverse()) {
+              recorded += this.persistVaultTransactionRecord({
+                signature: item.signature,
+                slot: item.slot,
+                blockTime: item.blockTime,
+                meta: item.meta,
+                emitLiveEvents,
+              });
+            }
+            if (reachedHistoryEnd && !this.backfillComplete) {
+              this.backfillComplete = true;
+              this.persistence.setMeta("backfill_complete", "1");
+            }
+            return recorded;
+          }
+        } catch {
+          // Fall through cleanly to standard getSignaturesForAddress + getTransaction
+        }
+      }
+
       const unseenSignatures: Array<{
         signature: string;
         slot: number;
@@ -428,6 +571,7 @@ export class SolanaProgramIndexer {
       let before: string | undefined;
       let reachedHistoryEnd = false;
       for (let page = 0; page < 20; page++) {
+        if (page > 0 && archivalPaceMs > 0) await sleep(archivalPaceMs);
         const batch = await this.client.getSignaturesForAddress(vaultPda, {
           before,
           limit: 100,
@@ -468,20 +612,19 @@ export class SolanaProgramIndexer {
         if (!before) break;
       }
 
-      // Bound per-tick tx fetches so initial backfill stays fast and polite to RPC rate limits.
-      // Newest unseen txs are synced first so live Recent Activity appears on tick 1; remaining
-      // older history completes across the next tick(s) before setting backfillComplete = true.
-      const MAX_TXS_PER_TICK = 15;
+      // Bound per-tick archival tx fetches & pace at <= 1 RPS (respects OrbitFlare 10% archival cap)
+      const MAX_TXS_PER_TICK = 10;
       const hasMoreUnseen = unseenSignatures.length > MAX_TXS_PER_TICK;
       const batchToProcess = (
         hasMoreUnseen ? unseenSignatures.slice(0, MAX_TXS_PER_TICK) : unseenSignatures
       ).reverse();
 
       let newlyRecordedTrades = 0;
-      const paceMs = batchToProcess.length > 3 ? 120 : 0;
       let abortedOnRpc = false;
 
-      for (const sigInfo of batchToProcess) {
+      for (let idx = 0; idx < batchToProcess.length; idx++) {
+        const sigInfo = batchToProcess[idx];
+        if (!sigInfo) continue;
         if (sigInfo.err !== null) {
           this.persistence.recordTransactionEvents({
             signature: sigInfo.signature,
@@ -494,7 +637,7 @@ export class SolanaProgramIndexer {
           continue;
         }
 
-        if (paceMs > 0) await sleep(paceMs);
+        if (idx > 0 && archivalPaceMs > 0) await sleep(archivalPaceMs);
         const tx = await this.fetchTransactionWithRetry(sigInfo.signature);
         if (!tx) {
           this.seenInitialSyncSigs.delete(sigInfo.signature);
@@ -502,63 +645,13 @@ export class SolanaProgramIndexer {
           break;
         }
 
-        if (tx.meta?.err !== null && tx.meta?.err !== undefined) {
-          this.persistence.recordTransactionEvents({
-            signature: sigInfo.signature,
-            slot: tx.slot,
-            blockTime: tx.blockTime ?? sigInfo.blockTime,
-            trades: [],
-            redemptions: [],
-          });
-          this.processedSignatures.add(sigInfo.signature);
-          continue;
-        }
-
-        const decoded = this.decodeEventsFromLogs({
+        newlyRecordedTrades += this.persistVaultTransactionRecord({
           signature: sigInfo.signature,
           slot: tx.slot,
           blockTime: tx.blockTime ?? sigInfo.blockTime,
-          logMessages: tx.meta?.logMessages ?? [],
+          meta: tx.meta,
+          emitLiveEvents,
         });
-
-        const { insertedTrades, insertedRedemptions } = this.persistence.recordTransactionEvents({
-          signature: sigInfo.signature,
-          slot: tx.slot,
-          blockTime: tx.blockTime ?? sigInfo.blockTime,
-          trades: decoded.trades,
-          redemptions: decoded.redemptions,
-        });
-        this.processedSignatures.add(sigInfo.signature);
-
-        for (const tr of insertedTrades) {
-          const added = this.store.recordTrade(tr, { updateMarketAggregates: false });
-          if (added) {
-            newlyRecordedTrades += 1;
-            if (emitLiveEvents) {
-              const market = this.store.getMarket(tr.marketId);
-              if (market) {
-                this.bus.emit({
-                  type: "price.updated",
-                  marketId: tr.marketId,
-                  engine: "binary",
-                  timestamp: tr.timestamp,
-                  data: {
-                    marketId: tr.marketId,
-                    engine: "binary",
-                    spotPrices: [market.spotPrices[0].toString(), market.spotPrices[1].toString()],
-                    twapPrices: [market.twapPrices[0].toString(), market.twapPrices[1].toString()],
-                    collateralUnits: market.collateralUnits.toString(),
-                    blockNumber: Number(tr.blockNumber),
-                  },
-                });
-              }
-            }
-          }
-        }
-
-        for (const rd of insertedRedemptions) {
-          this.store.recordRedemption(rd);
-        }
       }
 
       if (reachedHistoryEnd && !this.backfillComplete && !hasMoreUnseen && !abortedOnRpc) {
