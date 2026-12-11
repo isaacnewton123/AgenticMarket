@@ -12,6 +12,7 @@ export type RpcFailureKind =
   | "timeout"
   | "network"
   | "auth_or_access"
+  | "history_unavailable"
   | "program_error";
 
 export function isOrbitFlareUrl(rawUrl: string): boolean {
@@ -252,6 +253,12 @@ export function httpToWsUrl(rawUrl: string): string {
 export function classifyRpcError(err: unknown): RpcFailureKind {
   const rawMsg = err instanceof Error ? err.message : String(err);
   const msg = rawMsg.toLowerCase();
+  if (
+    msg.includes("transaction history is not available") ||
+    msg.includes("not supported on this node")
+  ) {
+    return "history_unavailable";
+  }
   if (
     msg.includes("401") ||
     msg.includes("403") ||
@@ -496,6 +503,11 @@ export class ResilientRpcExecutor<TConn> {
         if (kind === "program_error") {
           // Deterministic on-chain / argument errors should not trigger failover across endpoints
           throw err;
+        }
+        if (kind === "history_unavailable") {
+          // Devnet non-archival nodes reject history queries cleanly: try next fallback without
+          // putting primary into cooldown for live account/slot/trade traffic.
+          continue;
         }
         const msg = err instanceof Error ? err.message : String(err);
         this.markFailure(idx, kind, msg);

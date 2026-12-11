@@ -458,10 +458,19 @@ export function createRpcFaucetChainAdapter(
     },
     checkSignatureStatus: async (signature: string): Promise<SignatureReconcileState> => {
       return rpcPool.call(async (connection) => {
-        const [statuses, currentBlockHeight] = await Promise.all([
-          connection.getSignatureStatuses([signature], { searchTransactionHistory: true }),
-          connection.getBlockHeight("confirmed"),
-        ]);
+        const currentBlockHeight = await connection.getBlockHeight("confirmed");
+        let statuses: Awaited<ReturnType<typeof connection.getSignatureStatuses>>;
+        try {
+          statuses = await connection.getSignatureStatuses([signature], {
+            searchTransactionHistory: true,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+          if (!msg.includes("transaction history is not available")) {
+            throw err;
+          }
+          statuses = await connection.getSignatureStatuses([signature]);
+        }
         const st = statuses.value[0];
         if (!st) {
           return { state: "unknown", currentBlockHeight };
@@ -536,7 +545,7 @@ export function createRpcFaucetChainAdapter(
         try {
           const check = await rpcPool.call(async (connection) => {
             const [statuses, height] = await Promise.all([
-              connection.getSignatureStatuses([signature], { searchTransactionHistory: true }),
+              connection.getSignatureStatuses([signature]),
               connection.getBlockHeight("confirmed"),
             ]);
             return { status: statuses.value[0], height };
