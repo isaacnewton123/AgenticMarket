@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { LuArrowLeft, LuClock, LuLayers, LuTrendingUp } from "react-icons/lu";
+import { LuClock, LuLayers, LuTrendingUp } from "react-icons/lu";
 import { DashboardShell } from "../../../components/layout/DashboardShell";
 import { MarketChartsDynamic } from "../../../components/markets/MarketChartsDynamic";
 import { MarketIcon } from "../../../components/markets/MarketIcon";
@@ -9,6 +9,7 @@ import {
   ResolutionRulesCard,
   TechnicalProofDrawer,
 } from "../../../components/markets/MarketKeyInspector";
+import { MarketRetryFallback } from "../../../components/markets/MarketRetryFallback";
 import { MobileTradeBar } from "../../../components/markets/MobileTradeBar";
 import { QuoteAndPromptPanel } from "../../../components/markets/QuoteAndPromptPanel";
 import { RecentActivity } from "../../../components/markets/RecentActivity";
@@ -69,20 +70,10 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
   const res = await fetchMarketDetail(id);
 
   if (!res.ok) {
+    const isNotFound = res.status === 404 || res.code === "MARKET_NOT_FOUND";
     return (
       <DashboardShell>
-        <div className="surface-card p-10 text-center">
-          <LuTrendingUp className="mx-auto mb-3 h-7 w-7 text-main" />
-          <h2 className="font-heading text-sm font-bold text-foreground">Market Unavailable</h2>
-          <p className="mt-1 text-xs text-ink-secondary">{res.message}</p>
-          <Link
-            href="/market"
-            className="mt-4 inline-flex items-center gap-1.5 rounded-base border-2 border-border bg-main px-4 py-2 text-xs font-bold text-black shadow-brutal-sm brutal-press-sm"
-          >
-            <LuArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Markets</span>
-          </Link>
-        </div>
+        <MarketRetryFallback marketId={id} initialMessage={res.message} notFound={isNotFound} />
       </DashboardShell>
     );
   }
@@ -133,6 +124,12 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
       </div>
 
       <DashboardShell className="pb-24 lg:pb-20">
+        {market.staleFallback ? (
+          <div className="mb-4 rounded-base border-2 border-border bg-secondary-background px-4 py-2.5 text-xs font-medium text-ink-secondary">
+            Upstream RPC refresh is temporarily rate-limited; displaying the latest indexed market
+            snapshot via the Read Layer API.
+          </div>
+        ) : null}
         {/* Responsive 2-Column Dashboard Grid: chart -> trade panel -> activity on mobile/tablet; 2-col sticky sidebar on lg+ */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:items-start">
           {/* 1. Header + KPI Stat Row + Interactive Charts */}

@@ -25,56 +25,120 @@ export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:3001"
 ).replace(/\/+$/, "");
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
-  try {
-    const res = await fetch(`${API_BASE_URL}${path}`, {
+const DEFAULT_API_TIMEOUT_MS = 8_000;
+const GET_RETRY_DELAYS_MS = [200, 500] as const;
+const RETRYABLE_HTTP_STATUS = new Set([429, 502, 503, 504]);
+
+function isRetryableGetMethod(init?: RequestInit): boolean {
+  const method = (init?.method ?? "GET").toUpperCase();
+  return method === "GET" || method === "HEAD";
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithOptionalTimeout(
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+): Promise<Response> {
+  if (init?.signal) {
+    return fetch(url, {
       ...init,
       cache: "no-store",
+      headers: {
+        accept: "application/json",
+        ...init.headers,
+      },
+    });
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      cache: "no-store",
+      signal: controller.signal,
       headers: {
         accept: "application/json",
         ...init?.headers,
       },
     });
-    const body = (await res.json().catch(() => null)) as
-      | T
-      | {
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
+  const maxAttempts = isRetryableGetMethod(init) ? 1 + GET_RETRY_DELAYS_MS.length : 1;
+  let lastFailure: ApiResult<T> = {
+    ok: false,
+    status: 0,
+    code: "API_OFFLINE",
+    message: "Read Layer API unreachable",
+  };
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (attempt > 0) {
+      await sleep(GET_RETRY_DELAYS_MS[attempt - 1] ?? 300);
+    }
+    try {
+      const res = await fetchWithOptionalTimeout(
+        `${API_BASE_URL}${path}`,
+        init,
+        DEFAULT_API_TIMEOUT_MS,
+      );
+      const body = (await res.json().catch(() => null)) as
+        | T
+        | {
+            error?: string | { code?: string; message?: string; details?: Record<string, unknown> };
+            message?: string;
+          }
+        | null;
+
+      if (!res.ok) {
+        const errObj = body as {
           error?: string | { code?: string; message?: string; details?: Record<string, unknown> };
           message?: string;
+        } | null;
+        const code =
+          typeof errObj?.error === "string"
+            ? errObj.error
+            : (errObj?.error?.code ?? `HTTP_${res.status}`);
+        const message =
+          typeof errObj?.error === "string"
+            ? (errObj.message ?? errObj.error)
+            : (errObj?.error?.message ?? errObj?.message ?? res.statusText);
+        const details =
+          typeof errObj?.error === "object" && errObj.error !== null
+            ? errObj.error.details
+            : undefined;
+        lastFailure = { ok: false, status: res.status, code, message, details };
+        if (attempt + 1 < maxAttempts && RETRYABLE_HTTP_STATUS.has(res.status)) {
+          continue;
         }
-      | null;
+        return lastFailure;
+      }
 
-    if (!res.ok) {
-      const errObj = body as {
-        error?: string | { code?: string; message?: string; details?: Record<string, unknown> };
-        message?: string;
-      } | null;
-      const code =
-        typeof errObj?.error === "string"
-          ? errObj.error
-          : (errObj?.error?.code ?? `HTTP_${res.status}`);
-      const message =
-        typeof errObj?.error === "string"
-          ? (errObj.message ?? errObj.error)
-          : (errObj?.error?.message ?? errObj?.message ?? res.statusText);
-      const details =
-        typeof errObj?.error === "object" && errObj.error !== null
-          ? errObj.error.details
-          : undefined;
-      return { ok: false, status: res.status, code, message, details };
+      return { ok: true, data: body as T };
+    } catch (err) {
+      lastFailure = {
+        ok: false,
+        status: 0,
+        code: "API_OFFLINE",
+        message:
+          err instanceof Error
+            ? `Read Layer API unreachable (${err.message})`
+            : "Read Layer API unreachable",
+      };
+      if (attempt + 1 >= maxAttempts) {
+        return lastFailure;
+      }
     }
-
-    return { ok: true, data: body as T };
-  } catch (err) {
-    return {
-      ok: false,
-      status: 0,
-      code: "API_OFFLINE",
-      message:
-        err instanceof Error
-          ? `Read Layer API unreachable (${err.message})`
-          : "Read Layer API unreachable",
-    };
   }
+
+  return lastFailure;
 }
 
 export async function fetchHealth(): Promise<ApiResult<HealthResponse>> {

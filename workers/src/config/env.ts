@@ -1,3 +1,4 @@
+import { resolveRpcEndpoints } from "../../../app/src/lib/rpc-resilience.ts";
 import {
   DEFAULT_DEVNET_USDC_MINT,
   DEFAULT_PROGRAM_ID,
@@ -229,11 +230,26 @@ export function loadWorkerConfig(
     });
   }
 
+  const defaultPollIntervalMs =
+    mode === "curator"
+      ? 300_000
+      : mode === "watcher"
+        ? 90_000
+        : mode === "guardian"
+          ? 30_000
+          : 60_000;
+  const rpcUrl = env.RPC_URL?.trim() || defaultRpcForCluster(chainId);
+  const endpoints = resolveRpcEndpoints({
+    chainId,
+    rpcUrl,
+    fallbackRpcUrls: parseCsvList(env.FALLBACK_RPC_URLS),
+  });
+
   return {
     chainId,
     allowMainnetBroadcast,
-    rpcUrl: env.RPC_URL?.trim() || defaultRpcForCluster(chainId),
-    fallbackRpcUrls: parseCsvList(env.FALLBACK_RPC_URLS),
+    rpcUrl: endpoints[0] ?? rpcUrl,
+    fallbackRpcUrls: endpoints.slice(1),
     privateRpcUrl: env.PRIVATE_RPC_URL?.trim() || null,
     privateRpcFallbackUrl: env.PRIVATE_RPC_FALLBACK_URL?.trim() || null,
     programId: parseSolanaPubkey(env.PROGRAM_ID, DEFAULT_PROGRAM_ID, "PROGRAM_ID"),
@@ -254,7 +270,7 @@ export function loadWorkerConfig(
     resolverKeypairRaw,
     arbiterKeypairRaw,
     faucetKeypairRaw,
-    pollIntervalMs: parseIntEnv(env.POLL_INTERVAL_MS, 15_000, 500),
+    pollIntervalMs: parseIntEnv(env.POLL_INTERVAL_MS, defaultPollIntervalMs, 500),
     checkpointIntervalSec: parseIntEnv(env.CHECKPOINT_INTERVAL_SEC, 120, 15),
     feedMaxStalenessSec: parseIntEnv(env.FEED_MAX_STALENESS_SEC, 60, 5),
     maxConfBps: parseIntEnv(env.MAX_CONF_BPS, 100, 1),

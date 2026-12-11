@@ -1,6 +1,7 @@
 import { Elysia } from "elysia";
 import type { AppConfig } from "../config/env.ts";
 import type { MarketStore } from "../indexer/store.ts";
+import { CoalescingTtlCache } from "../lib/rpc-resilience.ts";
 import type { SolanaReadClient } from "../lib/solana.ts";
 import { deriveConfigPda, deriveVaultPda } from "../solana/program.ts";
 
@@ -9,6 +10,8 @@ export function createHealthRoutes(deps: {
   config: AppConfig;
   store: MarketStore;
 }) {
+  const healthRpcCache = new CoalescingTtlCache();
+
   return new Elysia({ name: "routes-health" }).get(
     "/health",
     async ({ set }) => {
@@ -17,10 +20,20 @@ export function createHealthRoutes(deps: {
       const configPda = deriveConfigPda(deps.config.programId).toBase58();
       const vaultPda = deriveVaultPda(deps.config.programId).toBase58();
       try {
-        const [latestSlot, programAccount] = await Promise.all([
-          deps.client.getSlot(),
-          deps.client.getAccountInfo(deps.config.programId),
-        ]);
+        const { latestSlot, programDeployed } = await healthRpcCache.getOrLoad(
+          `health:${deps.config.programId}`,
+          5_000,
+          async () => {
+            const [slot, programAccount] = await Promise.all([
+              deps.client.getSlot(),
+              deps.client.getAccountInfo(deps.config.programId),
+            ]);
+            return {
+              latestSlot: slot,
+              programDeployed: Boolean(programAccount?.executable),
+            };
+          },
+        );
         const lagSlots = Math.max(0, latestSlot - lastIndexedSlot);
         return {
           status: "ok",
@@ -30,7 +43,7 @@ export function createHealthRoutes(deps: {
           chainId: deps.config.chainId,
           cluster: deps.config.cluster,
           programId: deps.config.programId,
-          programDeployed: Boolean(programAccount?.executable),
+          programDeployed,
           rpcHealthy: true,
           latestSlot,
           lastIndexedSlot,

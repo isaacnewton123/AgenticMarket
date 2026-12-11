@@ -11,6 +11,12 @@ import {
   TransactionMessage,
   VersionedTransaction,
 } from "@solana/web3.js";
+import {
+  CoalescingTtlCache,
+  ResilientRpcExecutor,
+  resolveGuardianRpcEndpoints,
+  resolveRpcEndpoints,
+} from "../../../app/src/lib/rpc-resilience.ts";
 import type { SerializedInstructionSpec } from "../../../app/src/solana/program.ts";
 import type { WorkerConfig } from "../config/env.ts";
 
@@ -92,24 +98,37 @@ export function specToInstruction(spec: SerializedInstructionSpec): TransactionI
   });
 }
 
-export function createSolanaRpcPool(endpointsInput: string[]): SolanaRpcPool {
-  const endpoints = endpointsInput.filter(Boolean);
+export function createSolanaRpcPool(
+  endpointsInput: string[],
+  options?: { chainId?: string; label?: string; timeoutMs?: number },
+): SolanaRpcPool {
+  const raw = endpointsInput.filter(Boolean);
+  const endpoints = options?.chainId
+    ? resolveRpcEndpoints({
+        chainId: options.chainId,
+        rpcUrl: raw[0] ?? "",
+        fallbackRpcUrls: raw.slice(1),
+      })
+    : Array.from(new Set(raw));
   if (endpoints.length === 0) {
     throw new Error("No Solana RPC URLs configured for worker.");
   }
-  const connections = endpoints.map((url) => new Connection(url, { commitment: "confirmed" }));
+  const entries = endpoints.map((url) => ({
+    url,
+    connection: new Connection(url, {
+      commitment: "confirmed",
+      disableRetryOnRateLimit: true,
+    }),
+  }));
+  const connections = entries.map((e) => e.connection);
+  const executor = new ResilientRpcExecutor(entries, {
+    label: options?.label ?? "worker-rpc",
+    timeoutMs: options?.timeoutMs,
+  });
+  const slotCache = new CoalescingTtlCache();
 
-  const call = async <T>(fn: (connection: Connection) => Promise<T>): Promise<T> => {
-    let lastError: unknown;
-    for (const connection of connections) {
-      try {
-        return await fn(connection);
-      } catch (err) {
-        lastError = err;
-      }
-    }
-    throw lastError instanceof Error ? lastError : new Error(String(lastError));
-  };
+  const call = <T>(fn: (connection: Connection) => Promise<T>): Promise<T> =>
+    executor.execute((conn) => fn(conn));
 
   return {
     endpoints,
@@ -127,7 +146,7 @@ export function createSolanaRpcPool(endpointsInput: string[]): SolanaRpcPool {
       call((c) =>
         c.getProgramAccounts(new PublicKey(programId), { commitment: "confirmed", filters }),
       ),
-    getSlot: () => call((c) => c.getSlot("confirmed")),
+    getSlot: () => slotCache.getOrLoad("slot", 1_500, () => call((c) => c.getSlot("confirmed"))),
     getBalance: async (address) => BigInt(await call((c) => c.getBalance(new PublicKey(address)))),
     sendSpecs: async (specs, signers, opts) => {
       return call(async (connection) => {
@@ -180,22 +199,51 @@ export function createSolanaRpcPool(endpointsInput: string[]): SolanaRpcPool {
   };
 }
 
+/**
+ * Fetches multiple accounts in a single RPC batch (`getMultipleAccountsInfo`), falling back
+ * to individual `getAccountInfo` calls only if a partial mock returns a mismatched length.
+ */
+export async function fetchAccountsBatchWithFallback(
+  rpcPool: SolanaRpcPool,
+  addresses: readonly string[],
+): Promise<(AccountInfo<Buffer> | null)[]> {
+  if (addresses.length === 0) return [];
+  try {
+    const batch = await rpcPool.getMultipleAccountsInfo([...addresses]);
+    if (batch.length === addresses.length) {
+      return batch;
+    }
+  } catch {
+    // Fall back to individual reads if batch call is unsupported or transiently fails
+  }
+  return Promise.all(addresses.map((addr) => rpcPool.getAccountInfo(addr)));
+}
+
 export function createWorkerRpcPool(config: WorkerConfig): SolanaRpcPool {
-  return createSolanaRpcPool([config.rpcUrl, ...config.fallbackRpcUrls]);
+  const endpoints = resolveRpcEndpoints({
+    chainId: config.chainId,
+    rpcUrl: config.rpcUrl,
+    fallbackRpcUrls: config.fallbackRpcUrls,
+  });
+  return createSolanaRpcPool(endpoints, { chainId: config.chainId, label: "worker-rpc" });
 }
 
 /**
- * Guardian MUST route pause() exclusively through MEV/SWQoS-protected private RPC endpoints
- * to prevent public-mempool front-running or griefing.
+ * Guardian MUST prioritize MEV/SWQoS-protected private RPC endpoints while failing over cleanly
+ * to worker primary and Devnet public RPC on 429/timeout so pause() never stalls.
  */
 export function createGuardianPrivatePool(config: WorkerConfig): SolanaRpcPool {
-  const endpoints = [config.privateRpcUrl, config.privateRpcFallbackUrl].filter((u): u is string =>
-    Boolean(u),
-  );
-  if (endpoints.length === 0) {
+  if (!config.privateRpcUrl) {
     throw new Error(
       "Guardian requires PRIVATE_RPC_URL and refuses to broadcast pause() over public RPCs.",
     );
   }
-  return createSolanaRpcPool(endpoints);
+  const endpoints = resolveGuardianRpcEndpoints({
+    chainId: config.chainId,
+    privateRpcUrl: config.privateRpcUrl,
+    privateRpcFallbackUrl: config.privateRpcFallbackUrl,
+    rpcUrl: config.rpcUrl,
+    fallbackRpcUrls: config.fallbackRpcUrls,
+  });
+  return createSolanaRpcPool(endpoints, { chainId: config.chainId, label: "guardian-rpc" });
 }

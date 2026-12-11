@@ -1,3 +1,4 @@
+import { resolveRpcEndpoints } from "../lib/rpc-resilience.ts";
 import {
   DEFAULT_DEVNET_USDC_MINT,
   DEFAULT_PROGRAM_ID,
@@ -16,6 +17,7 @@ export interface AppConfig {
   rpcUrl: string;
   fallbackRpcUrls: string[];
   wsRpcUrl: string | null;
+  wsDisabled: boolean;
   publicBaseUrl: string;
   programId: string;
   usdcMint: string;
@@ -89,14 +91,21 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   // IMPORTANT: Solana Base58 pubkeys are case-sensitive — NEVER lowercase them.
   const houseAddresses = new Set(parseCsvList(env.HOUSE_AGENT_ADDRESSES));
 
+  const rpcUrl = env.RPC_URL?.trim() || defaultRpcForCluster(cluster);
+  const endpoints = resolveRpcEndpoints({
+    chainId: cluster,
+    rpcUrl,
+    fallbackRpcUrls: parseCsvList(env.FALLBACK_RPC_URLS),
+  });
   return {
     port: parseIntEnv(env.PORT, 3001, 1),
     host: env.HOST?.trim() || "0.0.0.0",
     chainId: cluster,
     cluster,
-    rpcUrl: env.RPC_URL?.trim() || defaultRpcForCluster(cluster),
-    fallbackRpcUrls: parseCsvList(env.FALLBACK_RPC_URLS),
+    rpcUrl: endpoints[0] ?? rpcUrl,
+    fallbackRpcUrls: endpoints.slice(1),
     wsRpcUrl: env.WS_RPC_URL?.trim() || null,
+    wsDisabled: (env.WS_DISABLED ?? "false").toLowerCase() === "true",
     publicBaseUrl: (env.PUBLIC_BASE_URL?.trim() || "https://api.agenticmarket.fun").replace(
       /\/+$/,
       "",
@@ -114,7 +123,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       "PYTH_SOL_USD_FEED",
     ),
     gitSha: resolveAppGitSha(env),
-    indexerPollIntervalMs: parseIntEnv(env.INDEXER_POLL_INTERVAL_MS, 4000, 250),
+    indexerPollIntervalMs: parseIntEnv(env.INDEXER_POLL_INTERVAL_MS, 12_000, 250),
     indexerEnabled: (env.INDEXER_ENABLED ?? "true").toLowerCase() !== "false",
     indexerDbPath:
       env.INDEXER_DB_PATH?.trim() || (env.NODE_ENV === "test" ? ":memory:" : "data/indexer.sqlite"),
