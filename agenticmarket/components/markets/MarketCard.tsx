@@ -7,6 +7,7 @@ import {
   formatUtcDateTime,
   probBarWidth,
 } from "../../lib/format";
+import { formatMarketCategoryLabel } from "../../lib/share";
 import type { MarketSummary } from "../../lib/types";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TokenBadgeIcon } from "../ui/TokenBadgeIcon";
@@ -15,19 +16,11 @@ import { MiniSparkline } from "./MiniSparkline";
 import { ShareMarketButton } from "./ShareMarketButton";
 import { WatchlistButton } from "./WatchlistButton";
 
-const CATEGORY_LABEL: Record<string, string> = {
-  crypto: "Crypto",
-  sports: "Sports",
-  esports: "Esports",
-  culture: "Culture",
-  macro: "Macro",
-};
-
 export function MarketCard({ market, nowSec }: { market: MarketSummary; nowSec: number | null }) {
   const p0Width = probBarWidth(market.spotPrices[0]);
   const p0Cents = formatCents(market.spotPrices[0]);
   const p1Cents = formatCents(market.spotPrices[1]);
-  const categoryLabel = CATEGORY_LABEL[market.category] ?? "Market";
+  const categoryLabel = formatMarketCategoryLabel(market.category);
 
   return (
     <div className="surface-card brutal-press group relative flex min-w-0 flex-col justify-between p-4 sm:p-5">

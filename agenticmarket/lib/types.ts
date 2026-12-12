@@ -9,13 +9,29 @@ export type UnitString = string; // Base-10 integer string (1 USDC = "1000000")
 export type PriceScaleString = string; // Base-10 integer string (PRICE_SCALE = 1e9)
 
 export type EngineKind = "binary" | "multi";
-export type MarketCategory = "crypto" | "sports" | "esports" | "culture" | "macro";
+export type MarketCategory =
+  | "crypto"
+  | "stocks"
+  | "commodities"
+  | "forex"
+  | "sports"
+  | "esports"
+  | "culture"
+  | "macro";
 export type MarketIconKey =
   | "btc"
   | "eth"
   | "sol"
   | "usdc"
+  | "gold"
+  | "usd-idr"
+  | "nvda"
+  | "googl"
   | "crypto"
+  | "stocks"
+  | "commodities"
+  | "forex"
+  | "macro"
   | "football"
   | "sports"
   | "esports"

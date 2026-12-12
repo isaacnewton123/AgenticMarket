@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { BN } from "@anchor-lang/core";
 import { AccountLayout } from "@solana/spl-token";
 import { type AccountInfo, Keypair, PublicKey } from "@solana/web3.js";
+import { DEFAULT_TREND_METADATA_CATALOG } from "../../app/src/indexer/store.ts";
 import {
   BORSH_CODER,
   DEFAULT_DEVNET_USDC_MINT,
@@ -14,9 +15,15 @@ import {
   UNIT,
 } from "../../app/src/solana/program.ts";
 import { loadWorkerConfig } from "../src/config/env.ts";
+import { computeRulesHash } from "../src/lib/market-rules.ts";
 import type { SolanaRpcPool } from "../src/lib/rpc-pool.ts";
-import type { TrendDraftInput } from "../src/lib/validator.ts";
-import { launchTrendMarket, runResolverTick } from "../src/services/curator-resolver.ts";
+import { type TrendDraftInput, validateTrendDraft } from "../src/lib/validator.ts";
+import {
+  type CuratorSpecFileMarket,
+  launchTrendMarket,
+  normalizeCuratorSpecToDraft,
+  runResolverTick,
+} from "../src/services/curator-resolver.ts";
 
 describe("Event (TrendBinary) Market Creation & Resolution Pipeline", () => {
   test("loadWorkerConfig('curator') enforces zero-keypair isolation even if key env vars are present", () => {
@@ -239,6 +246,40 @@ describe("Event (TrendBinary) Market Creation & Resolution Pipeline", () => {
       expect(sentInstructions).toContain("propose_outcome");
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test("event-markets-dec2026.json specs pass validator, 50/50 30 USDC constraints, and match DEFAULT_TREND_METADATA_CATALOG", () => {
+    const specPath = join(import.meta.dir, "../../scripts/event-markets-dec2026.json");
+    const payload = JSON.parse(readFileSync(specPath, "utf8")) as {
+      markets: CuratorSpecFileMarket[];
+    };
+    expect(payload.markets.length).toBe(4);
+
+    for (const spec of payload.markets) {
+      expect(spec.seedUsdc).toBe(30);
+      expect(spec.initialProbYesBps).toBe(5000);
+      expect(spec.estimatedEndTime).toBe(1_798_761_599); // 2026-12-31T23:59:59Z
+      expect(spec.truthSources.length).toBe(3);
+
+      const draft = normalizeCuratorSpecToDraft(spec);
+      const check = validateTrendDraft(draft);
+      expect(check.errors).toEqual([]);
+      expect(check.ok).toBe(true);
+
+      const rulesHash = computeRulesHash({
+        version: "1.0",
+        question: draft.question.trim(),
+        outcomes: [draft.outcomes[0] ?? "Yes", draft.outcomes[1] ?? "No"],
+        truthSources: draft.truthSources,
+        resolutionLogic: draft.resolutionLogic.trim(),
+        tieRule: draft.tieRule.trim(),
+        voidConditions: draft.voidConditions,
+      });
+      const entry = DEFAULT_TREND_METADATA_CATALOG[rulesHash.toLowerCase()];
+      expect(entry).toBeDefined();
+      expect(entry?.category).toBe(spec.category);
+      expect(entry?.iconKey as string | undefined).toBe(spec.iconKey);
     }
   });
 });

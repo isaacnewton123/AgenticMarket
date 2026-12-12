@@ -49,6 +49,9 @@ export function createMarketsRoutes(service: ReadLayerService) {
           category: t.Optional(
             t.Union([
               t.Literal("crypto"),
+              t.Literal("stocks"),
+              t.Literal("commodities"),
+              t.Literal("forex"),
               t.Literal("sports"),
               t.Literal("esports"),
               t.Literal("culture"),

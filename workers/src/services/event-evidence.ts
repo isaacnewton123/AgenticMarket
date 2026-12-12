@@ -15,6 +15,7 @@ import {
   type SourceAttestation,
   sanitizeUntrustedText,
   validateResolutionEvidence,
+  WORKER_MARKET_CATEGORIES,
   type WorkerMarketCategory,
 } from "../lib/validator.ts";
 
@@ -81,11 +82,7 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
 
 function isWorkerCategory(value: unknown): value is WorkerMarketCategory {
   return (
-    value === "crypto" ||
-    value === "sports" ||
-    value === "esports" ||
-    value === "culture" ||
-    value === "macro"
+    typeof value === "string" && (WORKER_MARKET_CATEGORIES as readonly string[]).includes(value)
   );
 }
 

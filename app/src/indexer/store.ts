@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   feeBps,
   MARKET_TYPE_PRICE_BTC_1H,
@@ -18,13 +19,29 @@ export type MarketStatusLabel =
   | "final"
   | "void";
 
-export type MarketCategory = "crypto" | "sports" | "esports" | "culture" | "macro";
+export type MarketCategory =
+  | "crypto"
+  | "stocks"
+  | "commodities"
+  | "forex"
+  | "sports"
+  | "esports"
+  | "culture"
+  | "macro";
 export type MarketIconKey =
   | "btc"
   | "eth"
   | "sol"
   | "usdc"
+  | "gold"
+  | "usd-idr"
+  | "nvda"
+  | "googl"
   | "crypto"
+  | "stocks"
+  | "commodities"
+  | "forex"
+  | "macro"
   | "football"
   | "sports"
   | "esports"
@@ -259,6 +276,14 @@ export function defaultIconKeyForCategory(
   switch (category) {
     case "crypto":
       return "crypto";
+    case "stocks":
+      return "stocks";
+    case "commodities":
+      return "gold";
+    case "forex":
+      return "usd-idr";
+    case "macro":
+      return "macro";
     case "sports":
       return "football";
     case "esports":
@@ -304,6 +329,132 @@ function formatTrendWindowLabel(startTime: number, endTime: number): string {
   return `${hours}h`;
 }
 
+function canonicalizeRulesJson(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalizeRulesJson(item)).join(",")}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys
+    .filter((k) => obj[k] !== undefined)
+    .map((k) => `${JSON.stringify(k)}:${canonicalizeRulesJson(obj[k])}`)
+    .join(",")}}`;
+}
+
+function hashCanonicalRules(rules: MarketRulesJson): string {
+  return `0x${createHash("sha256").update(canonicalizeRulesJson(rules), "utf8").digest("hex")}`;
+}
+
+function makeTrendCatalogEntry(entry: MarketMetadataOverride): [string, MarketMetadataOverride] {
+  return [hashCanonicalRules(entry.rules), entry];
+}
+
+const DEC2026_TREND_CATALOG_ENTRIES: MarketMetadataOverride[] = [
+  {
+    title: "Will GOLD/USD (XAU/USD) reach or exceed $3,850 by December 31, 2026?",
+    category: "commodities",
+    iconKey: "gold",
+    assetSymbol: "XAU",
+    outcomes: ["Yes", "No"],
+    rules: {
+      version: "1.0",
+      question: "Will GOLD/USD (XAU/USD) reach or exceed $3,850 by December 31, 2026?",
+      outcomes: ["Yes", "No"],
+      truthSources: [
+        "https://api.gold-api.com/price/XAU",
+        "https://www.cnbc.com/quotes/XAU=",
+        "https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD",
+      ],
+      resolutionLogic:
+        "Resolves Yes if spot GOLD/USD (XAU/USD) trades at or exceeds $3,850.00 USD per troy ounce across the corroborating allowlisted price feeds on or before December 31, 2026 (23:59:59 UTC); otherwise resolves No.",
+      tieRule:
+        'Spot GOLD/USD printing exactly $3,850.00 satisfies "reach or exceed" and resolves Yes.',
+      voidConditions: [
+        "All allowlisted XAU/USD sources remain unavailable past the 24-hour sourceTimeout fallback window",
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling",
+      ],
+    },
+  },
+  {
+    title: "Will USD/IDR reach or exceed Rp 18,650 by December 31, 2026?",
+    category: "forex",
+    iconKey: "usd-idr",
+    assetSymbol: "USD/IDR",
+    outcomes: ["Yes", "No"],
+    rules: {
+      version: "1.0",
+      question: "Will USD/IDR reach or exceed Rp 18,650 by December 31, 2026?",
+      outcomes: ["Yes", "No"],
+      truthSources: [
+        "https://api.frankfurter.dev/v1/latest?base=USD&symbols=IDR",
+        "https://open.er-api.com/v6/latest/USD",
+        "https://query1.finance.yahoo.com/v8/finance/chart/IDR=X?interval=1d&range=5d",
+      ],
+      resolutionLogic:
+        "Resolves Yes if the USD/IDR exchange rate reaches or exceeds Rp 18,650.00 Indonesian Rupiah per 1 US Dollar across the corroborating allowlisted FX feeds on or before December 31, 2026 (23:59:59 UTC); otherwise resolves No.",
+      tieRule:
+        'USD/IDR rate equal to exactly Rp 18,650.00 satisfies "reach or exceed" and resolves Yes.',
+      voidConditions: [
+        "All allowlisted USD/IDR FX sources remain unavailable past the 24-hour sourceTimeout fallback window",
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling",
+      ],
+    },
+  },
+  {
+    title: "Will NVIDIA (NVDA) trade at or above $135 by December 31, 2026?",
+    category: "stocks",
+    iconKey: "nvda",
+    assetSymbol: "NVDA",
+    outcomes: ["Yes", "No"],
+    rules: {
+      version: "1.0",
+      question: "Will NVIDIA (NVDA) trade at or above $135 by December 31, 2026?",
+      outcomes: ["Yes", "No"],
+      truthSources: [
+        "https://api.nasdaq.com/api/quote/NVDA/info?assetclass=stocks",
+        "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?interval=1d&range=5d",
+        "https://www.cnbc.com/quotes/NVDA",
+      ],
+      resolutionLogic:
+        "Resolves Yes if NVIDIA Corporation (NASDAQ: NVDA) trades at or closes at or above $135.00 USD across the corroborating allowlisted equity market feeds on or before December 31, 2026 (23:59:59 UTC); otherwise resolves No.",
+      tieRule:
+        'NVDA trading at or closing at exactly $135.00 satisfies "trade at or above" and resolves Yes.',
+      voidConditions: [
+        "NASDAQ equity trading is halted through year-end and all allowlisted equity sources are unavailable past sourceTimeout",
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling",
+      ],
+    },
+  },
+  {
+    title: "Will Google / Alphabet (GOOGL) trade at or above $280 by December 31, 2026?",
+    category: "stocks",
+    iconKey: "googl",
+    assetSymbol: "GOOGL",
+    outcomes: ["Yes", "No"],
+    rules: {
+      version: "1.0",
+      question: "Will Google / Alphabet (GOOGL) trade at or above $280 by December 31, 2026?",
+      outcomes: ["Yes", "No"],
+      truthSources: [
+        "https://api.nasdaq.com/api/quote/GOOGL/info?assetclass=stocks",
+        "https://query1.finance.yahoo.com/v8/finance/chart/GOOGL?interval=1d&range=5d",
+        "https://www.cnbc.com/quotes/GOOGL",
+      ],
+      resolutionLogic:
+        "Resolves Yes if Alphabet Inc. Class A (NASDAQ: GOOGL) trades at or closes at or above $280.00 USD across the corroborating allowlisted equity market feeds on or before December 31, 2026 (23:59:59 UTC); otherwise resolves No.",
+      tieRule:
+        'GOOGL trading at or closing at exactly $280.00 satisfies "trade at or above" and resolves Yes.',
+      voidConditions: [
+        "NASDAQ equity trading is halted through year-end and all allowlisted equity sources are unavailable past sourceTimeout",
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling",
+      ],
+    },
+  },
+];
+
 /**
  * Canonical built-in metadata overrides for live on-chain TrendBinary markets whose
  * immutable SHA-256 `rulesHash` was deployed without an external JSON metadata sidecar.
@@ -330,6 +481,7 @@ export const DEFAULT_TREND_METADATA_CATALOG: Readonly<Record<string, MarketMetad
       ],
     },
   },
+  ...Object.fromEntries(DEC2026_TREND_CATALOG_ENTRIES.map(makeTrendCatalogEntry)),
 };
 
 export function buildDefaultTitleAndRules(

@@ -1,7 +1,10 @@
 "use client";
 
+import { Google, Nvidia } from "@lobehub/icons";
 import Image from "next/image";
 import { useState } from "react";
+import { GiGoldBar } from "react-icons/gi";
+import { LuTrendingUp } from "react-icons/lu";
 import { inferMarketIconKey } from "../../lib/share";
 import type { MarketCategory, MarketIconKey } from "../../lib/types";
 import { TokenBadgeIcon } from "../ui/TokenBadgeIcon";
@@ -55,6 +58,45 @@ function renderEmblem(key: MarketIconKey, glyphClass: string) {
       return (
         <div className="flex h-full w-full items-center justify-center bg-[#2775CA]">
           <TokenBadgeIcon symbol="usdc" variant="mono" className={`${glyphClass} text-white`} />
+        </div>
+      );
+
+    case "gold":
+    case "commodities":
+      return (
+        <div className="flex h-full w-full items-center justify-center bg-[#F59E0B] text-[#451A03]">
+          <GiGoldBar className={glyphClass} aria-hidden="true" />
+        </div>
+      );
+
+    case "usd-idr":
+    case "forex":
+      return (
+        <div className="flex h-full w-full flex-col items-center justify-center bg-[#0F766E] leading-none text-white">
+          <span className="font-mono text-[9px] font-bold tracking-tight">USD</span>
+          <span className="font-mono text-[9px] font-bold tracking-tight text-[#A7F3D0]">IDR</span>
+        </div>
+      );
+
+    case "nvda":
+      return (
+        <div className="flex h-full w-full items-center justify-center bg-white">
+          <Nvidia.Color size="72%" />
+        </div>
+      );
+
+    case "googl":
+      return (
+        <div className="flex h-full w-full items-center justify-center bg-white">
+          <Google.Color size="68%" />
+        </div>
+      );
+
+    case "stocks":
+    case "macro":
+      return (
+        <div className="flex h-full w-full items-center justify-center bg-[#0284C7] text-white">
+          <LuTrendingUp className={glyphClass} aria-hidden="true" />
         </div>
       );
 

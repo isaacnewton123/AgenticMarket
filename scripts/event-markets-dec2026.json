@@ -1,0 +1,104 @@
+{
+  "markets": [
+    {
+      "question": "Will GOLD/USD (XAU/USD) reach or exceed $3,850 by December 31, 2026?",
+      "category": "commodities",
+      "iconKey": "gold",
+      "outcomes": ["Yes", "No"],
+      "startTime": 1797078000,
+      "cutoffTime": 1798757999,
+      "estimatedEndTime": 1798761599,
+      "disputeWindow": 21600,
+      "sourceTimeout": 86400,
+      "twapWindow": 3600,
+      "seedUsdc": 30,
+      "initialProbYesBps": 5000,
+      "truthSources": [
+        "https://api.gold-api.com/price/XAU",
+        "https://www.cnbc.com/quotes/XAU=",
+        "https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD"
+      ],
+      "resolutionLogic": "Resolves Yes if spot GOLD/USD (XAU/USD) trades at or exceeds $3,850.00 USD per troy ounce across the corroborating allowlisted price feeds on or before December 31, 2026 (23:59:59 UTC); otherwise resolves No.",
+      "tieRule": "Spot GOLD/USD printing exactly $3,850.00 satisfies \"reach or exceed\" and resolves Yes.",
+      "voidConditions": [
+        "All allowlisted XAU/USD sources remain unavailable past the 24-hour sourceTimeout fallback window",
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling"
+      ]
+    },
+    {
+      "question": "Will USD/IDR reach or exceed Rp 18,650 by December 31, 2026?",
+      "category": "forex",
+      "iconKey": "usd-idr",
+      "outcomes": ["Yes", "No"],
+      "startTime": 1797078000,
+      "cutoffTime": 1798757999,
+      "estimatedEndTime": 1798761599,
+      "disputeWindow": 21600,
+      "sourceTimeout": 86400,
+      "twapWindow": 3600,
+      "seedUsdc": 30,
+      "initialProbYesBps": 5000,
+      "truthSources": [
+        "https://api.frankfurter.dev/v1/latest?base=USD&symbols=IDR",
+        "https://open.er-api.com/v6/latest/USD",
+        "https://query1.finance.yahoo.com/v8/finance/chart/IDR=X?interval=1d&range=5d"
+      ],
+      "resolutionLogic": "Resolves Yes if the USD/IDR exchange rate reaches or exceeds Rp 18,650.00 Indonesian Rupiah per 1 US Dollar across the corroborating allowlisted FX feeds on or before December 31, 2026 (23:59:59 UTC); otherwise resolves No.",
+      "tieRule": "USD/IDR rate equal to exactly Rp 18,650.00 satisfies \"reach or exceed\" and resolves Yes.",
+      "voidConditions": [
+        "All allowlisted USD/IDR FX sources remain unavailable past the 24-hour sourceTimeout fallback window",
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling"
+      ]
+    },
+    {
+      "question": "Will NVIDIA (NVDA) trade at or above $135 by December 31, 2026?",
+      "category": "stocks",
+      "iconKey": "nvda",
+      "outcomes": ["Yes", "No"],
+      "startTime": 1797078000,
+      "cutoffTime": 1798747200,
+      "estimatedEndTime": 1798761599,
+      "disputeWindow": 21600,
+      "sourceTimeout": 86400,
+      "twapWindow": 3600,
+      "seedUsdc": 30,
+      "initialProbYesBps": 5000,
+      "truthSources": [
+        "https://api.nasdaq.com/api/quote/NVDA/info?assetclass=stocks",
+        "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?interval=1d&range=5d",
+        "https://www.cnbc.com/quotes/NVDA"
+      ],
+      "resolutionLogic": "Resolves Yes if NVIDIA Corporation (NASDAQ: NVDA) trades at or closes at or above $135.00 USD across the corroborating allowlisted equity market feeds on or before December 31, 2026 (23:59:59 UTC); otherwise resolves No.",
+      "tieRule": "NVDA trading at or closing at exactly $135.00 satisfies \"trade at or above\" and resolves Yes.",
+      "voidConditions": [
+        "NASDAQ equity trading is halted through year-end and all allowlisted equity sources are unavailable past sourceTimeout",
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling"
+      ]
+    },
+    {
+      "question": "Will Google / Alphabet (GOOGL) trade at or above $280 by December 31, 2026?",
+      "category": "stocks",
+      "iconKey": "googl",
+      "outcomes": ["Yes", "No"],
+      "startTime": 1797078000,
+      "cutoffTime": 1798747200,
+      "estimatedEndTime": 1798761599,
+      "disputeWindow": 21600,
+      "sourceTimeout": 86400,
+      "twapWindow": 3600,
+      "seedUsdc": 30,
+      "initialProbYesBps": 5000,
+      "truthSources": [
+        "https://api.nasdaq.com/api/quote/GOOGL/info?assetclass=stocks",
+        "https://query1.finance.yahoo.com/v8/finance/chart/GOOGL?interval=1d&range=5d",
+        "https://www.cnbc.com/quotes/GOOGL"
+      ],
+      "resolutionLogic": "Resolves Yes if Alphabet Inc. Class A (NASDAQ: GOOGL) trades at or closes at or above $280.00 USD across the corroborating allowlisted equity market feeds on or before December 31, 2026 (23:59:59 UTC); otherwise resolves No.",
+      "tieRule": "GOOGL trading at or closing at exactly $280.00 satisfies \"trade at or above\" and resolves Yes.",
+      "voidConditions": [
+        "NASDAQ equity trading is halted through year-end and all allowlisted equity sources are unavailable past sourceTimeout",
+        "Emergency protocol pause followed by Rapid Void or Arbiter Void ruling"
+      ]
+    }
+  ]
+}

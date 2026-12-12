@@ -23,14 +23,7 @@ import {
   formatProbPercent,
   formatUtcDateTime,
 } from "../../../lib/format";
-
-const CATEGORY_LABEL: Record<string, string> = {
-  crypto: "Crypto",
-  sports: "Sports",
-  esports: "Esports",
-  culture: "Culture",
-  macro: "Macro",
-};
+import { formatMarketCategoryLabel } from "../../../lib/share";
 
 export async function generateMetadata({
   params,
@@ -79,7 +72,7 @@ async function MarketDetailContent({ paramsPromise }: { paramsPromise: Promise<{
   }
 
   const market = res.data;
-  const categoryLabel = CATEGORY_LABEL[market.category] ?? "Market";
+  const categoryLabel = formatMarketCategoryLabel(market.category);
   const hasTargetPrice = market.marketKey.startPrice !== "0";
 
   // Parallel server fetches for initial chart history & live OHLC price feed (zero waterfalls)

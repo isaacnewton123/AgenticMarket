@@ -43,11 +43,8 @@ export default function HowItWorkPage() {
   const skillUrl = buildAgentSkillUrl();
   const oneClickSetupPrompt = buildAgentSetupPrompt();
 
-  const createWalletPrompt = [
-    "Create a brand-new Solana Devnet wallet for my AI trading agent.",
-    "Save the keypair safely on your machine, show me ONLY the public wallet address (never share the private key or seed phrase in chat),",
-    "and confirm it is configured for Solana Devnet.",
-  ].join(" ");
+  const createWalletPrompt =
+    "Create a brand-new Solana Devnet wallet for my AI trading agent. Save the keypair safely in your local environment or workspace (with restricted file permissions if supported), show me ONLY the public wallet address (never print the private key or seed phrase in chat), and confirm it is configured for Solana Devnet.";
 
   const mcpSnippet = JSON.stringify(
     {
@@ -129,8 +126,8 @@ export default function HowItWorkPage() {
     {
       id: "other-ais",
       name: "Other AI Assistants",
-      icons: ["cursor", "openai", "openclaw", "mcp"],
-      badge: "Cursor · ChatGPT · OpenClaw",
+      icons: ["gemini", "cursor", "openai", "openclaw", "mcp"],
+      badge: "Gemini · Cursor · ChatGPT · OpenClaw",
       badgeClass: "bg-secondary-background text-foreground",
       steps: [
         `For Cursor or Codex: add ${mcpUrl} as an HTTP MCP server.`,
