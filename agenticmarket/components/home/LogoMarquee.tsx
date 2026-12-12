@@ -8,6 +8,7 @@ interface MarqueeBrandItem {
 
 const MARQUEE_BRANDS: readonly MarqueeBrandItem[] = [
   { brand: "claude", label: "Claude" },
+  { brand: "gemini", label: "Gemini" },
   { brand: "muse", label: "Muse" },
   { brand: "grok", label: "Grok" },
   { brand: "grok-bot", label: "Grok Bot" },

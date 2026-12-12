@@ -95,6 +95,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
 
     for (const brand of [
       "claude",
+      "gemini",
       "muse",
       "grok",
       "grok-bot",
@@ -133,6 +134,9 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     expect(pageSrc).toContain("Grok");
     expect(pageSrc).toContain("/faucet");
     expect(pageSrc).toContain("/portfolio");
+    expect(pageSrc).toContain(
+      "Create a brand-new Solana Devnet wallet for my AI trading agent. Save the keypair safely in your local environment or workspace (with restricted file permissions if supported), show me ONLY the public wallet address (never print the private key or seed phrase in chat), and confirm it is configured for Solana Devnet.",
+    );
     expect(pageSrc).toContain("AiBrandIcon");
     expect(pageSrc).toContain("BrutalStepTimeline");
     expect(pageSrc).not.toContain("lucide-react");
@@ -143,6 +147,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     for (const sym of [
       "Claude",
       "Cursor",
+      "Gemini",
       "Grok",
       "GrokBot",
       "MCP",
@@ -152,6 +157,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     ]) {
       expect(aiBrandIconSrc).toContain(sym);
     }
+    expect(aiBrandIconSrc).toContain("<Gemini.Color");
     expect(aiBrandIconSrc).toContain("@web3icons/react/icons/wallets/WalletPhantom");
     expect(aiBrandIconSrc).toContain("@web3icons/react/icons/wallets/WalletCoinbase");
     expect(aliasSrc).toContain('redirect("/how-it-work")');
@@ -208,5 +214,9 @@ describe("@web3icons/react individual token icon imports", () => {
     expect(tokenBadgeSrc).toContain("@web3icons/react/icons/tokens/TokenUSDC");
     expect(tokenBadgeSrc).not.toMatch(/from\s+["']@web3icons\/react["']/);
     expect(marketIconSrc).toContain("TokenBadgeIcon");
+    expect(marketIconSrc).toContain("Nvidia.Color");
+    expect(marketIconSrc).toContain("Google.Color");
+    expect(marketIconSrc).toContain("GiGoldBar");
+    expect(marketIconSrc).toContain('case "usd-idr":');
   });
 });

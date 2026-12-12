@@ -1,4 +1,15 @@
-export type WorkerMarketCategory = "crypto" | "sports" | "esports" | "culture" | "macro";
+export const WORKER_MARKET_CATEGORIES = [
+  "crypto",
+  "stocks",
+  "commodities",
+  "forex",
+  "sports",
+  "esports",
+  "culture",
+  "macro",
+] as const;
+
+export type WorkerMarketCategory = (typeof WORKER_MARKET_CATEGORIES)[number];
 
 export const MIN_SEED_UNITS = 30_000_000n;
 export const DEEP_SEED_THRESHOLD_UNITS = 100_000_000n;
@@ -85,6 +96,42 @@ export const CATEGORY_DOMAIN_WHITELIST: Record<WorkerMarketCategory, ReadonlySet
     "bbc.com",
     "wikipedia.org",
   ]),
+  stocks: new Set([
+    "nasdaq.com",
+    "finance.yahoo.com",
+    "cnbc.com",
+    "stockanalysis.com",
+    "sec.gov",
+    "reuters.com",
+    "bloomberg.com",
+    "apnews.com",
+    "wikipedia.org",
+  ]),
+  commodities: new Set([
+    "gold-api.com",
+    "cnbc.com",
+    "swissquote.com",
+    "finance.yahoo.com",
+    "goldprice.com",
+    "coingecko.com",
+    "reuters.com",
+    "bloomberg.com",
+    "apnews.com",
+    "wikipedia.org",
+  ]),
+  forex: new Set([
+    "frankfurter.dev",
+    "er-api.com",
+    "floatrates.com",
+    "finance.yahoo.com",
+    "bi.go.id",
+    "ecb.europa.eu",
+    "imf.org",
+    "federalreserve.gov",
+    "reuters.com",
+    "bloomberg.com",
+    "wikipedia.org",
+  ]),
   macro: new Set([
     "federalreserve.gov",
     "bls.gov",
@@ -92,6 +139,8 @@ export const CATEGORY_DOMAIN_WHITELIST: Record<WorkerMarketCategory, ReadonlySet
     "ecb.europa.eu",
     "imf.org",
     "worldbank.org",
+    "frankfurter.dev",
+    "er-api.com",
     "reuters.com",
     "wikipedia.org",
   ]),

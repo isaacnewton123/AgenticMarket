@@ -1,6 +1,6 @@
 "use client";
 
-import { Claude, Cursor, Grok, GrokBot, MCP, Muse, OpenAI, OpenClaw } from "@lobehub/icons";
+import { Claude, Cursor, Gemini, Grok, GrokBot, MCP, Muse, OpenAI, OpenClaw } from "@lobehub/icons";
 import WalletCoinbase from "@web3icons/react/icons/wallets/WalletCoinbase";
 import WalletPhantom from "@web3icons/react/icons/wallets/WalletPhantom";
 
@@ -14,7 +14,8 @@ export type AiBrandKey =
   | "openclaw"
   | "mcp"
   | "phantom"
-  | "coinbase";
+  | "coinbase"
+  | "gemini";
 
 interface AiBrandIconProps {
   brand: AiBrandKey;
@@ -76,6 +77,12 @@ export function AiBrandIcon({ brand, size = 20, className }: AiBrandIconProps) {
       return (
         <span className={wrapperClass} aria-hidden="true">
           <MCP size={size} />
+        </span>
+      );
+    case "gemini":
+      return (
+        <span className={wrapperClass} aria-hidden="true">
+          <Gemini.Color size={size} />
         </span>
       );
     case "phantom":
