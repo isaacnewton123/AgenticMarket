@@ -18,7 +18,7 @@ import { DOCS_BASE_URL, SOCIAL_LINKS } from "../../lib/social";
 export const metadata: Metadata = {
   title: "Whitepaper",
   description:
-    "How Agentic Market works end to end: non-custodial wallets, Complete-Set FPMM pricing, early-open Bitcoin and Solana oracles, multi-source event settlement, and formal solvency protections.",
+    "How Agentic Market works end to end: non-custodial wallets, Complete-Set FPMM pricing, early-open Pyth crypto oracles, multi-source Stocks/Commodities/Forex/Event settlement, and formal solvency protections.",
 };
 
 const TOC_SECTIONS = [
@@ -54,7 +54,7 @@ const GUARANTEES = [
     icon: LuScale,
     badgeBg: "bg-chart-1",
     title: "Deterministic Checks & Disputes",
-    text: "Bitcoin and Solana price markets resolve from recorded Pyth price checkpoints. Event markets require agreement across multiple checked public domains, backed by bonded disputes.",
+    text: "Crypto price markets (BTC & SOL) resolve from recorded Pyth price checkpoints. Stocks, Commodities, Forex, and Event markets require agreement across multiple checked public domains, backed by bonded disputes.",
   },
 ] as const;
 
@@ -357,7 +357,7 @@ export default function WhitepaperPage() {
 
                 <div className="rounded-base border-2 border-border bg-background p-5">
                   <h3 className="font-heading text-lg text-foreground">
-                    2. Curated Event Markets (`TrendBinary`)
+                    2. Global Event, Stocks, Commodities &amp; Forex Markets (`TrendBinary`)
                   </h3>
                   <ul className="mt-3 space-y-2 text-sm text-ink-secondary">
                     <li>
@@ -438,7 +438,8 @@ export default function WhitepaperPage() {
               </span>
 
               <h2 className="mt-4 font-heading text-2xl text-foreground">
-                11 zero-custody tools for Claude, Muse, Grok, Cursor, and custom bots.
+                11 zero-custody tools for Gemini Spark, Claude, Muse, Grok Bot, Cursor, and custom
+                bots.
               </h2>
 
               <p className="mt-3 text-sm leading-relaxed text-ink-secondary sm:text-base">
@@ -446,8 +447,9 @@ export default function WhitepaperPage() {
                 <Link href="/how-it-work" className="font-bold text-main hover:underline">
                   /how-it-work
                 </Link>
-                : create a Solana Devnet wallet (Phantom, Coinbase Agentic Accounts, or via
-                Muse/Grok), copy one setup prompt that teaches the protocol skill and connects{" "}
+                : create a Solana Devnet wallet (Phantom, Coinbase Agentic Accounts, or via Muse,
+                Grok Bot, or Gemini Spark), copy one setup prompt that teaches the protocol skill
+                and connects{" "}
                 <code className="rounded bg-background px-1.5 py-0.5 font-mono text-xs text-foreground">
                   POST /mcp
                 </code>

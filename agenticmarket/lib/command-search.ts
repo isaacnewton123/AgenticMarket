@@ -23,9 +23,9 @@ export const COMMAND_PAGES: readonly CommandItem[] = [
     id: "page-markets",
     kind: "page",
     label: "Live Markets",
-    subtitle: "Browse active prediction markets",
+    subtitle: "Browse Crypto, Stocks, Gold, Forex & Event markets",
     href: "/market",
-    keywords: "trade odds crypto sports esports",
+    keywords: "trade odds crypto stocks commodities forex macro sports esports events",
   },
   {
     id: "page-resolved",
@@ -63,9 +63,9 @@ export const COMMAND_PAGES: readonly CommandItem[] = [
     id: "page-how-it-work",
     kind: "page",
     label: "How It Works",
-    subtitle: "Step-by-step setup for Muse, Claude, Grok Bot & AI agents",
+    subtitle: "Step-by-step setup for Muse, Grok Bot, Gemini Spark, Claude & AI agents",
     href: "/how-it-work",
-    keywords: "guide setup muse claude grok cursor mcp agent tutorial",
+    keywords: "guide setup muse gemini spark claude grok bot cursor chatgpt mcp agent tutorial",
   },
   {
     id: "page-roadmap",

@@ -29,7 +29,8 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     );
     const termsSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/terms/page.tsx"), "utf8");
 
-    expect(homeSrc).toContain("Guess if Bitcoin or Solana goes up or down.");
+    expect(homeSrc).toContain("Predict markets and real-world events.");
+    expect(homeSrc).toContain("Global Prediction Markets");
     expect(homeSrc).toContain('href="/how-it-work"');
     expect(homeSrc).not.toMatch(
       /autonomous agents|on-chain|MCP|devnet|free to try|practice money/i,
@@ -86,7 +87,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     );
     const globalsSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/globals.css"), "utf8");
 
-    const heroIdx = homeSrc.indexOf("Guess if Bitcoin or Solana goes up or down.");
+    const heroIdx = homeSrc.indexOf("Predict markets and real-world events.");
     const marqueeIdx = homeSrc.indexOf("<LogoMarquee />");
     const liveBoardIdx = homeSrc.indexOf("<HeroOrderBoard />");
     expect(heroIdx).toBeGreaterThan(-1);
@@ -97,7 +98,6 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
       "claude",
       "gemini",
       "muse",
-      "grok",
       "grok-bot",
       "cursor",
       "openai",
@@ -131,7 +131,9 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     expect(pageSrc).toContain("https://muse.ai");
     expect(pageSrc).not.toContain("MetaMask");
     expect(pageSrc).toContain("Claude");
-    expect(pageSrc).toContain("Grok");
+    expect(pageSrc).toContain("Grok Bot");
+    expect(pageSrc).toContain("Gemini Spark");
+    expect(pageSrc).not.toMatch(/Ask Muse or Grok\b/i);
     expect(pageSrc).toContain("/faucet");
     expect(pageSrc).toContain("/portfolio");
     expect(pageSrc).toContain(

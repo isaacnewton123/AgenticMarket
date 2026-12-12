@@ -7,7 +7,7 @@ const FAQ_ITEMS = [
   {
     question: "Do I need to know how to read charts?",
     answer:
-      "No. You just ask your AI assistant (like Claude, Muse, or Grok) in plain language to check Bitcoin or Solana prices or find good markets for you.",
+      "No. You just ask your AI assistant (like Gemini Spark, Claude, Muse, Grok Bot, Cursor, or ChatGPT) in plain language to check Crypto, Stocks, Gold, Forex, or real-world event markets and find good opportunities for you.",
   },
   {
     question: "Who holds my money?",
@@ -22,7 +22,7 @@ const FAQ_ITEMS = [
   {
     question: "How is the winning answer decided?",
     answer:
-      "Hourly and 4-hour Bitcoin and Solana markets are settled automatically using public Pyth price feeds. Event questions follow written rules published upfront, so anyone can verify the result.",
+      "Hourly and 4-hour Crypto price markets (BTC & SOL) settle automatically using public Pyth price feeds. Global Stocks, Commodities, Forex, and Event markets settle using multiple verified public data sources under written rules published upfront.",
   },
   {
     question: "What happens if a market is canceled?",

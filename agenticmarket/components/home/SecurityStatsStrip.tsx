@@ -2,7 +2,7 @@ import { BrutalReveal } from "../ui/BrutalMotion";
 
 const PRODUCT_FACTS = [
   { value: "$1.00", label: "Smallest trade size" },
-  { value: "1h & 4h", label: "BTC & SOL markets" },
+  { value: "Global", label: "Crypto, Stocks, Gold, FX & Events" },
   { value: "Your Wallet", label: "You keep your keys" },
   { value: "Open Rules", label: "Anyone can check results" },
 ] as const;

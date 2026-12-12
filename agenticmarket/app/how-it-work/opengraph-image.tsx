@@ -11,10 +11,10 @@ export default function HowItWorkOpenGraphImage() {
     headline: "Connect your AI in minutes.",
     highlight: "Start Trading",
     subtitle:
-      "Create an agent wallet, copy one setup prompt, connect Claude, Muse, Grok, or Cursor, claim Devnet USDC, and chat to trade.",
+      "Create an agent wallet, copy one setup prompt, connect Gemini Spark, Claude, Muse, Grok Bot, or Cursor, claim Devnet USDC, and chat to trade.",
     stats: [
-      { label: "Wallets", value: "Phantom · Coinbase · Muse · Grok", accent: "yellow" },
-      { label: "Works With", value: "Claude · Cursor · ChatGPT", accent: "blue" },
+      { label: "Wallets", value: "Phantom · Coinbase · Muse · Grok Bot", accent: "yellow" },
+      { label: "Works With", value: "Gemini Spark · Claude · Cursor", accent: "blue" },
     ],
     footerNote: "agenticmarket.fun/how-it-work",
   });

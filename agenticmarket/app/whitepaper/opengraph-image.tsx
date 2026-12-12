@@ -11,10 +11,10 @@ export default function WhitepaperOpenGraphImage() {
     headline: "How Agentic Market works.",
     highlight: "Full Design",
     subtitle:
-      "Your own wallet, Complete-Set USDC math, live Bitcoin & Solana price feeds, checked event rules, and separated safety roles.",
+      "Your own wallet, Complete-Set USDC math, live Pyth crypto feeds, verified Stocks/Gold/Forex/Event rules, and separated safety roles.",
     stats: [
       { label: "Custody", value: "Your Own Wallet", accent: "yellow" },
-      { label: "Markets", value: "BTC, SOL & Events", accent: "green" },
+      { label: "Markets", value: "Crypto · Stocks · Gold · FX", accent: "green" },
     ],
     footerNote: "agenticmarket.fun/whitepaper",
   });
