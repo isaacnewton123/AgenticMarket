@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LuActivity,
   LuChartNoAxesColumnIncreasing,
@@ -13,7 +15,7 @@ import { API_BASE_URL, fetchMarketDetail } from "../../lib/api";
 import { formatCompactUsdt } from "../../lib/format";
 import type { MarketCategory, MarketSummary, ProtocolMarketStatsMeta } from "../../lib/types";
 import { useWatchlist } from "../../lib/watchlist";
-import { BrutalStaggerGrid } from "../ui/BrutalMotion";
+import { BrutalStaggerGrid, ensureGsapPlugins } from "../ui/BrutalMotion";
 import { Card, CardContent } from "../ui/card";
 import { Input } from "../ui/input";
 import { LiveStreamBadge, type StreamState } from "../ui/LiveStreamBadge";
@@ -52,6 +54,9 @@ export function MarketDirectory({
   const [nowSec, setNowSec] = useState<number | null>(null);
   const [streamState, setStreamState] = useState<StreamState>("idle");
   const { has: isSaved, count: watchlistCount } = useWatchlist();
+  const gridScopeRef = useRef<HTMLDivElement>(null);
+  const hasFilteredRef = useRef(false);
+  ensureGsapPlugins();
 
   const markets = useMemo(() => {
     const merged: MarketSummary[] = [];
@@ -236,6 +241,32 @@ export function MarketDirectory({
     return list;
   }, [markets, category, sortMode, query, isSaved, nowSec]);
 
+  useGSAP(
+    () => {
+      if (!hasFilteredRef.current) {
+        hasFilteredRef.current = true;
+        return;
+      }
+      if (!gridScopeRef.current) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const cards = gridScopeRef.current.querySelectorAll(".market-dir-item");
+      if (cards.length === 0) return;
+      gsap.fromTo(
+        cards,
+        { y: 10, opacity: 0.65 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.24,
+          stagger: { amount: 0.14, from: "start" },
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        },
+      );
+    },
+    { dependencies: [category, sortMode], scope: gridScopeRef },
+  );
+
   return (
     <section className="flex flex-col gap-5">
       {/* Dashboard 4-Card StatGrid */}
@@ -308,8 +339,9 @@ export function MarketDirectory({
               <button
                 key={cat.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setCategory(cat.id)}
-                className={`inline-flex h-8 w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-2.5 text-xs font-bold whitespace-nowrap transition-all sm:h-9 sm:px-3 ${
+                className={`inline-flex min-h-9 w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-2.5 text-xs font-bold whitespace-nowrap transition-colors sm:px-3 ${
                   active
                     ? "bg-main text-black shadow-brutal-sm"
                     : "bg-background text-foreground hover:bg-chart-3 hover:text-black"
@@ -379,11 +411,15 @@ export function MarketDirectory({
           </p>
         </div>
       ) : (
-        <BrutalStaggerGrid className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((m) => (
-            <MarketCard key={m.marketId} market={m} nowSec={nowSec} />
-          ))}
-        </BrutalStaggerGrid>
+        <div ref={gridScopeRef}>
+          <BrutalStaggerGrid className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((m) => (
+              <div key={m.marketId} className="market-dir-item min-w-0">
+                <MarketCard market={m} nowSec={nowSec} />
+              </div>
+            ))}
+          </BrutalStaggerGrid>
+        </div>
       )}
     </section>
   );

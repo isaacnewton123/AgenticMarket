@@ -1,9 +1,11 @@
 "use client";
 
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   LuBookOpen,
   LuCircleCheck,
@@ -18,6 +20,7 @@ import {
   LuX,
 } from "react-icons/lu";
 import { resolveSolanaCluster } from "../../lib/solana-config";
+import { BrutalScrollProgress, ensureGsapPlugins } from "../ui/BrutalMotion";
 import { NetworkBadge } from "../ui/NetworkBadge";
 import { CommandPalette } from "./CommandPalette";
 import { useTheme } from "./ThemeProvider";
@@ -40,6 +43,34 @@ export function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const [commandOpen, setCommandOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  ensureGsapPlugins();
+
+  useGSAP(
+    () => {
+      if (!mobileMenuOpen || !drawerRef.current) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      gsap.from(drawerRef.current, {
+        y: -8,
+        opacity: 0.75,
+        duration: 0.2,
+        ease: "power2.out",
+        clearProps: "transform,opacity",
+      });
+      const items = drawerRef.current.querySelectorAll("a");
+      if (items.length > 0) {
+        gsap.from(items, {
+          x: -6,
+          opacity: 0.7,
+          duration: 0.2,
+          stagger: 0.025,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        });
+      }
+    },
+    { dependencies: [mobileMenuOpen], scope: drawerRef },
+  );
 
   // Global Cmd+K / Ctrl+K shortcut for Command Palette
   useEffect(() => {
@@ -58,6 +89,7 @@ export function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 border-b-4 border-border bg-secondary-background">
+        <BrutalScrollProgress />
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-5">
           <Link
             href="/"
@@ -168,7 +200,10 @@ export function Navbar() {
 
         {/* Brutalist Mobile Menu Drawer */}
         {mobileMenuOpen && (
-          <div className="border-t-4 border-border bg-secondary-background md:hidden">
+          <div
+            ref={drawerRef}
+            className="border-t-4 border-border bg-secondary-background md:hidden"
+          >
             <nav
               className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-4 sm:px-5"
               aria-label="Mobile navigation"

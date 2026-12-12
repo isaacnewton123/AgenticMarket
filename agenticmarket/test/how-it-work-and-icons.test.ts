@@ -70,6 +70,9 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     const resolvedSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/resolved/page.tsx"), "utf8");
 
     expect(brutalMotionSrc).toContain("ScrollTrigger");
+    expect(brutalMotionSrc).toContain("useGSAP");
+    expect(brutalMotionSrc).toContain("matchMedia");
+    expect(brutalMotionSrc).toContain("BrutalScrollProgress");
     expect(brutalMotionSrc).not.toContain("mouseenter");
     expect(brutalMotionSrc).not.toContain("mouseleave");
     expect(brutalMotionSrc).not.toContain("attachHoverLift");
@@ -141,6 +144,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     );
     expect(pageSrc).toContain("AiBrandIcon");
     expect(pageSrc).toContain("BrutalStepTimeline");
+    expect(pageSrc).toContain("StepQuickNav");
     expect(pageSrc).not.toContain("lucide-react");
     expect(pageSrc).not.toMatch(/free to try|practice money/i);
     expect(pageSrc).not.toMatch(/binance|\bbnb\b|agentpredict|agentic predict/i);

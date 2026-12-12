@@ -1,25 +1,69 @@
 "use client";
 
+import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
+import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
-let pluginRegistered = false;
-function ensureScrollTrigger() {
-  if (typeof window !== "undefined" && !pluginRegistered) {
-    gsap.registerPlugin(ScrollTrigger);
-    pluginRegistered = true;
+let pluginsRegistered = false;
+export function ensureGsapPlugins() {
+  if (typeof window !== "undefined" && !pluginsRegistered) {
+    gsap.registerPlugin(useGSAP, ScrollTrigger, ScrollToPlugin);
+    pluginsRegistered = true;
   }
 }
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined") return true;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/**
+ * Scroll-linked GPU-composited progress bar pinned to the top navigation border.
+ * Animates only `scaleX` (zero layout thrash) and disables under `prefers-reduced-motion`.
+ */
+export function BrutalScrollProgress() {
+  const barRef = useRef<HTMLDivElement>(null);
+  ensureGsapPlugins();
+
+  useGSAP(
+    () => {
+      const bar = barRef.current;
+      if (!bar) return;
+
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.set(bar, { scaleX: 0, transformOrigin: "left center" });
+        gsap.to(bar, {
+          scaleX: 1,
+          ease: "none",
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: 0.15,
+            invalidateOnRefresh: true,
+          },
+        });
+      });
+
+      return () => mm.revert();
+    },
+    { scope: barRef },
+  );
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute right-0 bottom-0 left-0 h-[3px] overflow-hidden bg-transparent"
+    >
+      <div
+        ref={barRef}
+        className="h-full w-full origin-left scale-x-0 bg-main will-change-transform"
+      />
+    </div>
+  );
 }
 
 /**
- * Playful medium-length entrance + doodle draw-in + sticker wiggle for Heroes.
- * Never sets opacity: 0 or blocks clicks/reading on reduced motion.
+ * Snappy timeline-driven hero entrance + SVG draw-in.
+ * Uses GPU transforms only (`y`, `scale`), avoids opacity-0 blocking, and respects reduced-motion.
  */
 export function BrutalHeroMotion({
   children,
@@ -29,59 +73,64 @@ export function BrutalHeroMotion({
   className?: string;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  ensureGsapPlugins();
 
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root || prefersReducedMotion()) return;
+  useGSAP(
+    () => {
+      const root = rootRef.current;
+      if (!root) return;
 
-    const ctx = gsap.context(() => {
-      const heroItems = root.querySelectorAll(".brutal-hero-item");
-      if (heroItems.length > 0) {
-        gsap.from(heroItems, {
-          y: 18,
-          duration: 0.55,
-          stagger: 0.08,
-          ease: "back.out(1.25)",
-          clearProps: "transform",
-        });
-      }
+      const mm = gsap.matchMedia();
+      mm.add(
+        {
+          isDesktop: "(min-width: 768px)",
+          isMobile: "(max-width: 767px)",
+          reduceMotion: "(prefers-reduced-motion: reduce)",
+        },
+        (context) => {
+          const { isDesktop, reduceMotion } = context.conditions ?? {};
+          if (reduceMotion) return;
 
-      const stickers = root.querySelectorAll(".brutal-sticker");
-      if (stickers.length > 0) {
-        gsap.to(stickers, {
-          rotation: 2,
-          y: -3,
-          duration: 1.8,
-          repeat: -1,
-          yoyo: true,
-          ease: "sine.inOut",
-          stagger: 0.25,
-        });
-      }
+          const heroItems = root.querySelectorAll(".brutal-hero-item");
+          const drawPaths = root.querySelectorAll<SVGGeometryElement>(".brutal-draw-path");
 
-      const drawPaths = root.querySelectorAll<SVGGeometryElement>(".brutal-draw-path");
-      for (const path of drawPaths) {
-        if (typeof path.getTotalLength === "function") {
-          const len = path.getTotalLength();
-          gsap.fromTo(
-            path,
-            { strokeDasharray: len, strokeDashoffset: len },
-            {
-              strokeDashoffset: 0,
-              duration: 0.75,
-              delay: 0.2,
-              ease: "power2.out",
-              clearProps: "strokeDasharray,strokeDashoffset",
-            },
-          );
-        }
-      }
-    }, root);
+          const tl = gsap.timeline({
+            defaults: { ease: "power3.out" },
+          });
 
-    return () => {
-      ctx.revert();
-    };
-  }, []);
+          if (heroItems.length > 0) {
+            tl.from(heroItems, {
+              y: isDesktop ? 16 : 10,
+              scale: 0.99,
+              duration: 0.48,
+              stagger: 0.06,
+              clearProps: "transform",
+            });
+          }
+
+          for (const path of drawPaths) {
+            if (typeof path.getTotalLength === "function") {
+              const len = path.getTotalLength();
+              tl.fromTo(
+                path,
+                { strokeDasharray: len, strokeDashoffset: len },
+                {
+                  strokeDashoffset: 0,
+                  duration: 0.65,
+                  ease: "power2.out",
+                  clearProps: "strokeDasharray,strokeDashoffset",
+                },
+                "<0.12",
+              );
+            }
+          }
+        },
+      );
+
+      return () => mm.revert();
+    },
+    { scope: rootRef },
+  );
 
   return (
     <div ref={rootRef} className={className}>
@@ -91,7 +140,7 @@ export function BrutalHeroMotion({
 }
 
 /**
- * Medium-length scroll-reveal container with playful settle.
+ * Lightweight scroll-triggered section reveal with zero visibility trapping.
  */
 export function BrutalReveal({
   children,
@@ -103,31 +152,33 @@ export function BrutalReveal({
   delay?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  ensureGsapPlugins();
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || prefersReducedMotion()) return;
-    ensureScrollTrigger();
+  useGSAP(
+    () => {
+      const el = ref.current;
+      if (!el) return;
 
-    const ctx = gsap.context(() => {
-      gsap.from(el, {
-        y: 22,
-        duration: 0.55,
-        delay,
-        ease: "power2.out",
-        clearProps: "transform",
-        scrollTrigger: {
-          trigger: el,
-          start: "top 88%",
-          once: true,
-        },
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.from(el, {
+          y: 16,
+          duration: 0.44,
+          delay,
+          ease: "power3.out",
+          clearProps: "transform",
+          scrollTrigger: {
+            trigger: el,
+            start: "top 92%",
+            once: true,
+          },
+        });
       });
-    }, el);
 
-    return () => {
-      ctx.revert();
-    };
-  }, [delay]);
+      return () => mm.revert();
+    },
+    { scope: ref, dependencies: [delay] },
+  );
 
   return (
     <div ref={ref} className={className}>
@@ -137,7 +188,7 @@ export function BrutalReveal({
 }
 
 /**
- * Staggered scroll entrance for feature grids and card lists.
+ * Crisp staggered ScrollTrigger entrance for feature grids, roadmap phases, and card lists.
  */
 export function BrutalStaggerGrid({
   children,
@@ -147,34 +198,36 @@ export function BrutalStaggerGrid({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  ensureGsapPlugins();
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || prefersReducedMotion()) return;
-    ensureScrollTrigger();
+  useGSAP(
+    () => {
+      const el = ref.current;
+      if (!el) return;
 
-    const ctx = gsap.context(() => {
-      const cards = el.querySelectorAll(":scope > *");
-      if (cards.length > 0) {
-        gsap.from(cards, {
-          y: 20,
-          duration: 0.55,
-          stagger: 0.1,
-          ease: "back.out(1.15)",
-          clearProps: "transform",
-          scrollTrigger: {
-            trigger: el,
-            start: "top 88%",
-            once: true,
-          },
-        });
-      }
-    }, el);
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        const cards = el.querySelectorAll(":scope > *");
+        if (cards.length > 0) {
+          gsap.from(cards, {
+            y: 14,
+            duration: 0.4,
+            stagger: { amount: 0.2, from: "start" },
+            ease: "power3.out",
+            clearProps: "transform",
+            scrollTrigger: {
+              trigger: el,
+              start: "top 92%",
+              once: true,
+            },
+          });
+        }
+      });
 
-    return () => {
-      ctx.revert();
-    };
-  }, []);
+      return () => mm.revert();
+    },
+    { scope: ref },
+  );
 
   return (
     <div ref={ref} className={className}>
@@ -194,33 +247,35 @@ export function BrutalStepTimeline({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  ensureGsapPlugins();
 
-  useEffect(() => {
-    const root = ref.current;
-    if (!root || prefersReducedMotion()) return;
-    ensureScrollTrigger();
+  useGSAP(
+    () => {
+      const root = ref.current;
+      if (!root) return;
 
-    const ctx = gsap.context(() => {
-      const steps = root.querySelectorAll<HTMLElement>(".brutal-step-card");
-      for (const step of steps) {
-        gsap.from(step, {
-          y: 24,
-          duration: 0.58,
-          ease: "back.out(1.2)",
-          clearProps: "transform",
-          scrollTrigger: {
-            trigger: step,
-            start: "top 88%",
-            once: true,
-          },
-        });
-      }
-    }, root);
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        const steps = root.querySelectorAll<HTMLElement>(".brutal-step-card");
+        for (const step of steps) {
+          gsap.from(step, {
+            y: 16,
+            duration: 0.42,
+            ease: "power3.out",
+            clearProps: "transform",
+            scrollTrigger: {
+              trigger: step,
+              start: "top 92%",
+              once: true,
+            },
+          });
+        }
+      });
 
-    return () => {
-      ctx.revert();
-    };
-  }, []);
+      return () => mm.revert();
+    },
+    { scope: ref },
+  );
 
   return (
     <div ref={ref} className={className}>

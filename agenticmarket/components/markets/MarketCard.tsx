@@ -98,7 +98,7 @@ export function MarketCard({ market, nowSec }: { market: MarketSummary; nowSec: 
 
           <div className="flex h-2.5 w-full overflow-hidden rounded-base border-2 border-border bg-chart-2/30">
             <div
-              className="h-full border-r-2 border-border bg-chart-4 transition-all duration-300"
+              className="h-full border-r-2 border-border bg-chart-4 transition-[width] duration-500 ease-out"
               style={{ width: `${Math.min(Math.max(p0Width, 2), 98)}%` }}
             />
           </div>
