@@ -45,7 +45,7 @@ export default function HowItWorkPage() {
 
   const createWalletPrompt = [
     "Create a brand-new Solana Devnet wallet for my AI trading agent.",
-    "Save the keypair safely on my machine, show me ONLY the public wallet address (never share the private key or seed phrase in chat),",
+    "Save the keypair safely on your machine, show me ONLY the public wallet address (never share the private key or seed phrase in chat),",
     "and confirm it is configured for Solana Devnet.",
   ].join(" ");
 
