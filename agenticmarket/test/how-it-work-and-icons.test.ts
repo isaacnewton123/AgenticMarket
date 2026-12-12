@@ -70,6 +70,9 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     const resolvedSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/resolved/page.tsx"), "utf8");
 
     expect(brutalMotionSrc).toContain("ScrollTrigger");
+    expect(brutalMotionSrc).toContain("useGSAP");
+    expect(brutalMotionSrc).toContain("matchMedia");
+    expect(brutalMotionSrc).toContain("BrutalScrollProgress");
     expect(brutalMotionSrc).not.toContain("mouseenter");
     expect(brutalMotionSrc).not.toContain("mouseleave");
     expect(brutalMotionSrc).not.toContain("attachHoverLift");
@@ -141,6 +144,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     );
     expect(pageSrc).toContain("AiBrandIcon");
     expect(pageSrc).toContain("BrutalStepTimeline");
+    expect(pageSrc).toContain("StepQuickNav");
     expect(pageSrc).not.toContain("lucide-react");
     expect(pageSrc).not.toMatch(/free to try|practice money/i);
     expect(pageSrc).not.toMatch(/binance|\bbnb\b|agentpredict|agentic predict/i);
@@ -220,5 +224,82 @@ describe("@web3icons/react individual token icon imports", () => {
     expect(marketIconSrc).toContain("Google.Color");
     expect(marketIconSrc).toContain("GiGoldBar");
     expect(marketIconSrc).toContain('case "usd-idr":');
+  });
+});
+
+describe("Signature GSAP choreography & creative interactivity", () => {
+  it("registers SplitText, ScrambleTextPlugin, Flip, and ScrollToPlugin safely with reduced-motion guards", () => {
+    const brutalMotionSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/ui/BrutalMotion.tsx"),
+      "utf8",
+    );
+    expect(brutalMotionSrc).toContain("SplitText");
+    expect(brutalMotionSrc).toContain("ScrambleTextPlugin");
+    expect(brutalMotionSrc).toContain("Flip");
+    expect(brutalMotionSrc).toContain("ScrollToPlugin");
+    expect(brutalMotionSrc).toContain("quickTo");
+    expect(brutalMotionSrc).toContain("prefers-reduced-motion: reduce");
+    expect(brutalMotionSrc).toContain(".split-ignore");
+  });
+
+  it("wires HeroAiConsole and ConversationFlowSection on the homepage without forbidden jargon", () => {
+    const homeSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/page.tsx"), "utf8");
+    const heroConsoleSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/home/HeroAiConsole.tsx"),
+      "utf8",
+    );
+    const flowSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/home/ConversationFlowSection.tsx"),
+      "utf8",
+    );
+    const demoSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/home/InteractiveOrderDemo.tsx"),
+      "utf8",
+    );
+
+    expect(homeSrc).toContain("<HeroAiConsole />");
+    expect(homeSrc).toContain("<ConversationFlowSection />");
+    expect(homeSrc).toContain("brutal-split-headline");
+    expect(homeSrc).toContain("brutal-parallax-orb");
+
+    expect(heroConsoleSrc).toContain("ScrambleTextPlugin");
+    expect(heroConsoleSrc).toContain("scrambleText");
+    expect(heroConsoleSrc).toContain("payoutNumRef");
+    expect(flowSrc).toContain("ScrollTrigger");
+    expect(flowSrc).toContain("flow-stage-card");
+    expect(flowSrc).toContain("pathRef");
+    expect(demoSrc).toContain("MarketIcon");
+
+    for (const src of [heroConsoleSrc, flowSrc, demoSrc]) {
+      expect(src).not.toMatch(/autonomous agents|on-chain|MCP|devnet|free to try|practice money/i);
+      expect(src).not.toMatch(/binance|\bbnb\b|agentpredict|agentic predict/i);
+    }
+  });
+
+  it("animates /market category/sort transitions with GSAP Flip and powers /how-it-work ScrollSpy", () => {
+    const marketDirSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/markets/MarketDirectory.tsx"),
+      "utf8",
+    );
+    const quickNavSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/how-it-work/StepQuickNav.tsx"),
+      "utf8",
+    );
+    const cardSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/markets/MarketCard.tsx"),
+      "utf8",
+    );
+
+    expect(marketDirSrc).toContain('from "gsap/Flip"');
+    expect(marketDirSrc).toContain("Flip.getState");
+    expect(marketDirSrc).toContain("Flip.from");
+    expect(marketDirSrc).toContain("data-flip-id");
+    expect(marketDirSrc).toContain("categoryCounts");
+
+    expect(quickNavSrc).toContain("ScrollTrigger");
+    expect(quickNavSrc).toContain("ScrollToPlugin");
+    expect(quickNavSrc).toContain("progressPct");
+
+    expect(cardSrc).toContain("CATEGORY_ACCENT");
   });
 });

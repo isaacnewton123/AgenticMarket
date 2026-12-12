@@ -184,14 +184,15 @@ h6 {
 
 .brutal-press {
   transition:
-    transform 140ms ease,
-    box-shadow 140ms ease,
-    background-color 140ms ease;
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
 .brutal-press:hover {
-  transform: translate(4px, 4px);
-  box-shadow: none;
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0px 0px var(--border);
 }
 
 .brutal-press:active {
@@ -201,12 +202,17 @@ h6 {
 
 .brutal-press-sm {
   transition:
-    transform 140ms ease,
-    box-shadow 140ms ease,
-    background-color 140ms ease;
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
-.brutal-press-sm:hover,
+.brutal-press-sm:hover {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px 0px var(--border);
+}
+
 .brutal-press-sm:active {
   transform: translate(2px, 2px);
   box-shadow: none;
@@ -246,6 +252,20 @@ h6 {
 @media (prefers-reduced-motion: reduce) {
   .animate-brutal-marquee {
     animation: none;
+  }
+
+  .brutal-press,
+  .brutal-press-sm {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .brutal-press:hover,
+  .brutal-press:active,
+  .brutal-press-sm:hover,
+  .brutal-press-sm:active {
+    transform: none;
   }
 }
 

@@ -10,6 +10,7 @@ import {
   LuWallet,
 } from "react-icons/lu";
 import { AgentSetupCopyButton } from "../../components/home/AgentSetupCopyButton";
+import { StepQuickNav } from "../../components/how-it-work/StepQuickNav";
 import { DashboardShell } from "../../components/layout/DashboardShell";
 import { AiBrandIcon, type AiBrandKey } from "../../components/ui/AiBrandIcon";
 import { BrutalHeroMotion, BrutalStepTimeline } from "../../components/ui/BrutalMotion";
@@ -168,11 +169,12 @@ export default function HowItWorkPage() {
       </BrutalHeroMotion>
 
       <DashboardShell>
+        <StepQuickNav />
         <BrutalStepTimeline className="flex flex-col gap-6">
           {/* STEP 1 — Create a Solana Devnet wallet for your AI agent */}
           <section
             id="step-1"
-            className="brutal-step-card surface-card min-w-0 space-y-5 p-5 sm:p-6"
+            className="brutal-step-card surface-card min-w-0 scroll-mt-24 space-y-5 p-5 sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
               <div className="flex items-center gap-3">
@@ -321,7 +323,7 @@ export default function HowItWorkPage() {
           {/* STEP 2 — Install the Agentic Market skill */}
           <section
             id="step-2"
-            className="brutal-step-card surface-card min-w-0 space-y-4 p-5 sm:p-6"
+            className="brutal-step-card surface-card min-w-0 scroll-mt-24 space-y-4 p-5 sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
               <div className="flex items-center gap-3">
@@ -362,7 +364,7 @@ export default function HowItWorkPage() {
           {/* STEP 3 — Connect the MCP */}
           <section
             id="step-3"
-            className="brutal-step-card surface-card min-w-0 space-y-5 p-5 sm:p-6"
+            className="brutal-step-card surface-card min-w-0 scroll-mt-24 space-y-5 p-5 sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
               <div className="flex items-center gap-3">
@@ -468,7 +470,7 @@ export default function HowItWorkPage() {
           {/* STEP 4 — Claim the faucet */}
           <section
             id="step-4"
-            className="brutal-step-card surface-card min-w-0 space-y-4 p-5 sm:p-6"
+            className="brutal-step-card surface-card min-w-0 scroll-mt-24 space-y-4 p-5 sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
               <div className="flex items-center gap-3">
@@ -509,7 +511,7 @@ export default function HowItWorkPage() {
           {/* STEP 5 — Enjoy trading */}
           <section
             id="step-5"
-            className="brutal-step-card surface-card min-w-0 space-y-5 p-5 sm:p-6"
+            className="brutal-step-card surface-card min-w-0 scroll-mt-24 space-y-5 p-5 sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-4">
               <div className="flex items-center gap-3">

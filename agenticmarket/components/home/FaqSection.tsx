@@ -1,6 +1,11 @@
+"use client";
+
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import Link from "next/link";
+import { useRef, useState } from "react";
 import { LuChevronDown } from "react-icons/lu";
-import { BrutalReveal } from "../ui/BrutalMotion";
+import { BrutalReveal, ensureGsapPlugins } from "../ui/BrutalMotion";
 import { SectionHeading } from "./SectionHeading";
 
 const FAQ_ITEMS = [
@@ -32,13 +37,61 @@ const FAQ_ITEMS = [
 ] as const;
 
 export function FaqSection() {
+  const [openIndices, setOpenIndices] = useState<Set<number>>(() => new Set());
+  const containerRef = useRef<HTMLDivElement>(null);
+  ensureGsapPlugins();
+
+  const { contextSafe } = useGSAP({ scope: containerRef });
+
+  const animatePanel = contextSafe((panelId: string, willOpen: boolean) => {
+    const selector = `#${panelId}`;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      gsap.set(selector, { height: willOpen ? "auto" : 0, opacity: willOpen ? 1 : 0 });
+      return;
+    }
+
+    if (willOpen) {
+      gsap.fromTo(
+        selector,
+        { height: 0, opacity: 0 },
+        {
+          height: "auto",
+          opacity: 1,
+          duration: 0.28,
+          ease: "power2.out",
+          clearProps: "height",
+        },
+      );
+    } else {
+      gsap.to(selector, {
+        height: 0,
+        opacity: 0,
+        duration: 0.22,
+        ease: "power2.inOut",
+      });
+    }
+  });
+
+  function toggleItem(idx: number) {
+    const next = new Set(openIndices);
+    const willOpen = !next.has(idx);
+    if (willOpen) next.add(idx);
+    else next.delete(idx);
+    setOpenIndices(next);
+    animatePanel(`faq-panel-${idx}`, willOpen);
+  }
+
   return (
     <BrutalReveal>
       <section
         id="faq"
         className="bg-brutal-grid scroll-mt-16 border-b-4 border-border bg-secondary-background px-4 py-14 sm:px-5 sm:py-20 lg:py-24"
       >
-        <div className="mx-auto grid w-full max-w-6xl gap-8 lg:grid-cols-[1fr_1.5fr] lg:gap-12">
+        <div
+          ref={containerRef}
+          className="mx-auto grid w-full max-w-6xl gap-8 lg:grid-cols-[1fr_1.5fr] lg:gap-12"
+        >
           <div className="contents lg:flex lg:flex-col">
             <SectionHeading
               eyebrow="FAQ"
@@ -50,7 +103,7 @@ export function FaqSection() {
             <div className="order-last rounded-base border-2 border-border bg-background p-5 shadow-shadow sm:p-6 lg:order-0">
               <Link
                 href="/how-it-work"
-                className="inline-flex h-10 w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background px-4 font-heading text-sm font-bold text-foreground shadow-shadow brutal-press sm:w-auto"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background px-4 font-heading text-sm font-bold text-foreground shadow-shadow brutal-press sm:w-auto"
               >
                 Follow the 5-Step Setup →
               </Link>
@@ -58,20 +111,43 @@ export function FaqSection() {
           </div>
 
           <div className="space-y-4">
-            {FAQ_ITEMS.map((item) => (
-              <details
-                key={item.question}
-                className="group overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow"
-              >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-main p-3.5 text-left font-heading text-sm font-bold text-black transition-colors group-open:border-b-2 group-open:border-border sm:p-4 sm:text-base">
-                  <span>{item.question}</span>
-                  <LuChevronDown className="size-5 shrink-0 transition-transform duration-200 group-open:rotate-180" />
-                </summary>
-                <div className="bg-secondary-background p-3.5 text-sm font-base leading-relaxed text-ink-secondary sm:p-4 sm:text-base">
-                  {item.answer}
+            {FAQ_ITEMS.map((item, idx) => {
+              const isOpen = openIndices.has(idx);
+              const panelId = `faq-panel-${idx}`;
+              return (
+                <div
+                  key={item.question}
+                  className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={panelId}
+                    onClick={() => toggleItem(idx)}
+                    className={`flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 bg-main p-3.5 text-left font-heading text-sm font-bold text-black transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-black sm:p-4 sm:text-base ${
+                      isOpen ? "border-b-2 border-border" : ""
+                    }`}
+                  >
+                    <span>{item.question}</span>
+                    <LuChevronDown
+                      className={`size-5 shrink-0 transition-transform duration-200 ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  <div
+                    id={panelId}
+                    style={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                    aria-hidden={!isOpen}
+                  >
+                    <div className="bg-secondary-background p-3.5 text-sm font-base leading-relaxed text-ink-secondary sm:p-4 sm:text-base">
+                      {item.answer}
+                    </div>
+                  </div>
                 </div>
-              </details>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
