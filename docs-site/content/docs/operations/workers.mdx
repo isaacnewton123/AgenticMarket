@@ -3,7 +3,7 @@ title: Off-Chain Workers
 description: Operational workers for Early-Open Keeper, Multi-Source LLM Resolver, Deterministic Pyth Arbiter, Approval-Gated Curator, Solvency Watcher, and Devnet Faucet.
 ---
 
-All off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token` + `bun:sqlite`, **`61 / 61` passing tests across 12 files**). Every worker exposes HTTP `/health` (`GIT_SHA` + tick heartbeat). None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
+All off-chain automation lives in the isolated `workers/` workspace (`Bun` + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token` + `bun:sqlite`, **`62 / 62` passing tests across 12 files**). Every worker exposes HTTP `/health` (`GIT_SHA` + tick heartbeat). None of these keys ever exist in `app/`, `agenticmarket/`, or `docs-site/`.
 
 <Callout type="info" title="Role Key Isolation & Devnet Rollout Status">
   `--mode=watcher` and `--mode=curator` hold **zero private keys**. Code for P4 Guardian auto-pause & 6-signal watcher alerting, P5 unified Compose (`deploy/docker-compose.yml` + `deploy/redeploy.sh`), and P6 on-chain role separation (`Config.guardian` + `update_roles` + `scripts/rotate-roles.ts`) is **complete and verified**. On live Devnet today, roles continue sharing `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` until the operator executes `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
@@ -57,7 +57,7 @@ CHAIN_ID=devnet RPC_URL=https://api.devnet.solana.com bun run src/index.ts --mod
 
 ---
 
-## Verification (`61 / 61` Passing Across 12 Files)
+## Verification (`62 / 62` Passing Across 12 Files)
 
 ```bash
 cd workers

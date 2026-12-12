@@ -1,7 +1,7 @@
 # Off-Chain Operations: Keeper, Resolver, Arbiter, Guardian, Curator & Watcher (`workers/`)
 
 > **Runtime:** Bun + `@anchor-lang/core` + `@solana/web3.js` + `@solana/spl-token` + `bun:sqlite`  
-> **Test Status:** `61 / 61` passing across `12` test files (`workers/`)  
+> **Test Status:** `62 / 62` passing across `12` test files (`workers/`)  
 > **Security & Honesty Mandate:** Each `--mode` runs as an isolated worker process exposing HTTP `/health` (`GIT_SHA` + tick heartbeat). `watcher` and `curator` hold **zero private keys**. Code for P4 (`--mode=guardian` + 6 watcher operational alerts), P5 (unified `deploy/docker-compose.yml` + `deploy/redeploy.sh`), and P6 (`update_roles` + `Config.guardian` + `scripts/rotate-roles.ts`) is complete and verified; live Devnet continues using `3whrdsCJz56mzmTSxsy8kGDsEycLjVNL97M8k9nPa3LY` until the operator runs `anchor upgrade` + `scripts/rotate-roles.ts` + `deploy/redeploy.sh`.
 
 ---
@@ -90,7 +90,7 @@ bun scripts/rotate-roles.ts --generate --out-dir ./operator-keys [--execute]
 
 ## 6. P4 Guardian & Watcher Operational Alerting (`workers/src/services/guardian.ts`, `solvency-watcher.ts`, `heartbeat.ts`)
 
-- **Guardian Auto-Pause (`--mode=guardian`):** Polls global `Vault` vs `Config.vault_balance + config.bond_balance` and active markets on `publicRpcPool`. Triggers `pause(None)` exclusively over `PRIVATE_RPC_URL` **only** when `INV1_SOLVENCY_DEFICIT` or `MARKET_LEDGER_DRIFT` is detected (skips safely if already paused; never pauses on external RPC failures).
+- **Guardian Auto-Pause (`--mode=guardian`):** Polls global `Vault` vs `Config.vault_balance + config.bond_balance` and active markets on `publicRpcPool` using single-connection pinned reads (`readLedgerAccounts`) plus before/after `Config`/`Vault` buffer bookends whenever a P0 anomaly appears, and requires a two-step confirmation re-check across multiple slots (`2.5s` apart) before triggering `pause(None)` exclusively over `PRIVATE_RPC_URL` on persistent `INV1_SOLVENCY_DEFICIT` or `MARKET_LEDGER_DRIFT` (eliminates false pauses during concurrent `create_market` / trade transactions; skips safely if already paused; never pauses on external RPC failures).
 - **6 Watcher Operational Alerts (`--mode=watcher`):** In addition to `INV-1` solvency alerts, checks and dispatches webhooks (`ALERT_WEBHOOK_URL`) for `RESOLVER_SOL_LOW`, `RESOLVER_USDC_LOW`, `FAUCET_BALANCE_LOW`, `MARKET_STUCK`, `MARKET_DISPUTED_PENDING_ARBITER`, and `WORKER_HEARTBEAT_STALE`.
 - **Health & Commit Fingerprint (`WORKER_HEALTH_PORT`):** Every worker writes atomic heartbeats to `WORKER_HEARTBEAT_DIR` and serves HTTP `GET /health` with `gitSha`, `mode`, `lastTickAt`, and `ok`. Combined Compose deployment is automated via `bash deploy/redeploy.sh` (`deploy/docker-compose.yml`).
 

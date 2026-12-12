@@ -42,22 +42,31 @@ export async function runGuardianTick(params: {
   nowSec?: number;
   dryRun?: boolean;
   overrideVaultTokenUnits?: bigint;
+  confirmDelayMs?: number;
+  driftRetryDelayMs?: number;
   fetchImpl?: FetchFn;
 }): Promise<GuardianTickResult> {
   const dryRun = Boolean(params.dryRun);
   const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+  const confirmDelayMs =
+    params.confirmDelayMs ?? (params.publicRpcPool.connections.length > 0 ? 2_500 : 15);
 
-  const report = await checkGlobalSolvency({
-    rpcPool: params.publicRpcPool,
-    programId: params.config.programId,
-    usdcMint: params.config.usdcMint,
-    minKeeperSolLamports: params.config.minKeeperSolLamports,
-    minResolverSolLamports: params.config.minResolverSolLamports,
-    minResolverUsdcUnits: params.config.minResolverUsdcUnits,
-    activeFloatUnits: params.config.activeFloatUnits,
-    overrideVaultTokenUnits: params.overrideVaultTokenUnits,
-    fetchImpl: params.fetchImpl,
-  });
+  const runCheck = () =>
+    checkGlobalSolvency({
+      rpcPool: params.publicRpcPool,
+      programId: params.config.programId,
+      usdcMint: params.config.usdcMint,
+      minKeeperSolLamports: params.config.minKeeperSolLamports,
+      minResolverSolLamports: params.config.minResolverSolLamports,
+      minResolverUsdcUnits: params.config.minResolverUsdcUnits,
+      activeFloatUnits: params.config.activeFloatUnits,
+      overrideVaultTokenUnits: params.overrideVaultTokenUnits,
+      driftRetryDelayMs: params.driftRetryDelayMs,
+      nowSec,
+      fetchImpl: params.fetchImpl,
+    });
+
+  let report = await runCheck();
 
   if (!report.configInitialized) {
     return {
@@ -70,15 +79,57 @@ export async function runGuardianTick(params: {
     };
   }
 
-  const allAlertCodes = report.alerts.map((a) => a.code);
-  const triggerAlerts = report.alerts.filter((a) => GUARDIAN_PAUSE_TRIGGERS.has(a.code));
-  const triggerCodes = triggerAlerts.map((a) => a.code);
+  let allAlertCodes = report.alerts.map((a) => a.code);
+  let triggerAlerts = report.alerts.filter((a) => GUARDIAN_PAUSE_TRIGGERS.has(a.code));
+  let triggerCodes = triggerAlerts.map((a) => a.code);
 
   if (triggerAlerts.length === 0) {
     return {
       status: "healthy",
       dryRun,
       triggerCodes,
+      allAlertCodes,
+      signature: null,
+      slot: report.slot,
+    };
+  }
+
+  // Two-step confirmation gate: wait cleanly across multiple Solana slots (~2.5s on live RPC)
+  // and re-verify before ever broadcasting global pause(None), preventing false pauses if an
+  // upstream RPC replica had getProgramAccounts slightly lagging behind Config/Vault.
+  if (confirmDelayMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, confirmDelayMs));
+  }
+  const previousSlot = report.slot;
+  const previousTriggerCodes = [...triggerCodes];
+  report = await runCheck();
+  if (!report.configInitialized) {
+    return {
+      status: "not_initialized",
+      dryRun,
+      triggerCodes: [],
+      allAlertCodes: [],
+      signature: null,
+      slot: report.slot,
+    };
+  }
+  allAlertCodes = report.alerts.map((a) => a.code);
+  triggerAlerts = report.alerts.filter((a) => GUARDIAN_PAUSE_TRIGGERS.has(a.code));
+  triggerCodes = triggerAlerts.map((a) => a.code);
+
+  if (triggerAlerts.length === 0) {
+    console.warn(
+      JSON.stringify({
+        type: "GUARDIAN_TRANSIENT_DRIFT_CLEARED",
+        previousTriggerCodes,
+        slotBefore: previousSlot,
+        slotAfter: report.slot,
+      }),
+    );
+    return {
+      status: "healthy",
+      dryRun,
+      triggerCodes: [],
       allAlertCodes,
       signature: null,
       slot: report.slot,
