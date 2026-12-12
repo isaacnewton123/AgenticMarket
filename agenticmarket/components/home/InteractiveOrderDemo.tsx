@@ -3,18 +3,40 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { LuArrowRight, LuBot } from "react-icons/lu";
+import { MarketIcon } from "../markets/MarketIcon";
 import { BrutalReveal } from "../ui/BrutalMotion";
 import { CopyButton } from "../ui/CopyButton";
-import { TokenBadgeIcon } from "../ui/TokenBadgeIcon";
 import { SectionHeading } from "./SectionHeading";
 
 const PRESETS = [10, 25, 50, 100] as const;
 
+const DEMO_MARKETS = {
+  crypto: {
+    tabLabel: "Crypto 1h · UP/DOWN",
+    headerLabel: "BTC / USDC Hourly",
+    iconKey: "btc" as const,
+    question: "Will BTC be above $48,500.00 at 16:00 UTC?",
+    outcomes: ["UP", "DOWN"] as const,
+    prices: [64, 36] as const,
+  },
+  event: {
+    tabLabel: "Gold & Stocks · YES/NO",
+    headerLabel: "GOLD / USD Event",
+    iconKey: "gold" as const,
+    question: "Will GOLD/USD (XAU/USD) reach or exceed $3,850 by December 31, 2026?",
+    outcomes: ["YES", "NO"] as const,
+    prices: [55, 45] as const,
+  },
+} as const;
+
 export function InteractiveOrderDemo() {
-  const [side, setSide] = useState<"UP" | "DOWN">("UP");
+  const [marketMode, setMarketMode] = useState<keyof typeof DEMO_MARKETS>("crypto");
+  const [sideIdx, setSideIdx] = useState<0 | 1>(0);
   const [amount, setAmount] = useState<number>(25);
 
-  const priceCents = side === "UP" ? 64 : 36;
+  const demo = DEMO_MARKETS[marketMode];
+  const selectedLabel = demo.outcomes[sideIdx];
+  const priceCents = demo.prices[sideIdx];
   const feeRate = 0.01;
   const net = amount * (1 - feeRate);
   const estPayout = net / (priceCents / 100);
@@ -23,11 +45,11 @@ export function InteractiveOrderDemo() {
   const promptText = useMemo(
     () =>
       [
-        `Buy $${amount.toFixed(2)} of "${side}" for me on Agentic Market:`,
-        `- Question: "Will Bitcoin be above $48,500.00 at 16:00 UTC?"`,
-        `- Check the latest price first and confirm the payout with me before signing.`,
+        `Buy $${amount.toFixed(2)} of "${selectedLabel}" for me on Agentic Market:`,
+        `- Question: "${demo.question}"`,
+        `- Check the latest price or public rules first and confirm the payout with me before signing.`,
       ].join("\n"),
-    [amount, side],
+    [amount, demo.question, selectedLabel],
   );
 
   return (
@@ -37,20 +59,40 @@ export function InteractiveOrderDemo() {
           <SectionHeading
             eyebrow="See How Talking Works"
             title="Pick a side. Ask your AI."
-            description="Choose UP or DOWN, see what your trade could pay out, and copy a plain sentence straight into your AI assistant."
+            description="Preview hourly UP/DOWN crypto markets or YES/NO Gold, Stocks, Forex, and Event markets, see estimated payouts, and copy a plain sentence straight into your AI."
           />
 
           <div className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
-            <div className="flex items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5">
-              <div className="flex items-center gap-1.5">
-                <span className="size-3 rounded-full border-2 border-border bg-chart-2" />
-                <span className="size-3 rounded-full border-2 border-border bg-chart-3" />
-                <span className="size-3 rounded-full border-2 border-border bg-chart-4" />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="size-3 rounded-full border-2 border-border bg-chart-2" />
+                  <span className="size-3 rounded-full border-2 border-border bg-chart-3" />
+                  <span className="size-3 rounded-full border-2 border-border bg-chart-4" />
+                </div>
+                <div className="ml-1 flex items-center gap-1.5">
+                  {(["crypto", "event"] as const).map((key) => {
+                    const active = marketMode === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setMarketMode(key)}
+                        className={`cursor-pointer rounded-base border-2 border-border px-2.5 py-0.5 font-mono text-[11px] font-bold transition-colors ${
+                          active
+                            ? "bg-chart-3 text-black shadow-brutal-sm"
+                            : "bg-secondary-background text-ink-secondary hover:text-foreground"
+                        }`}
+                      >
+                        {DEMO_MARKETS[key].tabLabel}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold text-foreground">
-                <TokenBadgeIcon symbol="btc" size={16} />
-                <span>BTC / USDC Market</span>
-                <TokenBadgeIcon symbol="usdc" size={16} />
+                <MarketIcon iconKey={demo.iconKey} size="sm" />
+                <span>{demo.headerLabel}</span>
               </div>
             </div>
 
@@ -60,27 +102,27 @@ export function InteractiveOrderDemo() {
                 <div className="grid grid-cols-2 gap-3 tabular-nums">
                   <button
                     type="button"
-                    onClick={() => setSide("UP")}
+                    onClick={() => setSideIdx(0)}
                     className={`flex cursor-pointer items-center justify-between rounded-base border-2 border-border px-4 py-3.5 font-heading text-base font-bold transition-all ${
-                      side === "UP"
+                      sideIdx === 0
                         ? "bg-chart-4 text-black shadow-brutal-sm"
                         : "bg-secondary-background text-foreground hover:bg-chart-4/25"
                     }`}
                   >
-                    <span>UP</span>
-                    <span className="font-mono font-bold">64¢</span>
+                    <span>{demo.outcomes[0]}</span>
+                    <span className="font-mono font-bold">{demo.prices[0]}¢</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSide("DOWN")}
+                    onClick={() => setSideIdx(1)}
                     className={`flex cursor-pointer items-center justify-between rounded-base border-2 border-border px-4 py-3.5 font-heading text-base font-bold transition-all ${
-                      side === "DOWN"
+                      sideIdx === 1
                         ? "bg-chart-2 text-white shadow-brutal-sm"
                         : "bg-secondary-background text-foreground hover:bg-chart-2/20"
                     }`}
                   >
-                    <span>DOWN</span>
-                    <span className="font-mono font-bold">36¢</span>
+                    <span>{demo.outcomes[1]}</span>
+                    <span className="font-mono font-bold">{demo.prices[1]}¢</span>
                   </button>
                 </div>
 

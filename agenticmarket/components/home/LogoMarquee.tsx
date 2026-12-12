@@ -8,9 +8,8 @@ interface MarqueeBrandItem {
 
 const MARQUEE_BRANDS: readonly MarqueeBrandItem[] = [
   { brand: "claude", label: "Claude" },
-  { brand: "gemini", label: "Gemini" },
+  { brand: "gemini", label: "Gemini Spark" },
   { brand: "muse", label: "Muse" },
-  { brand: "grok", label: "Grok" },
   { brand: "grok-bot", label: "Grok Bot" },
   { brand: "cursor", label: "Cursor" },
   { brand: "openai", label: "ChatGPT" },

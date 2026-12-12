@@ -11,9 +11,9 @@ export default function ResolvedOpenGraphImage() {
     headline: "Every settled market, open to verify.",
     highlight: "Public History",
     subtitle:
-      "Check final Bitcoin and Solana prices, event proof links, and settled outcomes — winners can claim payouts directly.",
+      "Check final crypto prices, stocks, gold, forex, and event proof links — winners can claim payouts directly.",
     stats: [
-      { label: "Price Markets", value: "BTC & SOL History", accent: "yellow" },
+      { label: "Price Markets", value: "Pyth Oracle History", accent: "yellow" },
       { label: "Events", value: "Written Source Proof", accent: "green" },
     ],
     footerNote: "agenticmarket.fun/resolved",

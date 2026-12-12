@@ -68,33 +68,33 @@ async function HeroOrderBoard() {
     },
     {
       id: null as string | null,
-      category: "crypto" as MarketCategory,
-      iconKey: "sol" as MarketIconKey,
+      category: "commodities" as MarketCategory,
+      iconKey: "gold" as MarketIconKey,
       imageUrl: undefined as string | undefined,
-      marketType: 0,
-      title: "Will SOL be above $59.00 in 1 hour?",
-      outcomes: ["UP", "DOWN"] as [string, string],
+      marketType: 2,
+      title: "Will GOLD/USD (XAU/USD) reach or exceed $3,850 by December 31, 2026?",
+      outcomes: ["Yes", "No"] as [string, string],
+      spotPrices: ["550000000", "450000000"] as [PriceScaleString, PriceScaleString],
+      sparkline: [51, 52.5, 54, 55],
+      yesCents: "55¢",
+      noCents: "45¢",
+      yesWidth: 55,
+      vol: "Commodities",
+    },
+    {
+      id: null as string | null,
+      category: "stocks" as MarketCategory,
+      iconKey: "nvda" as MarketIconKey,
+      imageUrl: undefined as string | undefined,
+      marketType: 2,
+      title: "Will NVIDIA (NVDA) trade at or above $135 by December 31, 2026?",
+      outcomes: ["Yes", "No"] as [string, string],
       spotPrices: ["580000000", "420000000"] as [PriceScaleString, PriceScaleString],
       sparkline: [55, 54, 56.5, 58],
       yesCents: "58¢",
       noCents: "42¢",
       yesWidth: 58,
-      vol: "Hourly",
-    },
-    {
-      id: null as string | null,
-      category: "crypto" as MarketCategory,
-      iconKey: "usdc" as MarketIconKey,
-      imageUrl: undefined as string | undefined,
-      marketType: 2,
-      title: "Will US Spot Bitcoin ETFs see net inflows this week?",
-      outcomes: ["Yes", "No"] as [string, string],
-      spotPrices: ["620000000", "380000000"] as [PriceScaleString, PriceScaleString],
-      sparkline: [59, 60.5, 61.5, 62],
-      yesCents: "62¢",
-      noCents: "38¢",
-      yesWidth: 62,
-      vol: "Event",
+      vol: "Stocks",
     },
   ];
 
@@ -225,11 +225,11 @@ export default function LandingPage() {
             <div className="flex w-full flex-col items-center gap-5 text-center sm:gap-7">
               <div className="brutal-hero-item brutal-sticker inline-flex w-fit max-w-full -rotate-1 items-center gap-2 rounded-base border-2 border-border bg-chart-3 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.1em] text-black shadow-brutal-sm whitespace-nowrap">
                 <span className="h-2 w-2 shrink-0 rounded-full border border-black bg-chart-4" />
-                <span>Bitcoin, Solana &amp; Event Markets</span>
+                <span>Global Prediction Markets</span>
               </div>
 
               <h1 className="brutal-hero-item max-w-3xl font-heading text-3xl leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-6xl lg:leading-[1.05]">
-                Guess if Bitcoin or Solana goes up or down.{" "}
+                Predict markets and real-world events.{" "}
                 <span className="inline-block -rotate-2 rounded-base border-2 border-border bg-chart-3 px-2.5 text-black shadow-shadow sm:px-3">
                   Your AI
                 </span>{" "}
@@ -238,7 +238,7 @@ export default function LandingPage() {
 
               <p className="brutal-hero-item max-w-xl text-base font-base leading-relaxed text-ink-secondary sm:text-lg">
                 Tell your AI what you think, and let it handle the trades directly from your own
-                wallet.
+                wallet across Crypto, Stocks, Commodities, Forex, and real-world events.
               </p>
 
               <div className="brutal-hero-item flex w-full flex-col items-center sm:w-auto">
@@ -343,8 +343,8 @@ export default function LandingPage() {
                 Ready to let your AI start trading?
               </h2>
               <p className="mt-3 text-sm font-base leading-relaxed text-black/85 sm:mt-4 sm:text-base">
-                Follow the 5-step guide to connect Claude, Muse, Grok, or Cursor in minutes — then
-                just chat with your AI anytime.
+                Follow the 5-step guide to connect Gemini Spark, Claude, Muse, Grok Bot, or Cursor
+                in minutes — then just chat with your AI anytime.
               </p>
 
               <div className="mt-6 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">

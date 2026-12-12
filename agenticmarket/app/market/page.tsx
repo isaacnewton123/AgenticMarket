@@ -16,13 +16,19 @@ async function MarketsExplorerContent() {
   );
 }
 
+export const metadata = {
+  title: "Global Prediction Markets",
+  description:
+    "Live UP/DOWN crypto price markets and YES/NO markets for Stocks, Commodities (Gold), Forex, and real-world Events on Solana Devnet.",
+};
+
 export default function MarketsPage() {
   return (
     <div>
       <PageHeader
         eyebrow="Live Arena"
         title="Prediction Markets"
-        description="Real-time Yes and No odds updated directly from on-chain pools. Select any market to estimate payouts and copy an order prompt for your AI agent."
+        description="Real-time UP/DOWN and Yes/No odds across Crypto, Stocks, Commodities, Forex, and real-world Events. Select any market to estimate payouts and copy an order prompt for your AI agent."
       />
 
       <DashboardShell>

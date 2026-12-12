@@ -22,7 +22,7 @@ import { API_BASE_URL } from "../../lib/api";
 export const metadata = {
   title: "How It Works",
   description:
-    "5 simple steps for complete beginners to set up a Solana Devnet agent wallet, install the skill, connect MCP with Claude, Muse, Grok, or Cursor, claim Devnet USDC, and let your AI trade.",
+    "5 simple steps for complete beginners to set up a Solana Devnet agent wallet, install the skill, connect MCP with Gemini Spark, Claude, Muse, Grok Bot, or Cursor, claim Devnet USDC, and let your AI trade global markets.",
 };
 
 interface AgentCardSpec {
@@ -60,18 +60,18 @@ export default function HowItWorkPage() {
   );
 
   const claudeCliCommand = `claude mcp add --transport http agentic-market ${mcpUrl}`;
-  const verifyMcpPrompt = `List the currently active Bitcoin and Solana markets on Agentic Market using ${mcpUrl}.`;
+  const verifyMcpPrompt = `List the currently active prediction markets across Crypto, Stocks, Commodities, Forex, and Events on Agentic Market using ${mcpUrl}.`;
 
   const talkPrompts = [
     {
-      title: "Analyze prices & find a market",
+      title: "Analyze markets & compare odds",
       prompt:
-        "Check Bitcoin and Solana's recent price movements and show me the best active 1-hour or 4-hour BTC or SOL market on Agentic Market right now, along with the current prices and end time.",
+        "Check live prices and recent public data across Crypto, Stocks, Gold, Forex, and real-world Events, and show me the best active markets on Agentic Market right now with current odds and closing times.",
     },
     {
       title: "Place a trade for me",
       prompt:
-        "I want to put $10 USDC on UP for the active 1-hour Bitcoin or Solana market. Get a fresh quote first, check my wallet balance, and build the transaction for me to confirm.",
+        "I want to put $10 USDC on my chosen outcome (UP/DOWN or YES/NO) for an active market on Agentic Market. Get a fresh quote first, check my wallet balance, and build the transaction for me to confirm.",
     },
     {
       title: "Check results & claim winnings",
@@ -111,28 +111,28 @@ export default function HowItWorkPage() {
     },
     {
       id: "grok-bot",
-      name: "Grok / Grok Bot",
-      icons: ["grok", "grok-bot"],
+      name: "Grok Bot",
+      icons: ["grok-bot"],
       badge: "Tools / Actions",
       badgeClass: "bg-main text-black",
       steps: [
-        "Open Grok or your Grok Bot custom workspace.",
+        "Open your Grok Bot custom workspace.",
         `Attach the Agentic Market skill URL (${skillUrl}) or API schema (${openapiUrl}).`,
-        "Ask Grok to create a Solana Devnet wallet or trade any market using your public address.",
+        "Ask Grok Bot to create a Solana Devnet wallet or analyze and trade any active market using your public address.",
       ],
       copyLabel: "Copy Skill URL",
       copyValue: skillUrl,
     },
     {
       id: "other-ais",
-      name: "Other AI Assistants",
+      name: "Gemini Spark & Other AIs",
       icons: ["gemini", "cursor", "openai", "openclaw", "mcp"],
-      badge: "Gemini · Cursor · ChatGPT · OpenClaw",
+      badge: "Gemini Spark · Cursor · ChatGPT",
       badgeClass: "bg-secondary-background text-foreground",
       steps: [
-        `For Cursor or Codex: add ${mcpUrl} as an HTTP MCP server.`,
-        `For ChatGPT or OpenClaw: import ${openapiUrl} or point it to ${llmsUrl}.`,
-        "Or simply paste the 1-Step Setup prompt from Step 2 into chat.",
+        `For Gemini Spark or ChatGPT: paste the 1-Step Setup prompt or import ${openapiUrl} (${llmsUrl}).`,
+        `For Cursor, Codex, or OpenClaw: add ${mcpUrl} as an HTTP MCP server.`,
+        "Ask your AI to scan active markets across Crypto, Stocks, Gold, Forex, or Events right in chat.",
       ],
       copyLabel: "Copy 1-Step Prompt",
       copyValue: oneClickSetupPrompt,
@@ -194,16 +194,17 @@ export default function HowItWorkPage() {
               specifically for Solana AI agents:
             </p>
 
-            {/* Easiest Path: Muse or Grok */}
+            {/* Easiest Path: Muse, Grok Bot, or Gemini Spark */}
             <div className="rounded-base border-2 border-border bg-chart-3/25 p-4 shadow-brutal-sm sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="inline-flex items-center gap-1.5 rounded-base border-2 border-border bg-background px-2 py-1 text-foreground">
                     <AiBrandIcon brand="muse" size={18} />
-                    <AiBrandIcon brand="grok" size={18} />
+                    <AiBrandIcon brand="grok-bot" size={18} />
+                    <AiBrandIcon brand="gemini" size={18} />
                   </span>
                   <h3 className="font-heading text-base font-bold text-foreground">
-                    Easiest Path: Ask Muse or Grok to create one for you
+                    Easiest Path: Ask Muse, Grok Bot, or Gemini Spark to create one for you
                   </h3>
                 </div>
                 <a
@@ -225,9 +226,9 @@ export default function HowItWorkPage() {
                   className="font-bold text-foreground underline"
                 >
                   Muse (muse.ai)
-                </a>{" "}
-                or Grok and paste this message — it creates a fresh Solana Devnet wallet locally and
-                gives you back the public address:
+                </a>
+                , Grok Bot, or Gemini Spark and paste this message — it creates a fresh Solana
+                Devnet wallet locally and gives you back the public address:
               </p>
               <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <pre className="min-w-0 flex-1 overflow-auto rounded-base border-2 border-border bg-background p-3 font-mono text-xs leading-relaxed text-foreground whitespace-pre-wrap">
@@ -338,7 +339,8 @@ export default function HowItWorkPage() {
 
             <p className="text-sm leading-relaxed text-ink-secondary">
               Click the one-step setup button below, then paste the copied sentence into your AI
-              chat (Claude, Muse, Grok, Cursor, or OpenClaw). Your AI automatically downloads our{" "}
+              chat (Gemini Spark, Claude, Muse, Grok Bot, Cursor, ChatGPT, or OpenClaw). Your AI
+              automatically downloads our{" "}
               <code className="font-mono font-bold text-foreground">SKILL.md</code> instructions and
               learns how to read markets, check quotes, build transactions safely, and claim
               payouts.
@@ -388,8 +390,9 @@ export default function HowItWorkPage() {
                   How to verify it worked
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                  Send this quick check to your AI. If it replies with live Bitcoin and Solana
-                  market titles and prices, your MCP connection is active:
+                  Send this quick check to your AI. If it replies with active markets across Crypto,
+                  Stocks, Commodities, Forex, or Events with live odds, your MCP connection is
+                  active:
                 </p>
                 <pre className="mt-2.5 overflow-auto rounded-base border border-border bg-secondary-background p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
                   {verifyMcpPrompt}
@@ -404,8 +407,8 @@ export default function HowItWorkPage() {
                   If it did not connect automatically
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                  Add this MCP config block manually in Claude, Muse, or Cursor settings (no API
-                  keys required):
+                  Add this MCP config block manually in Claude, Muse, Cursor, or your MCP client
+                  settings (no API keys required):
                 </p>
                 <pre className="mt-2.5 overflow-auto rounded-base border border-border bg-secondary-background p-2.5 font-mono text-[11px] text-foreground">
                   {mcpSnippet}
@@ -524,9 +527,10 @@ export default function HowItWorkPage() {
 
             <p className="text-sm leading-relaxed text-ink-secondary">
               You&apos;re all set! You do <strong className="text-foreground">not</strong> need to
-              keep this website open or stare at price charts. Just chat with Claude, Muse, Grok, or
-              Cursor like normal — ask it to analyze price movements, find good markets, make
-              trades, and claim payouts when markets settle.
+              keep this website open or stare at price charts. Just chat with Gemini Spark, Claude,
+              Muse, Grok Bot, Cursor, or ChatGPT like normal — ask it to analyze markets across
+              Crypto, Stocks, Gold, Forex, and real-world events, place trades, and claim payouts
+              when markets settle.
             </p>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

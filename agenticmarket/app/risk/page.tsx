@@ -6,7 +6,7 @@ import { PageHeader } from "../../components/ui/PageHeader";
 export const metadata: Metadata = {
   title: "Risk & Transparency",
   description:
-    "How Agentic Market settles Bitcoin, Solana, and event markets, refunds canceled markets, and separates operational role keys.",
+    "How Agentic Market settles Crypto price markets (Pyth) and global Stocks, Commodities, Forex & Event markets, refunds canceled markets, and separates operational role keys.",
 };
 
 export default function RiskPage() {
@@ -39,9 +39,13 @@ export default function RiskPage() {
                 market end. An exact tie resolves <strong className="text-ink">UP</strong>.
               </li>
               <li>
-                <strong className="text-ink">Event Markets:</strong> Every event market publishes
-                plain-English resolution criteria and official truth sources upfront. Outcomes are
-                proposed with a bond and include a public dispute window before finalization.
+                <strong className="text-ink">
+                  Stocks, Commodities, Forex &amp; Event Markets:
+                </strong>{" "}
+                Every market publishes plain-English resolution criteria and allowlisted public
+                truth sources upfront. Outcomes require corroboration across independent public
+                sources, are proposed with a bond, and include a public dispute window before
+                finalization.
               </li>
             </ul>
           </section>
