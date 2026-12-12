@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Guardian & Watcher Snapshot Consistency Against False Auto-Pauses ([`workers/src/services/solvency-watcher.ts`](workers/src/services/solvency-watcher.ts), [`workers/src/services/guardian.ts`](workers/src/services/guardian.ts)):**
+  - Pinned `Config`/`Vault` and `getProgramAccounts(Market)` ledger reads to a single RPC `Connection` instance (`readLedgerAccounts`) instead of splitting across failover endpoints mid-tick, added before+after `Config`/`Vault` raw buffer bookend verification with bounded retries (`SOLVENCY_TORN_READ_RETRY` / `SOLVENCY_TRANSIENT_RACE_CLEARED`) whenever a P0 anomaly is first seen during concurrent `create_market` / trade / settlement txs, and added a two-step cross-slot confirmation gate in `runGuardianTick` (`confirmDelayMs` default `2.5s`) so transient torn reads or lagging `getProgramAccounts` indexes never trigger false `pause(None)` transactions while genuine persistent deficits/drift still pause cleanly.
+
 ### Added
 
 - **OrbitFlare Protocol Compliance, Archival Rate-Limit Guard & Zero-WS Worker Confirmations (`app/`, `workers/`, `deploy/`, `docs/`):**

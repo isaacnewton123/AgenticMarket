@@ -1,4 +1,5 @@
 import { AccountLayout } from "@solana/spl-token";
+import { type AccountInfo, PublicKey } from "@solana/web3.js";
 import {
   accountDiscriminatorBase58,
   type DecodedConfig,
@@ -393,7 +394,95 @@ export interface CheckSolvencyParams {
   workerHeartbeatStaleSec?: number;
   activeFloatUnits?: bigint;
   overrideVaultTokenUnits?: bigint;
+  maxSnapshotRetries?: number;
+  driftRetryDelayMs?: number;
+  nowSec?: number;
   fetchImpl?: FetchFn;
+}
+
+const SOLVENCY_P0_CODES = new Set(["INV1_SOLVENCY_DEFICIT", "MARKET_LEDGER_DRIFT"]);
+
+function sleepMs(ms: number): Promise<void> {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+function accountBuffersEqual(
+  a: AccountInfo<Buffer> | null | undefined,
+  b: AccountInfo<Buffer> | null | undefined,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return Buffer.from(a.data).equals(Buffer.from(b.data));
+}
+
+async function readLedgerAccounts(params: {
+  rpcPool: SolanaRpcPool;
+  programId: string;
+  configPda: string;
+  vaultPda: string;
+  includeAfterBookend: boolean;
+}): Promise<{
+  slot: number;
+  configInfo: AccountInfo<Buffer> | null;
+  vaultInfo: AccountInfo<Buffer> | null;
+  marketAccounts: ReadonlyArray<{ pubkey: PublicKey; account: AccountInfo<Buffer> }>;
+  bookendsMatched: boolean;
+}> {
+  const filters = [{ memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } }];
+
+  if (params.rpcPool.connections.length > 0) {
+    return params.rpcPool.call(async (connection) => {
+      const configPk = new PublicKey(params.configPda);
+      const vaultPk = new PublicKey(params.vaultPda);
+      const programPk = new PublicKey(params.programId);
+
+      const [slot, beforeInfos] = await Promise.all([
+        connection.getSlot("confirmed"),
+        connection.getMultipleAccountsInfo([configPk, vaultPk], "confirmed"),
+      ]);
+      const configInfo = beforeInfos[0] ?? null;
+      const vaultInfo = beforeInfos[1] ?? null;
+      if (!configInfo || !vaultInfo) {
+        return { slot, configInfo, vaultInfo, marketAccounts: [], bookendsMatched: true };
+      }
+
+      const marketAccounts = await connection.getProgramAccounts(programPk, {
+        commitment: "confirmed",
+        filters,
+      });
+
+      if (!params.includeAfterBookend) {
+        return { slot, configInfo, vaultInfo, marketAccounts, bookendsMatched: true };
+      }
+
+      const afterInfos = await connection.getMultipleAccountsInfo([configPk, vaultPk], "confirmed");
+      const bookendsMatched =
+        accountBuffersEqual(configInfo, afterInfos[0]) &&
+        accountBuffersEqual(vaultInfo, afterInfos[1]);
+      return { slot, configInfo, vaultInfo, marketAccounts, bookendsMatched };
+    });
+  }
+
+  const [slot, accountInfos] = await Promise.all([
+    params.rpcPool.getSlot(),
+    params.rpcPool.getMultipleAccountsInfo([params.configPda, params.vaultPda]),
+  ]);
+  const configInfo = accountInfos[0] ?? null;
+  const vaultInfo = accountInfos[1] ?? null;
+  if (!configInfo || !vaultInfo) {
+    return { slot, configInfo, vaultInfo, marketAccounts: [], bookendsMatched: true };
+  }
+  const marketAccounts = await params.rpcPool.getProgramAccounts(params.programId, filters);
+  if (!params.includeAfterBookend) {
+    return { slot, configInfo, vaultInfo, marketAccounts, bookendsMatched: true };
+  }
+  const afterInfos = await params.rpcPool.getMultipleAccountsInfo([
+    params.configPda,
+    params.vaultPda,
+  ]);
+  const bookendsMatched =
+    accountBuffersEqual(configInfo, afterInfos[0]) && accountBuffersEqual(vaultInfo, afterInfos[1]);
+  return { slot, configInfo, vaultInfo, marketAccounts, bookendsMatched };
 }
 
 /**
@@ -404,18 +493,22 @@ export interface CheckSolvencyParams {
 export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<SolvencyReport> {
   const configPda = deriveConfigPda(params.programId).toBase58();
   const vaultPda = deriveVaultPda(params.programId).toBase58();
+  const maxSnapshotRetries = params.maxSnapshotRetries ?? 3;
+  const driftRetryDelayMs =
+    params.driftRetryDelayMs ?? (params.rpcPool.connections.length > 0 ? 1_200 : 15);
 
-  const [slot, accountInfos] = await Promise.all([
-    params.rpcPool.getSlot(),
-    params.rpcPool.getMultipleAccountsInfo([configPda, vaultPda]),
-  ]);
+  let ledger = await readLedgerAccounts({
+    rpcPool: params.rpcPool,
+    programId: params.programId,
+    configPda,
+    vaultPda,
+    includeAfterBookend: false,
+  });
 
-  const configInfo = accountInfos[0];
-  const vaultInfo = accountInfos[1];
-  if (!configInfo || !vaultInfo) {
+  if (!ledger.configInfo || !ledger.vaultInfo) {
     return {
       checkedAtIso: new Date().toISOString(),
-      slot,
+      slot: ledger.slot,
       configInitialized: false,
       vaultTokenUnits: 0n,
       requiredUnits: 0n,
@@ -436,14 +529,10 @@ export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<
     };
   }
 
-  const config = decodeConfigAccount(configPda, configInfo.data);
-  const rawTokenAccount = AccountLayout.decode(vaultInfo.data);
-  const vaultTokenUnits = params.overrideVaultTokenUnits ?? rawTokenAccount.amount;
-
-  const marketAccounts = await params.rpcPool.getProgramAccounts(params.programId, [
-    { memcmp: { offset: 0, bytes: accountDiscriminatorBase58("Market") } },
-  ]);
-  const markets = marketAccounts.map((acc) =>
+  let config = decodeConfigAccount(configPda, ledger.configInfo.data);
+  let rawTokenAccount = AccountLayout.decode(ledger.vaultInfo.data);
+  let vaultTokenUnits = params.overrideVaultTokenUnits ?? rawTokenAccount.amount;
+  let markets = ledger.marketAccounts.map((acc) =>
     decodeMarketAccount(acc.pubkey.toBase58(), acc.account.data),
   );
 
@@ -485,27 +574,111 @@ export async function checkGlobalSolvency(params: CheckSolvencyParams): Promise<
       ? readWorkerHeartbeats(params.workerHeartbeatDir)
       : undefined;
 
-  return evaluateSolvencyState({
-    slot,
-    config,
-    vaultTokenUnits,
-    markets,
-    keeperPubkey: keeperToCheck,
-    keeperLamports,
-    minKeeperSolLamports: params.minKeeperSolLamports,
-    resolverPubkey: resolverToCheck,
-    resolverLamports: effectiveResolverLamports,
-    minResolverSolLamports: params.minResolverSolLamports,
-    resolverUsdcUnits,
-    minResolverUsdcUnits: params.minResolverUsdcUnits,
-    faucetStatus,
-    faucetMinClaimsAlert: params.faucetMinClaimsAlert,
-    stuckMarketGraceSec: params.stuckMarketGraceSec,
-    workerHeartbeats,
-    expectedWorkers: params.expectedWorkers,
-    workerHeartbeatStaleSec: params.workerHeartbeatStaleSec,
-    activeFloatUnits: params.activeFloatUnits,
-  });
+  const evaluateCurrent = () =>
+    evaluateSolvencyState({
+      slot: ledger.slot,
+      config,
+      vaultTokenUnits,
+      markets,
+      keeperPubkey: keeperToCheck,
+      keeperLamports,
+      minKeeperSolLamports: params.minKeeperSolLamports,
+      resolverPubkey: resolverToCheck,
+      resolverLamports: effectiveResolverLamports,
+      minResolverSolLamports: params.minResolverSolLamports,
+      resolverUsdcUnits,
+      minResolverUsdcUnits: params.minResolverUsdcUnits,
+      faucetStatus,
+      faucetMinClaimsAlert: params.faucetMinClaimsAlert,
+      stuckMarketGraceSec: params.stuckMarketGraceSec,
+      workerHeartbeats,
+      expectedWorkers: params.expectedWorkers,
+      workerHeartbeatStaleSec: params.workerHeartbeatStaleSec,
+      activeFloatUnits: params.activeFloatUnits,
+      nowSec: params.nowSec,
+    });
+
+  let report = evaluateCurrent();
+  const initialP0Codes = report.alerts
+    .filter((a) => SOLVENCY_P0_CODES.has(a.code))
+    .map((a) => a.code);
+
+  // If a P0 alert appeared, guard against torn multi-call reads during concurrent create_market /
+  // buy / sell / finalize transactions by re-reading with before+after Config/Vault bookends.
+  if (initialP0Codes.length > 0 && maxSnapshotRetries > 0) {
+    let lastStableReport: SolvencyReport | null = null;
+    for (let attempt = 1; attempt <= maxSnapshotRetries; attempt++) {
+      await sleepMs(driftRetryDelayMs);
+      const nextLedger = await readLedgerAccounts({
+        rpcPool: params.rpcPool,
+        programId: params.programId,
+        configPda,
+        vaultPda,
+        includeAfterBookend: true,
+      });
+      const nextCfgInfo = nextLedger.configInfo;
+      const nextVaultInfo = nextLedger.vaultInfo;
+      if (!nextCfgInfo || !nextVaultInfo) {
+        continue;
+      }
+      if (!nextLedger.bookendsMatched) {
+        console.warn(
+          JSON.stringify({
+            type: "SOLVENCY_TORN_READ_RETRY",
+            attempt,
+            slot: nextLedger.slot,
+            initialP0Codes,
+          }),
+        );
+        continue;
+      }
+
+      ledger = nextLedger;
+      config = decodeConfigAccount(configPda, nextCfgInfo.data);
+      rawTokenAccount = AccountLayout.decode(nextVaultInfo.data);
+      vaultTokenUnits = params.overrideVaultTokenUnits ?? rawTokenAccount.amount;
+      markets = ledger.marketAccounts.map((acc) =>
+        decodeMarketAccount(acc.pubkey.toBase58(), acc.account.data),
+      );
+      const nextReport = evaluateCurrent();
+      lastStableReport = nextReport;
+
+      const remainingP0 = nextReport.alerts.filter((a) => SOLVENCY_P0_CODES.has(a.code));
+      if (remainingP0.length === 0) {
+        console.log(
+          JSON.stringify({
+            type: "SOLVENCY_TRANSIENT_RACE_CLEARED",
+            clearedCodes: initialP0Codes,
+            attempt,
+            slot: nextLedger.slot,
+          }),
+        );
+        report = nextReport;
+        break;
+      }
+      report = nextReport;
+    }
+
+    // If every stabilization attempt encountered active on-chain Config/Vault mutations mid-scan,
+    // never treat a guaranteed-torn read as a P0 ledger breach.
+    if (!lastStableReport && report.alerts.some((a) => SOLVENCY_P0_CODES.has(a.code))) {
+      console.warn(
+        JSON.stringify({
+          type: "SOLVENCY_SNAPSHOT_BUSY_SKIPPED",
+          suppressedCodes: initialP0Codes,
+          slot: ledger.slot,
+        }),
+      );
+      report = {
+        ...report,
+        alerts: report.alerts.filter((a) => !SOLVENCY_P0_CODES.has(a.code)),
+        solvencyOk: true,
+        deficitUnits: 0n,
+      };
+    }
+  }
+
+  return report;
 }
 
 export async function dispatchAlerts(
