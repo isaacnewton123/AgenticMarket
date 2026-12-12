@@ -2,6 +2,7 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
+import { Flip } from "gsap/Flip";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LuActivity,
@@ -56,7 +57,33 @@ export function MarketDirectory({
   const { has: isSaved, count: watchlistCount } = useWatchlist();
   const gridScopeRef = useRef<HTMLDivElement>(null);
   const hasFilteredRef = useRef(false);
+  const flipStateRef = useRef<Flip.FlipState | null>(null);
   ensureGsapPlugins();
+
+  const captureFlipState = () => {
+    if (
+      typeof window !== "undefined" &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+      gridScopeRef.current
+    ) {
+      const items = gridScopeRef.current.querySelectorAll(".market-dir-item");
+      if (items.length > 0) {
+        flipStateRef.current = Flip.getState(items);
+      }
+    }
+  };
+
+  const handleCategoryChange = (nextCategory: CategoryFilter) => {
+    if (nextCategory === category) return;
+    captureFlipState();
+    setCategory(nextCategory);
+  };
+
+  const handleSortChange = (nextSort: SortMode) => {
+    if (nextSort === sortMode) return;
+    captureFlipState();
+    setSortMode(nextSort);
+  };
 
   const markets = useMemo(() => {
     const merged: MarketSummary[] = [];
@@ -201,6 +228,37 @@ export function MarketDirectory({
     };
   }, [markets, initialMeta]);
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<CategoryFilter, number> = {
+      all: 0,
+      watchlist: watchlistCount,
+      crypto: 0,
+      stocks: 0,
+      commodities: 0,
+      forex: 0,
+      macro: 0,
+      sports: 0,
+      esports: 0,
+      culture: 0,
+    };
+    const q = query.trim().toLowerCase();
+    for (const m of markets) {
+      if (sortMode === "live" && m.status !== "active") continue;
+      if (
+        sortMode === "resolving" &&
+        m.status !== "closed" &&
+        m.status !== "proposed" &&
+        m.status !== "disputed"
+      ) {
+        continue;
+      }
+      if (q && !m.title.toLowerCase().includes(q)) continue;
+      counts.all += 1;
+      counts[m.category] = (counts[m.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [markets, sortMode, query, watchlistCount]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = markets.filter((m) => {
@@ -245,11 +303,47 @@ export function MarketDirectory({
     () => {
       if (!hasFilteredRef.current) {
         hasFilteredRef.current = true;
+        flipStateRef.current = null;
         return;
       }
-      if (!gridScopeRef.current) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (!gridScopeRef.current) {
+        flipStateRef.current = null;
+        return;
+      }
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        flipStateRef.current = null;
+        return;
+      }
       const cards = gridScopeRef.current.querySelectorAll(".market-dir-item");
+      const captured = flipStateRef.current;
+      flipStateRef.current = null;
+
+      if (captured && cards.length > 0) {
+        Flip.from(captured, {
+          targets: cards,
+          duration: 0.34,
+          stagger: 0.02,
+          ease: "power2.out",
+          simple: true,
+          clearProps: "transform",
+          onEnter: (elements) =>
+            gsap.fromTo(
+              elements,
+              { opacity: 0, y: 12, scale: 0.96 },
+              {
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                duration: 0.28,
+                stagger: 0.02,
+                ease: "power2.out",
+                clearProps: "transform,opacity",
+              },
+            ),
+        });
+        return;
+      }
+
       if (cards.length === 0) return;
       gsap.fromTo(
         cards,
@@ -335,12 +429,13 @@ export function MarketDirectory({
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {CATEGORIES.map((cat) => {
             const active = category === cat.id;
+            const catCount = categoryCounts[cat.id] ?? 0;
             return (
               <button
                 key={cat.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setCategory(cat.id)}
+                onClick={() => handleCategoryChange(cat.id)}
                 className={`inline-flex min-h-9 w-fit max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-base border-2 border-border px-2.5 text-xs font-bold whitespace-nowrap transition-colors sm:px-3 ${
                   active
                     ? "bg-main text-black shadow-brutal-sm"
@@ -351,9 +446,13 @@ export function MarketDirectory({
                   <LuStar className={`h-3 w-3 shrink-0 ${active ? "fill-black" : ""}`} />
                 )}
                 <span>{cat.label}</span>
-                {cat.id === "watchlist" && watchlistCount > 0 && (
-                  <span className="inline-flex w-fit items-center rounded border border-border bg-secondary-background px-1.5 py-0.25 font-mono text-[10px] font-bold text-foreground">
-                    {watchlistCount}
+                {(cat.id === "all" || catCount > 0) && (
+                  <span
+                    className={`inline-flex w-fit items-center rounded border border-border px-1.5 py-0.25 font-mono text-[10px] font-bold tabular-nums ${
+                      active ? "bg-white text-black" : "bg-secondary-background text-foreground"
+                    }`}
+                  >
+                    {catCount}
                   </span>
                 )}
               </button>
@@ -375,7 +474,7 @@ export function MarketDirectory({
 
           <select
             value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as SortMode)}
+            onChange={(e) => handleSortChange(e.target.value as SortMode)}
             aria-label="Sort markets"
             className="h-9 w-full cursor-pointer rounded-base border-2 border-border bg-secondary-background px-3 text-sm font-base text-foreground focus:ring-2 focus:ring-border focus:outline-none sm:w-auto"
           >
@@ -387,6 +486,29 @@ export function MarketDirectory({
           </select>
         </div>
       </div>
+
+      {!apiOffline && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+          <div className="inline-flex w-fit max-w-full items-center gap-2 rounded-base border-2 border-border bg-secondary-background px-2.5 py-1 font-mono font-bold text-foreground shadow-brutal-sm whitespace-nowrap">
+            <span>
+              Showing {filtered.length} {filtered.length === 1 ? "market" : "markets"}
+            </span>
+          </div>
+          {(category !== "all" || query.trim().length > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                captureFlipState();
+                setCategory("all");
+                setQuery("");
+              }}
+              className="inline-flex min-h-8 w-fit cursor-pointer items-center rounded-base border-2 border-border bg-background px-2.5 text-xs font-bold text-foreground transition-colors hover:bg-chart-3 hover:text-black whitespace-nowrap"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
 
       {apiOffline ? (
         <div className="surface-card p-10 text-center">
@@ -414,7 +536,7 @@ export function MarketDirectory({
         <div ref={gridScopeRef}>
           <BrutalStaggerGrid className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((m) => (
-              <div key={m.marketId} className="market-dir-item min-w-0">
+              <div key={m.marketId} data-flip-id={m.marketId} className="market-dir-item min-w-0">
                 <MarketCard market={m} nowSec={nowSec} />
               </div>
             ))}

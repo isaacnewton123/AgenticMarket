@@ -16,14 +16,29 @@ import { MiniSparkline } from "./MiniSparkline";
 import { ShareMarketButton } from "./ShareMarketButton";
 import { WatchlistButton } from "./WatchlistButton";
 
+const CATEGORY_ACCENT: Record<string, string> = {
+  crypto: "bg-main",
+  stocks: "bg-chart-4",
+  commodities: "bg-chart-3",
+  forex: "bg-chart-5",
+  macro: "bg-chart-1",
+  sports: "bg-chart-4",
+  esports: "bg-chart-5",
+  culture: "bg-chart-2",
+};
+
 export function MarketCard({ market, nowSec }: { market: MarketSummary; nowSec: number | null }) {
   const p0Width = probBarWidth(market.spotPrices[0]);
   const p0Cents = formatCents(market.spotPrices[0]);
   const p1Cents = formatCents(market.spotPrices[1]);
   const categoryLabel = formatMarketCategoryLabel(market.category);
+  const accentStrip = CATEGORY_ACCENT[market.category] ?? "bg-main";
 
   return (
-    <div className="surface-card brutal-press group relative flex min-w-0 flex-col justify-between p-4 sm:p-5">
+    <div className="surface-card brutal-press group relative flex min-w-0 flex-col justify-between overflow-hidden p-4 pt-5 sm:p-5 sm:pt-6">
+      <div
+        className={`absolute top-0 right-0 left-0 h-1.5 border-b border-border ${accentStrip}`}
+      />
       <div className="min-w-0 space-y-4">
         {/* Top Row: Category Badge + Status + Countdown + Watch/Share */}
         <div className="flex flex-wrap items-center justify-between gap-2">
