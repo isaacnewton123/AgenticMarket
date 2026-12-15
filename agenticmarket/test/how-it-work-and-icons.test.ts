@@ -82,7 +82,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     expect(resolvedSrc).not.toContain("surface-card brutal-press");
   });
 
-  it("places a decorative endless logo marquee between the landing hero and live markets", () => {
+  it("places a decorative endless logo marquee after the landing hero and removes HeroOrderBoard", () => {
     const homeSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/page.tsx"), "utf8");
     const marqueeSrc = readFileSync(
       resolve(STOREFRONT_ROOT, "components/home/LogoMarquee.tsx"),
@@ -92,10 +92,11 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
 
     const heroIdx = homeSrc.indexOf("Predict markets and real-world events.");
     const marqueeIdx = homeSrc.indexOf("<LogoMarquee />");
-    const liveBoardIdx = homeSrc.indexOf("<HeroOrderBoard />");
+    const flowIdx = homeSrc.indexOf("<ConversationFlowSection />");
     expect(heroIdx).toBeGreaterThan(-1);
     expect(marqueeIdx).toBeGreaterThan(heroIdx);
-    expect(liveBoardIdx).toBeGreaterThan(marqueeIdx);
+    expect(flowIdx).toBeGreaterThan(marqueeIdx);
+    expect(homeSrc).not.toContain("HeroOrderBoard");
 
     for (const brand of [
       "claude",
@@ -144,7 +145,7 @@ describe("Navigation, beginner landing page & /how-it-work 5-step guide", () => 
     );
     expect(pageSrc).toContain("AiBrandIcon");
     expect(pageSrc).toContain("BrutalStepTimeline");
-    expect(pageSrc).toContain("StepQuickNav");
+    expect(pageSrc).not.toContain("StepQuickNav");
     expect(pageSrc).not.toContain("lucide-react");
     expect(pageSrc).not.toMatch(/free to try|practice money/i);
     expect(pageSrc).not.toMatch(/binance|\bbnb\b|agentpredict|agentic predict/i);
@@ -239,13 +240,14 @@ describe("Signature GSAP choreography & creative interactivity", () => {
     expect(brutalMotionSrc).toContain("ScrollToPlugin");
     expect(brutalMotionSrc).toContain("quickTo");
     expect(brutalMotionSrc).toContain("prefers-reduced-motion: reduce");
+    expect(brutalMotionSrc).toContain('isMobile: "(max-width: 767.98px)"');
     expect(brutalMotionSrc).toContain(".split-ignore");
   });
 
-  it("wires HeroAiConsole and ConversationFlowSection on the homepage without forbidden jargon", () => {
+  it("wires HeroRobotVisual and ConversationFlowSection on the homepage without forbidden jargon", () => {
     const homeSrc = readFileSync(resolve(STOREFRONT_ROOT, "app/page.tsx"), "utf8");
-    const heroConsoleSrc = readFileSync(
-      resolve(STOREFRONT_ROOT, "components/home/HeroAiConsole.tsx"),
+    const heroRobotSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/home/HeroRobotVisual.tsx"),
       "utf8",
     );
     const flowSrc = readFileSync(
@@ -257,32 +259,61 @@ describe("Signature GSAP choreography & creative interactivity", () => {
       "utf8",
     );
 
-    expect(homeSrc).toContain("<HeroAiConsole />");
+    const roadmapSrc = readFileSync(
+      resolve(STOREFRONT_ROOT, "components/home/RoadmapSection.tsx"),
+      "utf8",
+    );
+
+    expect(existsSync(resolve(STOREFRONT_ROOT, "public/robot-typing.webm"))).toBe(true);
+    expect(homeSrc).toContain("<HeroRobotVisual />");
+    expect(homeSrc).not.toContain("HeroAiConsole");
     expect(homeSrc).toContain("<ConversationFlowSection />");
     expect(homeSrc).toContain("brutal-split-headline");
     expect(homeSrc).toContain("brutal-parallax-orb");
 
-    expect(heroConsoleSrc).toContain("ScrambleTextPlugin");
-    expect(heroConsoleSrc).toContain("scrambleText");
-    expect(heroConsoleSrc).toContain("payoutNumRef");
+    expect(heroRobotSrc).toContain("/robot-typing.webm");
+    expect(heroRobotSrc).toContain("playsInline");
+    expect(heroRobotSrc).toContain("muted");
+    expect(heroRobotSrc).toContain("loop");
+    expect(heroRobotSrc).toContain("prefers-reduced-motion: reduce");
     expect(flowSrc).toContain("ScrollTrigger");
     expect(flowSrc).toContain("flow-stage-card");
-    expect(flowSrc).toContain("pathRef");
-    expect(demoSrc).toContain("MarketIcon");
+    expect(flowSrc).toContain("AI Trading Chat");
+    expect(flowSrc).toContain("Auto-Play");
+    expect(flowSrc).toContain("Awaiting your wallet confirmation");
+    expect(flowSrc).toContain("Approved &amp; Signed by Your Wallet");
+    expect(flowSrc).toContain("MarketIcon");
 
-    for (const src of [heroConsoleSrc, flowSrc, demoSrc]) {
+    expect(roadmapSrc).toContain("ScrollTrigger");
+    expect(roadmapSrc).toContain('isMobileOrTablet: "(max-width: 1023.98px)"');
+    expect(roadmapSrc).toContain("timeline-progress-beam");
+    expect(roadmapSrc).toContain("Read Whitepaper");
+    expect(roadmapSrc).toContain('role="dialog"');
+    expect(roadmapSrc).toContain("stage3-progress-fill");
+    expect(roadmapSrc).toContain("overflow-x-clip");
+    expect(roadmapSrc).not.toContain("2 Live Today");
+    expect(roadmapSrc).not.toContain("Roadmap stages navigation");
+    expect(roadmapSrc).not.toMatch(
+      /roadmap-card[^"]*hover:-translate|roadmap-card[^"]*brutal-press/,
+    );
+
+    expect(demoSrc).toContain("MarketIcon");
+    expect(demoSrc).toContain("Send Prompt to AI");
+    expect(demoSrc).toContain("typing-cursor");
+    expect(demoSrc).toContain("thinking-dot");
+    expect(demoSrc).not.toContain("BTC 1h · UP/DOWN");
+    expect(demoSrc).not.toContain("NVIDIA · YES/NO");
+    expect(demoSrc).not.toContain("USD/IDR · YES/NO");
+
+    for (const src of [heroRobotSrc, flowSrc, demoSrc]) {
       expect(src).not.toMatch(/autonomous agents|on-chain|MCP|devnet|free to try|practice money/i);
       expect(src).not.toMatch(/binance|\bbnb\b|agentpredict|agentic predict/i);
     }
   });
 
-  it("animates /market category/sort transitions with GSAP Flip and powers /how-it-work ScrollSpy", () => {
+  it("animates /market category/sort transitions with GSAP Flip", () => {
     const marketDirSrc = readFileSync(
       resolve(STOREFRONT_ROOT, "components/markets/MarketDirectory.tsx"),
-      "utf8",
-    );
-    const quickNavSrc = readFileSync(
-      resolve(STOREFRONT_ROOT, "components/how-it-work/StepQuickNav.tsx"),
       "utf8",
     );
     const cardSrc = readFileSync(
@@ -295,10 +326,6 @@ describe("Signature GSAP choreography & creative interactivity", () => {
     expect(marketDirSrc).toContain("Flip.from");
     expect(marketDirSrc).toContain("data-flip-id");
     expect(marketDirSrc).toContain("categoryCounts");
-
-    expect(quickNavSrc).toContain("ScrollTrigger");
-    expect(quickNavSrc).toContain("ScrollToPlugin");
-    expect(quickNavSrc).toContain("progressPct");
 
     expect(cardSrc).toContain("CATEGORY_ACCENT");
   });

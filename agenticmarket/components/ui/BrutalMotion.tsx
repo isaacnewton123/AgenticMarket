@@ -98,6 +98,7 @@ export function BrutalHeroMotion({
       mm.add(
         {
           isDesktop: "(min-width: 768px)",
+          isMobile: "(max-width: 767.98px)",
           isFinePointer: "(min-width: 1024px) and (pointer: fine)",
           reduceMotion: "(prefers-reduced-motion: reduce)",
         },

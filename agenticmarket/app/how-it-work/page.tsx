@@ -10,7 +10,6 @@ import {
   LuWallet,
 } from "react-icons/lu";
 import { AgentSetupCopyButton } from "../../components/home/AgentSetupCopyButton";
-import { StepQuickNav } from "../../components/how-it-work/StepQuickNav";
 import { DashboardShell } from "../../components/layout/DashboardShell";
 import { AiBrandIcon, type AiBrandKey } from "../../components/ui/AiBrandIcon";
 import { BrutalHeroMotion, BrutalStepTimeline } from "../../components/ui/BrutalMotion";
@@ -169,7 +168,6 @@ export default function HowItWorkPage() {
       </BrutalHeroMotion>
 
       <DashboardShell>
-        <StepQuickNav />
         <BrutalStepTimeline className="flex flex-col gap-6">
           {/* STEP 1 — Create a Solana Devnet wallet for your AI agent */}
           <section
