@@ -166,7 +166,7 @@ jobs:
             import { readdirSync, readFileSync, statSync } from "node:fs";
             import { join } from "node:path";
 
-            const BINARY_EXT = /\.(png|jpg|jpeg|webp|ico|woff2?|ttf|eot|svg)$/i;
+            const BINARY_EXT = /\.(png|jpg|jpeg|webp|ico|woff2?|ttf|eot|svg|webm|mp4)$/i;
             const walk = (dir) => {
               const out = [];
               for (const entry of readdirSync(dir)) {
